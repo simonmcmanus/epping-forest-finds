@@ -547,7 +547,7 @@ one that was reported has a distance. A herd's cows are drawn where there is roo
 the map goes to the one that is drawn nearest to the nearest collar. A herd whose pasture is just off this land is shown on
 another field, and is as far as the way to its own pasture is long (`metres`). One that there is no way to has no
 distance, only “Last reported near here”, and a sign with the cow alone. With no answer from the
-collars, or none in any pasture on this land, the forest has cows of its own on both pastures, and it is a “Cow pasture” that is found. The made-up herd comes before those too, and never stands for them: with no answer the card counts its five cows and the two pastures, “Example: 7 matches”. The count begins with “Example:” whenever made-up cows are listed, on one line with “from Loughton station”, and nothing else says so on screen.
+collars, or none in any pasture on this land, the forest has cows of its own on both pastures, and it is a “Cow pasture” that is found. The made-up herd comes before those too, and never stands for them: with no answer the card counts its five cows and the two pastures, “Example: 7 matches”. The count begins with “Example:” whenever made-up cows are listed, on one line with “from Loughton station” (under 380px “from Loughton” is all that is seen of that), and nothing else says so on screen.
 Until the ways have come, or where they never do, the herds are found all the same, the made-up one first, as the camera goes there: its cows are “Grazing in the forest”, with no distance, no herd has a sign, and the camera stands at once where the walk to them ends.
 
 **The herd by the tagged tree** (owner, 30 Dec 2026: “It is strange how it goes straight into looking for a tree before you've even walked. I think maybe we should show the cows first. Maybe we need to fake the cows being in the forest. Have some fake cows in the forest. Walk to them. That's where you see the tree.”). The forest has five made-up
@@ -775,13 +775,14 @@ points at, for as long as it does, or of the one chosen from the list “Figures
 for” over the tiles, by mouse, keyboard or touch. The button goes into a town only
 when it was chosen from the list: a mouse on its way to the button has left the
 town that it pointed at. A press on the town itself goes into it as well. The
-sentence over the list counts what the tiles count. With nothing pressed, or with
-Nature, it goes on to say how many street and park trees the town has besides, or
-“street, park and protected trees” where it has some of those too. The town's own
+sentence over the list counts what the tiles count. With nothing pressed it goes
+on to say how many street and park trees the town has besides, or “street, park
+and protected trees” where it has some of those too. With Nature, where they come
+after the veteran trees, they are “other trees”. The town's own
 page counts all of them as its notable trees, and they are in none of the whole
 forest's figures. A town with neither has the plain sentence. The status line says
 the same words. They are a little smaller than on the other cards, so that at
-390px they never take more than two lines.
+360px they never take more than two lines, in fonts 8% wider than ours too.
 
 **The towns' names.** With a mouse, pointing at a town shows its name wherever
 the whole forest is in view, on a window of any size: in the opening, with

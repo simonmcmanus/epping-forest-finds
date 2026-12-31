@@ -64,6 +64,23 @@ async function withForest(page, script = STAND_IN, cows = (route) => route.abort
   await page.goto("/");
   await expect(page.locator(".story")).toHaveClass(/\bis-live\b/);
 }
+/* All words in it 8% wider, as in a browser whose fonts are a little wider than here: each letter has its share of that after it. Again for words that have changed, and `by` 0 has them as they were */
+const widen = (locator, by = 0.08) => locator.evaluate((root, by) => {
+  const own = (el) => [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim());
+  const all = [root, ...root.querySelectorAll("*")].filter((el) => own(el).length);
+  for (const el of all) el.style.letterSpacing = "";
+  const spacing = all.map((el) => {
+    const range = document.createRange();
+    let [wide, letters] = [0, 0];
+    for (const words of own(el)) {
+      range.selectNodeContents(words);
+      for (const { width } of range.getClientRects()) wide += width;
+      letters += words.textContent.length;
+    }
+    return (parseFloat(getComputedStyle(el).letterSpacing) || 0) + (by * wide) / letters;
+  });
+  all.forEach((el, i) => { if (by) el.style.letterSpacing = `${spacing[i]}px`; });
+}, by);
 /* The page is scrolled to `top`, and has heard of it */
 const scrollPage = (page, top) => page.evaluate(async (top) => {
   const was = scrollY;
@@ -878,7 +895,7 @@ test.describe("the homepage story", () => {
     const { name, total, groups, ordinary = 0, protected: kept = 0 } = TOWNS[slug];
     const n = nature ? groups.nature : total;
     const what = !nature ? "places and features" : n === 1 ? "veteran tree, pond or stream" : "veteran trees, ponds and streams";
-    const more = ordinary + kept ? `, and ${(ordinary + kept).toLocaleString("en-GB")} ${kept ? "street, park and protected" : "street and park"} trees` : "";
+    const more = ordinary + kept ? `, and ${(ordinary + kept).toLocaleString("en-GB")} ${nature ? "other" : kept ? "street, park and protected" : "street and park"} trees` : "";
     return `${n.toLocaleString("en-GB")} ${what} in ${name}${more}`;
   };
   test("the filters stop says how many street, park and protected trees a town has besides, which the page its button opens counts too", async ({ page }) => {
@@ -889,7 +906,8 @@ test.describe("the homepage story", () => {
     const lead = filters.locator(".lead");
     const heard = page.locator("#storyStatus");
     expect(townWords("woodford")).toMatch(/^\d+ places and features in Woodford, and [\d,]+ street and park trees$/);
-    expect(townWords("chingford", true)).toMatch(/^\d+ veteran trees, ponds and streams in Chingford, and [\d,]+ street, park and protected trees$/);
+    expect(townWords("chingford")).toMatch(/^[\d,]+ places and features in Chingford, and [\d,]+ street, park and protected trees$/);
+    expect(townWords("chingford", true)).toMatch(/^\d+ veteran trees, ponds and streams in Chingford, and [\d,]+ other trees$/);
     expect(townWords("epping")).toMatch(/^\d+ places and features in Epping$/);
     for (const slug of Object.keys(TOWNS)) {
       await list.selectOption(slug);
@@ -911,8 +929,8 @@ test.describe("the homepage story", () => {
     await expect(lead).toHaveText(/^[\d,]+ veteran trees, ponds and streams$/);
   });
 
-  for (const [width, height] of [[390, 664], [390, 844], [1404, 749]]) {
-    test(`at ${width}x${height} the figures of a town take two lines at most, and nothing else on the filters card moves by more than one from town to town`, async ({ page }) => {
+  for (const [width, height] of [[360, 640], [390, 664], [390, 844], [1280, 800], [1404, 749]]) {
+    test(`at ${width}x${height} the figures of a town take two lines at most, with room for wider fonts, and nothing else on the filters card moves by more than one from town to town`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await withForest(page);
       await scrollToStop(page, "filters");
@@ -922,13 +940,18 @@ test.describe("the homepage story", () => {
         if (kind) await filters.getByRole("button", { name: kind }).click();
         for (const slug of ["", ...Object.keys(TOWNS)]) {
           await filters.getByRole("combobox").selectOption(slug);
-          seen.push({ slug, ...await filters.locator(".stop-card").evaluate((card) => {
+          const measured = () => filters.locator(".stop-card").evaluate((card) => {
             const lead = card.querySelector(".lead");
             const line = parseFloat(getComputedStyle(lead).lineHeight);
             return { line, lines: Math.round(lead.offsetHeight / line), high: card.offsetHeight, parts: [...card.children].filter((el) => el !== lead).map((el) => el.offsetHeight).join() };
-          }) });
+          });
+          const plain = await measured();
+          await widen(filters.locator(".lead"));
+          seen.push({ slug, ...plain, wider: (await measured()).lines });
+          await widen(filters.locator(".lead"), 0);
         }
       }
+      expect(seen.filter(({ wider }) => wider > 2).map(({ slug, wider }) => `${slug}: ${wider}`), "more than two lines with words 8% wider").toEqual([]);
       for (const { slug, line, lines, high, parts } of seen) {
         expect(lines, slug).toBeLessThanOrEqual(2);
         expect(high - seen[0].high, slug).toBeLessThanOrEqual(line + 1);
@@ -2384,7 +2407,7 @@ test.describe("the homepage story", () => {
   });
 
   for (const [width, height] of [[390, 664], [390, 844], [360, 640], [320, 568], [1280, 720], [1404, 749], [1440, 900], [844, 390]]) {
-    test(`at ${width}x${height} the walks card has one height for each walk, with nothing cut, and the names start at the same height`, async ({ page }) => {
+    test(`at ${width}x${height} the walks card has one height for each walk, with nothing cut in wider fonts either, and the names start at the same height`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await withMotion(page);
       await scrollToStop(page, "walks");
@@ -2400,12 +2423,16 @@ test.describe("the homepage story", () => {
         await expect.poll(async () => { const it = await box(railCard(page, n)); return Math.abs(it.left + it.right - its.left - its.right); }, "in the middle").toBeLessThan(3);
         const it = await box(railCard(page, n));
         expect([it.left >= its.left, it.right <= its.right, it.top >= its.top, it.bottom <= its.bottom, its.bottom <= height + 1]).toEqual([true, true, true, true, true]);
-        const words = await railCard(page, n).evaluate((el) => {
+        const laid = () => railCard(page, n).evaluate((el) => {
           const { top, bottom, left, right } = el.getBoundingClientRect();
           const rects = [...el.children].map((part) => part.getBoundingClientRect());
           return { name: Math.round(el.querySelector(".rail-name").getBoundingClientRect().top - top), cut: rects.some((r) => r.top < top || r.bottom > bottom || r.left < left || r.right > right), over: rects.some((r, i) => rects.slice(0, i).some((q) => r.top < q.bottom - 1 && q.top < r.bottom - 1 && r.left < q.right - 1 && q.left < r.right - 1)), at: [top, bottom, left, right, ...rects.flatMap((r) => [r.top, r.bottom, r.left, r.right])].map(Math.round).join() };
         });
+        const words = await laid();
         expect([words.cut, words.over], `${WALKS[n].name}: ${words.at}`).toEqual([false, false]);
+        await widen(railCard(page, n));
+        const wider = await laid();
+        expect([wider.cut, wider.over], `${WALKS[n].name}, 8% wider: ${wider.at}`).toEqual([false, false]);
         names.add(words.name);
       }
       expect([...names]).toHaveLength(1);
@@ -3743,7 +3770,7 @@ test.describe("the homepage story", () => {
 
   /* all that a row can have to say, for the cow with the longest name */
   for (const [width, height] of [[360, 640], [390, 844], [1280, 800]]) {
-    test(`each row of the cows' card at ${width}x${height} has its name and its words on one line, with nothing cut off`, async ({ page }) => {
+    test(`each row of the cows' card at ${width}x${height} has its name and its words on one line, with nothing cut off, in wider fonts too`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       const longest = Array.from({ length: 200 }, (_, i) => i + 1).reduce((a, b) => (herName(b).length > herName(a).length ? b : a));
       await withForest(page, STAND_IN, (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ collars: [{ serialNo: longest, position: { coordinates: [0.0757, 51.6398] } }] }) }));
@@ -3754,20 +3781,24 @@ test.describe("the homepage story", () => {
         await page.evaluate((serial) => window.__forest.herds.slice(1).forEach(({ cows }) => cows.forEach((cow) => { cow.serial = serial; })), longest);
         await scrollToBeat(page, "cows");
         await expect.poll(async () => (await rows(page)).at(-1)).toBe(says);
-        const lines = await cowCard(page).locator(".find:visible").evaluateAll((all) => all.map((el) => {
-          const [name, words] = [...el.querySelectorAll("strong, .far")].map((part) => { const range = document.createRange(); range.selectNodeContents(part); return range.getBoundingClientRect(); });
-          const [row, way] = [el.getBoundingClientRect(), el.querySelector(".way").getBoundingClientRect()];
-          const end = way.width ? way.left : row.right;
-          return { high: row.height, one: name.height < 30 && words.height < 30, clear: name.right <= words.left && words.right <= end, inside: name.left >= row.left && way.right <= row.right };
-        }));
-        expect(new Set(lines.map(({ high }) => high)).size, says).toBe(1);
-        for (const { one, clear, inside } of lines) expect({ one, clear, inside }, says).toEqual({ one: true, clear: true, inside: true });
+        for (const wide of [false, true]) {
+          await widen(cowCard(page).locator(".finds"), wide ? 0.08 : 0);
+          const what = `${says}${wide ? ", 8% wider" : ""}`;
+          const lines = await cowCard(page).locator(".find:visible").evaluateAll((all) => all.map((el) => {
+            const [name, words] = [...el.querySelectorAll("strong, .far")].map((part) => { const range = document.createRange(); range.selectNodeContents(part); return range.getBoundingClientRect(); });
+            const [row, way] = [el.getBoundingClientRect(), el.querySelector(".way").getBoundingClientRect()];
+            const end = way.width ? way.left : row.right;
+            return { high: row.height, one: name.height < 30 && words.height < 30, clear: name.right <= words.left && words.right <= end, inside: name.left >= row.left && way.right <= row.right };
+          }));
+          expect(new Set(lines.map(({ high }) => high)).size, what).toBe(1);
+          for (const { one, clear, inside } of lines) expect({ one, clear, inside }, what).toEqual({ one: true, clear: true, inside: true });
+        }
       }
     });
   }
 
   for (const [width, height] of [[360, 640], [390, 844], [1280, 800]]) {
-    test(`the count over the rows says at ${width}x${height} that it is an example, on one line with where it is measured from`, async ({ page }) => {
+    test(`the count over the rows says at ${width}x${height} that it is an example, on one line with where it is measured from, in wider fonts too`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       /* three figures, which is more than there are cows in the forest */
       await withForest(page, STAND_IN, collared(120));
@@ -3776,11 +3807,14 @@ test.describe("the homepage story", () => {
       await scrollToBeat(page, "cows");
       const tally = cowCard(page).locator(".tally");
       await expect(tally).toHaveText("Example: 125 matches from Loughton station");
-      const [count, from] = await tally.evaluate((el) => [...el.children].map((part) => { const { top, bottom, left, right } = part.getBoundingClientRect(); return { top, bottom, left, right }; }));
-      const line = await box(tally);
-      expect(line.bottom - line.top, "one line").toBeLessThan(26);
-      expect(count.right, "with room between them").toBeLessThan(from.left);
-      expect(from.right).toBeLessThanOrEqual(line.right + 0.5);
+      for (const wide of [false, true]) {
+        if (wide) await widen(tally);
+        const [count, from] = await tally.evaluate((el) => [...el.children].map((part) => { const { top, bottom, left, right } = part.getBoundingClientRect(); return { top, bottom, left, right }; }));
+        const line = await box(tally);
+        expect(line.bottom - line.top, `one line${wide ? " with words 8% wider" : ""}`).toBeLessThan(26);
+        expect(count.right, "with room between them").toBeLessThan(from.left);
+        expect(from.right).toBeLessThanOrEqual(line.right + 0.5);
+      }
     });
   }
 
@@ -5690,6 +5724,9 @@ test.describe("the homepage story", () => {
         }, STAMP);
         expect(with_[0], name).toBe(without[0]);
         expect(with_[1], name).toBeLessThanOrEqual(without[1]);
+        /* nor is it over any words in wider fonts */
+        await widen(card(page, name));
+        for (const mark of await marks.all()) if (await inView(mark)) expect(await coversWords(mark), `${name}, with words 8% wider`).toEqual([]);
       }
       expect([...new Set(met)], "every place has one that is seen").toEqual(["woodford", "tag", "trees"]);
     });
@@ -6464,7 +6501,7 @@ test.describe("the homepage story", () => {
     await picturesIn(stop(page, "filters"));
     await expect(page).toHaveScreenshot("homepage-story-filters-town.png", { caret: "hide" });
   });
-  // The longest of its sentences, for a town that has street, park and protected trees besides.
+  // The longest of its sentences with Nature, for the town with the longest name.
   test("snapshot: homepage story, the filters card with Nature pressed for a town with street, park and protected trees", async ({ page }) => {
     await withForest(page);
     await scrollToStop(page, "filters");

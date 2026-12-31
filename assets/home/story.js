@@ -930,7 +930,7 @@
     /* the town's own page, where the button goes, counts these with the veteran trees. The map here has no signs for them */
     const more = !group || group === "nature" ? (town?.ordinary || 0) + (town?.protected || 0) : 0;
     if (more) {
-      const besides = put("span", "and ", put("strong", fmt(more)), town.protected ? " street, park and protected trees" : " street and park trees");
+      const besides = put("span", "and ", put("strong", fmt(more)), group ? " other trees" : town.protected ? " street, park and protected trees" : " street and park trees");
       besides.className = "whole";
       totalWords.append(", ", besides);
     }
@@ -1330,7 +1330,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     found.rows.forEach((cow, i) => row(ROWS[i], cow));
     const [many, whence] = $(".tally", cowCard).children;
     many.textContent = found.tally;
-    whence.textContent = nearest.far ? `from ${nearest.from}` : "";
+    whence.replaceChildren(...(nearest.far ? [`from ${nearest.from.replace(/ station$/, "")}`, piece("span", "station", " station")] : []));
     if (found.rows.length !== shown || found.spare !== spare) {
       shown = found.rows.length;
       /* the one that a small screen has no room for */
