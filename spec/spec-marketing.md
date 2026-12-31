@@ -186,9 +186,9 @@ which writes every figure marked `data-fig` or `data-bar` in the stops, the pane
 of the walks into `index.html`, and writes
 `assets/home/story/grid.json` (places, veteran trees by type and age, and water
 in a grid, for the signs), `towns.json` (each town's places by filter group, how
-many street and park trees and protected trees it has, and `agesIn`), `veteran-walk.json` (the line of the walk round the veteran trees) and `walks.json` (the `id`, the places of the `stops`, each with its short name for the map, and the `line`, to within
-3 m, of each of the four walks that the page has a use for, `STORY_WALKS`; all else of them is in the page itself, and a test has it from `walkFacts`):
-A royal hunting forest, the Loughton pub trail, Save the forest and Turpin's trail, which is the order in which the page has them (`FEATURED`). After them the page has the walk round the veteran trees (`ROUND`), whose panel names no place, as its line is in its own file. `walks.json` has its own order, on which the walks' colours rest, and a panel names its place in that (`data-n`). How many are on the card is counted by the build and written there as a word (`walks-here`). What each card says there is to see on its walk is in `ABOUT`, and what the map calls each of its stops, in 18 characters at most, in `SHORT`, both beside it in the script. The build
+many street and park trees and protected trees it has, and `agesIn`), `veteran-walk.json` (the line of the walk round the veteran trees) and `walks.json` (of Save the forest, the one whose route the page shows (`DRAWN`), the places of the `stops`, each with its short name for the map, and the `line`, to within
+3 m; of the three others, which have only their name on the map, that `name`, where they set out (`at`) and which of the badges is theirs (`cell`). All else of the four (`STORY_WALKS`) is in the page itself, and a test has it from `walkFacts`):
+Save the forest, A royal hunting forest, the Loughton pub trail and Turpin's trail, which is the order in which the page has them (`FEATURED`). After them the page has the walk round the veteran trees (`ROUND`), whose panel names no place, as its line is in its own file. `walks.json` has its own order, on which the walks' colours rest, and a panel names its place in that (`data-n`). How many are on the card is counted by the build and written there as a word (`walks-here`). What each card says there is to see on its walk is in `ABOUT`, and what the map calls each stop of a walk whose route it shows, in 18 characters at most, in `SHORT`, both beside it in the script. The build
 fails when a walk is missing from the data, when a stop has no short name or too long a one, and when a short name is of a stop that the walk no longer has. A station has none. The number of walks on the page is that of all of them. Each walk's colour
 on its panel (`--walk`) is the one the forest draws it in, read from `COLOURS` in
 `places-map/src/story/walk-lines.js`: run the script again when that list changes.
@@ -216,7 +216,7 @@ The walk's line goes into `assets/home/story/veteran-walk.json`, round the ponds
 
 ## 5. Homepage structure
 
-Copy stays brief: no introductory filler. FAQ answers match their JSON-LD wording.
+Copy stays brief: no introductory filler. The sign-up form has no introduction: two short points lead straight into the form. The beta waiting list consent line under the form reads “We’ll email you about the beta. Unsubscribe from any email.” It is byte-identical to `BETA_CONSENT_WORDING` in `netlify/functions/lib/mailing-lists.js`. FAQ answers match their JSON-LD wording.
 
 `/` is plain static HTML. **All copy is present without JavaScript** — a share
 target that needs JS to say what it is, isn't one. JS enhances the sign-up form
@@ -241,8 +241,8 @@ the story, and the map does the rest by itself.
 | Leytonstone | “Real buses and trains”: the station's next departures, live, and without them the Tube, rail and bus stop counts (below), with “Bus positions are worked out from arrival times. Powered by TfL Open Data” | `/nearby/transport/` |
 | Woodford | The town's pubs, cafés, restaurants, notable trees, shops and history sites, the same six figures as on the town's own page (`notableTrees` in `js/towns.js` sums the trees), and two landmarks, each with its picture, a fact and how long the walk to it takes (below) | `/places/` and `/places/woodford/` |
 | Loughton | “Want to find the cows?”, a search for them, and one of the map's painted longhorns on the card's edge (below). Without the 3D the collared-longhorn photograph (§7) in place of both. Nothing else (owner, 28 Dec 2026). A visually hidden sentence says what the search does. The cows come before the tree (owner, 30 Dec 2026: “It is strange how it goes straight into looking for a tree before you've even walked. Maybe we should show the cows first”) | `/nearby/cows/`, and beside it `/places/loughton/` |
-| The tagged tree | “Find a tree, earn a coin”, then “15,000 trees all over the forest have a tag. Look one up by its number.”, from the register, rounded down to a thousand as the app's counts are (`taggedTrees` in `scripts/build-home-story.js`). A look-up of the tree that stands beside the herd: species, girth, estimated age, and a coin for checking it (Beta). How far it is from the station is not said again: the way there is on the cows' card. The monarch's box says whole what it is about: “Queen Victoria was on the throne when this tree took root”, and under it the year by its girth and that a pollard can be far older. The same facts, with the tag's number, are in a visually hidden sentence | `/nearby/search`, the app's search, which finds a tree by its tag number |
-| Walks (Beta) | “How about a walk?”, then how many there are to explore, and “Here are five.” (owner, 30 Dec 2026: “How about a walk should be the top title”). A rail of cards, one for each: A royal hunting forest, the Loughton pub trail, Save the forest, Turpin's trail and the Veteran tree walk, each with its badge at the left, its own name and one line on what there is to see on it beside that, and its length, number of stops and what it earns below (owner, 30 Dec 2026: “In the box, that should be the name of the walk … A little description about it”). They ask nothing. The cards are 10.5rem high, so that the map has the rest of the screen. Only the last is told in full, at the next stop (owner, 28 and 29 Dec 2026). Without the forest: the five, one under another, with the same words | `#signup` (join the beta) |
+| The tagged tree | “Verify a tree to earn a coin” (owner, 31 Dec 2026: “The text should say verify a tree to earn a coin”), then “15,000 trees all over the forest have a tag. Look one up by its number.”, from the register, rounded down to a thousand as the app's counts are (`taggedTrees` in `scripts/build-home-story.js`). A look-up of the tree that stands beside the herd: species, girth, estimated age, and a coin for verifying it (Beta). How far it is from the station is not said again: the way there is on the cows' card. The monarch's box says whole what it is about: “Queen Victoria was on the throne when this tree took root”, and under it the year by its girth and that a pollard can be far older. The same facts, with the tag's number, are in a visually hidden sentence | `/nearby/search`, the app's search, which finds a tree by its tag number |
+| Walks (Beta) | “How about a walk?”, then how many there are to explore, and “Here are five.” (owner, 30 Dec 2026: “How about a walk should be the top title”). A rail of cards, one for each: Save the forest, A royal hunting forest, the Loughton pub trail, Turpin's trail and the Veteran tree walk, each with its badge at the left, its own name and one line on what there is to see on it beside that, and its length, number of stops and what it earns below (owner, 30 Dec 2026: “In the box, that should be the name of the walk … A little description about it”). They ask nothing. The cards are 10.5rem high, so that the map has the rest of the screen. Only the last is told in full, at the next stop (owner, 28 and 29 Dec 2026). Without the forest: the five, one under another, with the same words | `#signup` (join the beta) |
 | Veteran trees | The app's own walk by eight veteran trees: its badge, “Veteran tree walk”, its length and that it is a round, how many trees, a coin for each, and Beta. Under it a line with a mark for each tree, and a box with one of three of them: its species, its tag, what is said of its girth, how far round it is and about how old. Under that the check of a tree with a coin for it. Then “Join the beta to walk it”, and beside a wide forest “See the trees on the map”. Without the forest, with no movement wanted, or once the movement is stopped, all eight are in a list with their facts | `#signup`, `/nearby/trees/` |
 | What are you here for? | A total and a tile for each filter group, for the whole forest or for one town (below) | `/nearby`, the chosen group's `/nearby/<group>/`, or with a town chosen `/places/<town>/`, whatever group is chosen |
 | Waiting list | The sign-up (§9, `id="signup"`), then “No need to wait for the map”, with a small link under its button, “Notice something wrong with the map?” | `/nearby`, `/feedback` |
@@ -264,6 +264,12 @@ tabs and buttons can be scrolled to where it can be pressed.
 small painted piece of the forest standing on the top edge of their card, Loughton one of its cows. The train,
 the veteran trees, the tagged tree and the walks have none, as their
 stop shows the thing itself on the map, and neither have Leytonstone and the filters stop.
+
+**The kinds' pictures** on the tiles, on the filters and on the forest's signs are copies of the app's own icons, in
+`assets/home/map-icons/`, 132px at most. When an icon of the app changes, its copy here does too: put the new master from
+`image-originals/data/icons/` (or the icon itself, where it has none) in its place and run `scripts/optimise_images.py`.
+`test/forest-finds.test.js` holds each to the app's. The leaves on the signs (`leaf-beech.webp`, `leaf-hornbeam.webp`,
+`leaf-oak.webp`, `leaf-holly.webp`) are the app's `data/icons/trees/` with the pale rim, and are drawn anew with them.
 
 ### The 3D forest
 
@@ -404,7 +410,7 @@ not by scrolling, and it plays again when the reader comes back:
 | Woodford | The train brings the reader there past Snaresbrook and South Woodford in about 5 seconds. It waits at the station for 17 seconds, and the walk to the landmarks is drawn meanwhile (owner, 27 Dec 2026): from 0.4 to 2.6 seconds from the station to Churchill's statue, which is then shown until 8, and from 9 to 11.4 on to All Saints' Church, which is shown until the end |
 | Loughton | The train takes the reader there from Woodford in one ride of about 5 seconds, past Buckhurst Hill, which stays a mark on the line (owner, 30 Dec 2026: “It's going to go straight from Woodford to Loughton”). Its station is seen for a second (`calls`). Then the camera goes back over all of the forest, “cow” is typed into the search, the herds come up with how far each is to walk, the nearest is picked and the way to it drawn as the camera comes in with that, in 7.6 seconds (`hunts`). The camera then goes along the way to the herd in 4.6 (`walks`), and there is about 1.8 to look at it, with the tagged tree beside it. All of it takes about 16 seconds after the arrival (`cows` in `STOPS`) |
 | The tagged tree | A short move from the herd to the tree beside it, with its tag on its trunk. Half a second after it the search field is pressed and the number typed in. The record fills in, with a quiet bar in the place of each value until it comes, the check is pressed about 3.2 seconds after the camera is there, and the coin is paid and flies into the score about 2 later. After a second more the journey goes on (`tag` in `STOPS`, `LOOKS`). A reader who goes on in the middle of it leaves it whole, and it is empty again as they come the next time |
-| Walks | The five walks go by on their rail, in the order with the shortest way for the camera from Loughton to the last of them (owner, 30 Dec 2026: “Maybe try and just improve flow of them a little bit”): A royal hunting forest at Chingford, the Loughton pub trail, Save the forest, Turpin's trail and the Veteran tree walk (`FEATURED` in `scripts/build-home-story.js`, the only place that has it; a test works it out). Each is there for as long as the names of its stops take on the map (`RAIL` and `starts` in `story.js`): the first of them 0.7 seconds after the camera has set out for the walk, and one more every 0.55 seconds, or every 0.5 where there are more than three. That is 3.2 seconds for the pubs and for Turpin's trail and 2.35 for Save the forest. A royal hunting forest has 2.85 from when the camera leaves the cows, with its first name after 1.2, and the last card 2.3; the rail takes about 13 in all. The last is the Veteran tree walk, and it is picked (owner, 28 Dec 2026: “goes thorugh the walks and pics the veteran tree walk”): 1.5 seconds after it has come, with its line whole by then, its card is pressed with a small settled movement, those beside it step back, and the camera flies to the walk. The map has the walk of the card in the middle and no other, from above and as near as the clear part of the screen lets it be (owner, 30 Dec 2026: “for each walk, it just needs to zoom in a little bit more, kind of how it does for the veteran tree walk, actually. And just show the different stops on the walk”, “not zooming into each one, just doing it quite fast”; below, “A walk that goes by”). Its line is drawn from stop to stop, with the name of each stop over it for a moment (owner, 30 Dec 2026: “As it goes around the walk, it could still give you a little bit of text which describes what each stop is … it could just say the name of the pub. I don't want it to spend a lot of time zooming around them, but it could just quickly pop up and show you”). The walks are one stage of the journey, so its buttons and the keys go on from there to the veteran trees. The line of the last stays as it is while the camera goes on to the veteran trees. Whoever comes back finds the rail from its first card again |
+| Walks | The five walks go by on their rail in about 17 seconds, and only Save the forest and the Veteran tree walk have their route on the map (owner, 31 Dec 2026: “The walks move to fast, let's only show the route of save the forest and veteran trees so it can take its time, we can show the names on the other walks but don't need to show the route it just feels rushed atm”). The order is Save the forest, A royal hunting forest, the Loughton pub trail, Turpin's trail and the Veteran tree walk (`FEATURED` in `scripts/build-home-story.js`, the only place that has it). Their times are `RAIL` in `story.js`. Save the forest is there for about 7 seconds: the camera comes to it calmly, the name of its first stop is up after 1.5 seconds and one more every 2, while its line is drawn from stop to stop, and the finished round is seen for about 1.3 more. The camera then goes back once to the ground of all of the walks (`ALL_WALKS`) and stands still there while the three others go by, the first for 2.4 seconds with the camera's way in it and the others for 1.5 each. As the card of each comes to the middle its name comes up on the map where it sets out, and the names stay (below, “A walk that has only its name”). In one more move the camera goes to the veteran trees, whose brown line is drawn round in 2.5 seconds. That walk is the one that is picked (owner, 28 Dec 2026: “goes thorugh the walks and pics the veteran tree walk”): 4.2 seconds after it has come its card is pressed with a small settled movement, those beside it step back, and the journey goes on to it, where the line and the view stay as they are. No move of the camera takes less than 1.8 seconds (`TO_WALK`). The walks are one stage of the journey, so its buttons and the keys go on from there to the veteran trees. Whoever comes back finds the rail from its first card again |
 | Veteran trees | All of the Veteran tree walk is seen from above and collected from there, in 12 seconds (owner, 29 Dec 2026: “im also not sure we need to go round the full veteran tree walk, it can just show in 3d it can just do the same top down view and show collecting the coins”). The camera goes from the walks' own view straight to the one that has all of the round in the clear part of the screen, with the brown line whole all the way, and stays there. The eight trees stand by the line in 3D, larger than life. From 1.9 seconds on one is checked every 1.05 seconds, in the walk's order (`first`, `each` in `STOPS`, `checked()`): a coin comes up out of its crown with leaves and a ring and flies into the score. The card tells of three of them for 3 seconds or more each: a hornbeam (tag 4694), a common beech (20870) and an English oak (20863), the widest tagged one, and the one that it tells of has its tag up on the map. The last coin is the largest, and all the other trees answer it. The card has no train's line. A reader who has stopped the movement before it set out, or wants none, has all eight coins at once |
 
 **The journey goes on by itself** (owner, 26 Dec 2026). The opening waits. Once
@@ -441,7 +447,7 @@ the focus is still at the heading of one before.
 no storage has it. At a stop it ends in the stop's name: `#nature`, `#food`,
 `#history`, `#train`, `#leytonstone`, `#woodford`, `#loughton`, `#tag`, `#walks`, `#trees`,
 `#filters` and, for the waiting list, `#signup`. `#cows` comes to Loughton too, straight at the search, without the station before it, and `#buckhurst`, a stop that the page had before, to the tagged tree. Neither is written. In the opening it has no name. Below the
-story it has that of the card there (`#ledger`, `#offline`, `#faq`, `#index`), and a
+story it has that of the card there (`#latest-ledger`, `#offline`, `#faq`, `#index`; `ledger` is the sign-up's box), and a
 question that was linked to keeps its own for as long as it is to be seen. It is written in place
 (`history.replaceState`, with the search and the history's state as they are) 0.4
 seconds after the page has come to rest, so Back leaves the page as it always did.
@@ -503,19 +509,22 @@ The line of a walk is a quiet one (owner, 30 Dec 2026: “maybe the lines could 
 keep their dashes.
 
 **A walk that goes by** on the rail has one view of its own (`walkLook()`, `story.js`; `nearest()`, `stops.js`): its whole line and all of its stops, at the slant of the veteran tree walk's view, seen from
-whichever way between south-west and south-south-east (`yaw` of `near`) brings it nearest, so that it lies across a wide screen and up a tall one, but not one that has a building of the walk end on and too narrow to be known (`NARROW`, `stops.js`), as Chingford's long station is from the south-west. The last card's is the veteran tree walk's own view. From one walk to the next the
-camera goes straight, in 1.1 seconds (`TO_WALK`), and never further off than the further of the two; it stands still from the first stop to the last. The time on the way is part of each walk's own, so the rail
-is no longer for it.
-The line and the sign of the walk before go within 0.25 seconds, and the next sets out after that. It is drawn from stop to stop (`calling()`, `walk-lines.js`): as it comes to one that stop's pin comes up, larger than the others for its turn, with its short name on a sign over it, one name at a time (`posts()`, `walks.js`; the sign is that of the towns and the herds,
+whichever way between south-west and south-south-east (`yaw` of `near`) brings it nearest, so that it lies across a wide screen and up a tall one, but not one that has a building of the walk end on and too narrow to be known (`NARROW`, `stops.js`), as Chingford's long station is from the south-west. The last card's is the veteran tree walk's own view. Between two such views the
+camera goes straight, never further off than the further of the two, and to the ground of all the walks and from it just as calmly, each time in 1.8 seconds (`TO_WALK`). It stands still from the first stop to the last. The veteran trees' line, which has no names to wait for, sets out once the camera is nearly there (`begins`).
+The line and the sign of the walk before go within 0.25 seconds. A line is drawn from stop to stop (`calling()`, `walk-lines.js`): as it comes to one that stop's pin comes up, larger than the others for its turn, with its short name on a sign over it, one name at a time (`posts()`, `walks.js`; the sign is that of the towns and the herds,
 `signs.js`). A station has only its pin. The pins stay. The veteran trees have no names here, as the next card tells of them.
 The map keeps 96 pixels clear at the top for a walk and its pins, so that a name over the highest of them is under the journey's buttons, 24 at the sides and 16 over the card (`NAMED`, `story.js`), and no name goes nearer than 8 to the edge of the screen or over the card beside the map.
-A card that is pressed or swiped to has the camera set out at once, and its walk goes by once, with its names, and stands there with its pins. Pressed again in the middle, or with Enter, it goes by once more. Pause holds the line and the name where they are, and Play goes on from there. With reduced motion, and for a reader who comes to a walk with the movement stopped, all of the line, the pins and every name that has room
+A card that is pressed or swiped to has the camera set out at once. Save the forest and the Veteran tree walk go by once, and the first of them stands there with its pins; for any other the map has the ground of all of them and its name. Pressed again in the middle, or with Enter, it goes by once more. Pause holds the line and the name where they are, and Play goes on from there. With reduced motion, and for a reader who comes to a walk with the movement stopped, all of the line, the pins and every name that has room
 are there at once (`all`).
 Each stop has the numbered pin that the app has on its walk maps, in the same gold (`stop-pins.js`; a test holds it to `drawWalkPin`, `js/renderer.js`), numbered in the order of the stops on the card; a walk that ends where it begins has that stop
 once. A stop that is a building of the map (within 67 m, `stopsOf()`) has that in 3D, large enough to be known, with the pin on its roof: the main
 buildings, and the pubs and the station that otherwise only a raised town has. The next walk's are fetched while the one before it is seen, and one that is late comes up when it is there. Where less than 150 pixels are clear, as on a phone of 320 by 568, the pins stand
-on the ground and no building is made larger. The way from the station to the walk is not in the picture; the card's list says it. The map has no name of a walk, and no walk's icon.
-`walks.json` has the place and the short name of each stop for this. Until it has come the map has all five walks' ground in view (`ALL_WALKS`).
+on the ground and no building is made larger. The way from the station to the walk is not in the picture; the card's list says it.
+Until `walks.json` has come the map has all five walks' ground in view (`ALL_WALKS`).
+
+**A walk that has only its name** on the map has no line, no pin and no stop there. While the camera stands over the ground of all the walks, the walk's own name comes up on a sign of the same kind with its badge, over the place that it sets out from (`walk-names.js`): 1.3 seconds after the
+camera has set out for that ground, or 0.2 where it is there already. The names of the walks before it on the rail stay. The one whose card is in the middle has the first choice of its place, moves aside for the edge of the screen, and one that would then lie on another is left out, as its card has the
+name. With the movement stopped they are there at once. With no movement wanted the card is the list of all five, and the map has Save the forest whole.
 
 **Finding the cows.** The search is on the journey's card, under “This stop: Loughton”. It begins over all of the forest, as at nature, with “You” at
 Loughton station and no cows to be seen. The card is a search that looks as the app's own does, in
@@ -547,14 +556,14 @@ one that was reported has a distance. A herd's cows are drawn where there is roo
 the map goes to the one that is drawn nearest to the nearest collar. A herd whose pasture is just off this land is shown on
 another field, and is as far as the way to its own pasture is long (`metres`). One that there is no way to has no
 distance, only “Last reported near here”, and a sign with the cow alone. With no answer from the
-collars, or none in any pasture on this land, the forest has cows of its own on both pastures, and it is a “Cow pasture” that is found. The made-up herd comes before those too, and never stands for them: with no answer the card counts its five cows and the two pastures, “Example: 7 matches”. The count begins with “Example:” whenever made-up cows are listed, on one line with “from Loughton station”, and nothing else says so on screen.
+collars, or none in any pasture on this land, the forest has cows of its own on both pastures, and it is a “Cow pasture” that is found. The made-up herd comes before those too, and never stands for them: with no answer the card counts its five cows and the two pastures, “Example: 7 matches”. The count begins with “Example:” whenever made-up cows are listed, on one line with “from Loughton station” (under 380px “from Loughton” is all that is seen of that), and nothing else says so on screen.
 Until the ways have come, or where they never do, the herds are found all the same, the made-up one first, as the camera goes there: its cows are “Grazing in the forest”, with no distance, no herd has a sign, and the camera stands at once where the walk to them ends.
 
 **The herd by the tagged tree** (owner, 30 Dec 2026: “It is strange how it goes straight into looking for a tree before you've even walked. I think maybe we should show the cows first. Maybe we need to fake the cows being in the forest. Have some fake cows in the forest. Walk to them. That's where you see the tree.”). The forest has five made-up
 cows on open grass 20 to 60 m from tag 18236 (`MADE_HERD`, `places-map/src/constants.js`), off its paths and clear of the tree and its tag, whatever the collars say. They are of the homepage only: the app has none.
 `buildCowRoutes()` writes the app's way from Loughton station to them first, so their herd comes first in `api.herds()`, is the nearest of the search and is the one the way is drawn to; its five cows are serials
 `made-0` to `made-4`, each as far as that way is long. After the search the camera goes along the way to them, by one number from 0 to 1 that the page hands over (`{ herd: true, along }`, `walked_to` in `stops.js`):
-from where the search ended to a view with the herd and the tree together in the clear part of the screen.
+from where the search ended to a view with the herd and the tree together in the clear part of the screen. The tree draws in to its size as the streets of its town come up, and the camera comes nearer with it, for a reader who wants no movement or has stopped it as well, so it ends in the same place whenever they come (`stood` in `stops.js`).
 On the card those that have a row are “Cow 1”, “Cow 2” and so on (`madeUp`, `story.js`), as they have no collar to be called by, and their distance is the one on their sign. No word on the card says that they are live or were reported, and the
 hidden sentence says “In this example the nearest are 1.8km from Loughton station, 21 min on foot.”, then “Others are …”, or “The longhorns’ own pasture is …” where no collar has said that they are there. The herds that were reported come after them in the count, and on the map while it is searched. From there the view of the tagged tree is a short move, with its number easy to read and the herd partly still to be seen.
 
@@ -700,15 +709,14 @@ explore” nods three times and rests.
 walker has checked it, and nothing for its stops or its end: the app's own rule
 (`checkpointEarnsCoin` in `js/walks.js`, over `data/walk-checkpoints.json`), by which
 `scripts/build-home-story.js` has the trees of each walk. The `coins` in `data/walks.json` are not paid and never shown. Each
-panel has the coin with “+N” beside the walk's length, for a screen reader “N coins
-to win”, and “Beta” after it. The whole list of the trees is in the page under the stops: to be
+panel has the coin with “+N” beside the walk's length, for a screen reader “N coins for its trees”
+(the app's own label for an amount without its “earn”, and what the coins are for), and “Beta” after it. The whole list of the trees is in the page under the stops: to be
 seen on paper, and on the screen for a screen reader only.
 
 **Checking a tree** (owner, 26 Dec 2026: each veteran tree that is visited is verified and pays a coin, and that is worth celebrating).
 The tagged tree and the veteran trees have the same row at the foot of the card: the check and what is said of it
-(`.check`), and “Beta” at the tagged tree (the veteran trees have that beside the walk's name). It says “Check it’s there, win a coin” with the first tree that the reader comes to, “Check it’s still there” with
-the others, and “Verified. 1 coin for you” once it is done. “Verified” is the app's own word. Once all eight are done it says “All 8 verified. 8 coins for you”. The row is as high all the time. Without the forest
-the veteran trees' card has one row for all of them: “Check they’re there, win a coin for each”. There is one celebration (`cheer()`, `story.js`), at the tagged tree about
+(`.check`), and “Beta” at the tagged tree (the veteran trees have that beside the walk's name). It says “Verify it”, and “Verified. 1 coin for you” once it is done. “Verified” is the app's own word. Once all eight are done it says “All 8 verified. 8 coins for you”. The row is as high all the time. Without the forest
+the veteran trees' card has one row for all of them: “Verify them, a coin for each”, which a reader with reduced motion has until the forest is there. There is one celebration (`cheer()`, `story.js`), at the tagged tree about
 2.1 seconds from the press until the coin is in the score:
 
 - the check gives as it is pressed, and its tick is drawn from the left (in the coin's place, where it is small on the coin's edge once that is won);
@@ -726,11 +734,11 @@ it is over the words. A reader who goes on in the middle, or stops the movement,
 it, and the plain page has its checks as they are printed. With reduced motion, or
 the movement stopped, the tick, the coin and the counted score are there from the start. What plays by itself is not announced.
 
-**The coins and the score.** What a coin is for is said once, at the tagged tree. The walks on the rail pay none on this page: they only say what they earn. The score is a coin and a number
+**The coins and the score.** What a coin is for is said once, in the tagged tree's heading, and everywhere else a coin is only an amount. The walks on the rail pay none on this page: they only say what they earn. The score is a coin and a number
 beside the journey's buttons (`.score`), at the top of a phone and at the foot of a wider screen. It is one score for the visit to the page: the
 tagged tree's coin is its first, then come those of the eight veteran trees, once each. It counts as each coin lands, and
 is there from when the first coin is on its way until the veteran trees are over: at the walks between them it stays as it is, and the last of them is still seen in it for about a second. From the filters on it is gone. It is not kept for another visit.
-A reader who goes on while a coin is in the air, or stops the movement, has it at once. With reduced motion, or with the
+A reader who has set out for another stop before the camera is at the tagged tree is paid nothing for it until they come back. A reader who goes on while a coin is in the air, or stops the movement, has it at once. With reduced motion, or with the
 movement stopped, no coin flies and the number is right at once. It is `aria-hidden`: the lists say what each walk earns.
 
 **How each walk is come to** is one line over its stops (`.walk-from`), to be seen on paper and, on the screen, for a screen reader. For one that does not set out from a station it is the walk from
@@ -775,20 +783,23 @@ points at, for as long as it does, or of the one chosen from the list “Figures
 for” over the tiles, by mouse, keyboard or touch. The button goes into a town only
 when it was chosen from the list: a mouse on its way to the button has left the
 town that it pointed at. A press on the town itself goes into it as well. The
-sentence over the list counts what the tiles count. With nothing pressed, or with
-Nature, it goes on to say how many street and park trees the town has besides, or
-“street, park and protected trees” where it has some of those too. The town's own
+sentence over the list counts what the tiles count. With nothing pressed it goes
+on to say how many street and park trees the town has besides, or “street, park
+and protected trees” where it has some of those too. With Nature, where they come
+after the veteran trees, they are “other trees”. The town's own
 page counts all of them as its notable trees, and they are in none of the whole
 forest's figures. A town with neither has the plain sentence. The status line says
 the same words. They are a little smaller than on the other cards, so that at
-390px they never take more than two lines.
+360px they never take more than two lines, in fonts 8% wider than ours too.
 
 **The towns' names.** With a mouse, pointing at a town shows its name wherever
 the whole forest is in view, on a window of any size: in the opening, with
 nature, food and history, with a kind of tree picked, on the filters stop and at
 the sign-up. The name stays from nature to food, and goes as the camera
-leaves. With nothing to point with all twelve names are up, so they are only in
-the opening, and only where there is room for them. Where the camera is near
+leaves. With nothing to point with the names are up by themselves, so they are only in
+the opening, and only where there is room for them: all twelve from a tablet up, and on a phone those that have a clean place beside the land, seven to nine of them.
+They may stand beside the headline as well, from the header down to the cue, but never over its words (`roomForNames()`, `story.js`). A town that has no clean place near enough goes without its name (`few`),
+except Epping, which has one whatever it takes (`first`, `places-map/src/story/story.js`; owner, 31 Dec 2026: “Epping is missing a label at the start”). Where the camera is near
 there are no names, and the map does not answer to pointing.
 
 **Leaving for the map.** An ordinary left click on a link to another page starts
@@ -883,9 +894,8 @@ on the map. The others keep clear of the followed one (`leader` in `places-map/s
 one ahead of it that goes its way turns back, on either branch of the Central line where both run on the
 same tracks, and none comes to stand with it at a station. From the first stop that the followed train is at to the last
 (owner, 30 Dec 2026: “Too many trains at Loughton. We don't need any in the sidings, just a single train that you're on.”) it
-is the only train in the picture, the Overground's line included, with none left in the yards by Woodford and Loughton (the
-app keeps those). A train that is out of the picture is put away, one that is in it drives on out of it without a stop (from
-over the whole forest, where it is only a mark on the land, it fades; so does one in a yard, which cannot drive), and they
+is the only train in the picture, the Overground's line included (no train stands in the yards, here or in the app). A train that is out of the picture is put away, one that is in it drives on out of it without a stop (from
+over the whole forest, where it is only a mark on the land, it fades), and they
 come back where nobody sees them come, or from over the whole forest by fading in. With no movement wanted they are gone at once.
 
 **The train goes cleanly through** (owner, 30 Dec 2026: “The train bursts through the tunnel slightly as it goes through.”,
@@ -1043,7 +1053,7 @@ and one under another below 900px.
    (linking to `simonmcmanus.com`), an "AI can make mistakes, please report
    them here" GitHub issues link, and links to `/contribute` and `/terms.html`. No separate
    dataset-attribution paragraph; source explanations remain in the FAQ. The
-   reports index (`scripts/generate-reports-index.js`) uses the same footer copy. Its closing note reads “The map is free for everyone. Sign up to get the weekly Ledger by email.” above a “Get updates →” link to `/#signup`.
+   reports index (`scripts/generate-reports-index.js`) uses the same footer copy. Its closing note reads “The map is free for everyone. Want the weekly Ledger by email? Tick the box when you sign up below.” above a “Get updates →” link to `/#signup`.
 
 ### 5.1 Page weight and assets
 
@@ -1932,18 +1942,18 @@ today.” and “Open the map” → `/nearby`, and under that a small link for 
 has seen a mistake, “Notice something wrong with the map?” → `/feedback`.
 
 No marketing page describes the app as invite-only, on trial or closed. The
-waiting list is for the beta of what is coming (walks, coins for checking trees),
-not for the map. Whoever joined the mailing list before it was the waiting list waits
-for the beta too, and need not join again (`terms.html` §12).
+waiting list is for the beta of what is coming (walks, coins for verifying trees),
+not for the map.
 
-**Sign-up copy.** Heading “Be one of the first in”; introduction “Join the beta
-waiting list. We’ll email you when there’s a place, and send you the forest’s
-news every week.”; three points (how many walks, coins for checking trees, the
-weekly Ledger with a “See a sample” link to the latest edition); button “Join the
-waiting list”. The confirmation heading is “You’re on the waiting list”; its text
-says we will email when there is a place in the beta, that they will get the
-weekly Ledger and news about the app, and that they can unsubscribe from any
-email.
+**Sign-up copy.** The heading is “Join the beta waiting list”. Two points under it say
+what the beta has: how many walks there are to explore, and coins for verifying trees. The form follows
+with no introduction, and its button is “Join the waiting list”. A box that is not ticked,
+“I’d also like to receive weekly ledger updates about the forest”, adds the Ledger list (section 9); nothing
+else on the page says that signing up brings the Ledger. The confirmation heading is “You’re signed up”; with
+the box ticked it says “You’re on the list, and you’ll get the weekly Epping Forest Ledger too.”; otherwise it
+says “You’re on the list. We’ll be in touch soon.”
+On the dark green card the box is a row of its own under the consent line, 44px high over the
+whole width, and the tick is in the card's gold. The example's link has 44px to press as well.
 
 **Cookie banner on the homepage.** Its text says “To see how people use this website. If you accept, the map will still ask you separately.” The app asks one combined usage-analytics question (`terms.html` §8): a homepage Decline carries over (`js/tracker.js` honours it, so the app's analytics stay off), but a homepage Accept covers the website only and the map asks its own question. On phones (max-width 480px) the banner is compact (no logo,
 side-by-side buttons at least 44px tall and 12px apart, `role="region"` with focus handled as in §12) so the hero's headline and the forest stay visible above it on first load.
@@ -1955,11 +1965,13 @@ side-by-side buttons at least 44px tall and 12px apart, `role="region"` with foc
 **Brevo**, called server-side from a Netlify function (create-contact endpoint
 `POST /v3/contacts`, single opt-in). Brevo is a French company. Its data-residency
 position is **to verify** before the privacy wording relies on it. It provides the compliant unsubscribe that is the
-actual requirement. The Ledger is sent to the
-same list by `.github/workflows/ledger-email.yml` (see `spec-weekly-report.md`,
+actual requirement. There are two lists: the **beta waiting list**, which
+every sign-up joins, and the **Ledger list**, joined only by ticking the box. The Ledger is sent to the
+Ledger list by `.github/workflows/ledger-email.yml` (see `spec-weekly-report.md`,
 "Ledger email").
 
-Configuration: `BREVO_API_KEY` (secret), `BREVO_LIST_ID`.
+Configuration: `BREVO_API_KEY` (secret), `BREVO_BETA_LIST_ID` (beta waiting list), `BREVO_LIST_ID` (Ledger list).
+Brevo needs the contact attributes `BETA_CONSENT_WORDING`, `BETA_CONSENT_AT`, `CONSENT_WORDING` and `CONSENT_AT`.
 
 The API key lives in a Netlify environment variable and is documented in
 `.env.example` alongside the existing `ADMIN_PASSWORD`. **It is never exposed
@@ -1971,35 +1983,39 @@ provider. The form never posts directly to a third-party endpoint.
 `POST /api/subscribe` → `netlify/functions/subscribe.js`, routed in
 `netlify.toml` alongside the existing `/api/*` redirects.
 
-Accepts an email address and a consent flag. Returns a neutral success response
+Accepts an email address, a consent flag and an optional `ledger` flag (JSON `true`; a posted form sends `yes` or
+`on`), false by default. Returns a neutral success response
 whether or not the address was already subscribed — an endpoint that reveals
 which addresses are on the list is an enumeration oracle.
 
 ### 9.3 Consent and compliance
 
-- The dedicated email signup uses an explicit **“Join the waiting list”** button
-  instead of a checkbox. The nearby consent statement explains the sender and
-  mailing scope, and is associated with the button via aria-describedby.
-  Only submitting the form sends the affirmative consent flag to the endpoint.
-- Single opt-in. A visitor who submits the form is added to the list straight
-  away; no confirmation email is sent. The endpoint calls Brevo create-contact
-  with `listIds`, the consent attributes and `updateEnabled: false`, so the
-  create call never overwrites an existing contact's consent record (a contact
-  it then adds to the list has consent recorded again, below). A created
-  contact (Brevo 201) gets 200 `{ok: true}`. An existing contact (Brevo 400 with
-  code `duplicate_parameter`) may not be on our list, so the endpoint then adds it
-  (`POST /v3/contacts/lists/{listId}/contacts/add`, the address only). Success, or a
-  400 (Brevo's answer when the contact is already on the list), gets the same neutral
-  200, so the response does not reveal whether the address is already listed; any
-  other status or a network failure gets the "temporarily unavailable" 502. When the
-  add succeeds, the endpoint records this sign-up's consent wording and time on the
-  contact (`PUT /v3/contacts/{email}`, those two attributes only, given up after 3
-  seconds); if only that call fails or times out the person is on the list, so the
-  answer is still the neutral 200 and only the failure is logged (the status, or a
-  fixed message). When the add answers 400 the stored consent attributes are left as
-  they are. Unsubscribe state is never changed. **UNVERIFIED:** Brevo's real
-  response for an existing contact, and its behaviour with `updateEnabled: false`,
-  are not confirmed; the mapping must be checked against a live account.
+- **Also joined from the beta invite page** (`spec-community.md` "Beta page"): a ticked box there adds the verified
+  sign-in address to the beta waiting list, through the same code and consent record (`lib/mailing-lists.js`). It is the
+  one way onto a list without the homepage form.
+
+- The dedicated email signup uses an explicit **“Join the waiting list”** button for the beta waiting list. The
+  nearby consent statement explains the sender and mailing scope, and is associated with the button via
+  aria-describedby. Only submitting the form sends the affirmative consent flag to the endpoint.
+- The Ledger list is a separate choice: a checkbox labelled “I’d also like to receive weekly ledger updates about the forest”, unchecked by
+  default. It is a single row under the email field, the button and the consent line, with no help text: the label is
+  the whole ask. Directly under the label, a “See an example Ledger” link opens the newest edition in the same tab
+  (the editions index `/reports/` without JavaScript or if the index cannot be loaded). The Ledger consent wording is recorded only for a ticked sign-up.
+- Single opt-in. A visitor who submits the form is added straight away; no confirmation email is sent. The endpoint
+  makes one Brevo create-contact call with `listIds` (the beta list, plus the Ledger list when ticked), each list's
+  consent attributes and `updateEnabled: false`, so the create call never overwrites an existing contact's consent
+  record. A created contact (Brevo 201) gets 200 `{ok: true}`. An existing contact (Brevo 400 with code
+  `duplicate_parameter`) may not be on our lists, so the endpoint then adds it to each wanted list in turn, beta first
+  (`POST /v3/contacts/lists/{listId}/contacts/add`, the address only). Success, or a 400 (Brevo's answer when the
+  contact is already on the list), gets the same neutral 200, so the response does not reveal whether the address is
+  already listed; any other status or a network failure gets the "temporarily unavailable" 502. When an add succeeds,
+  the endpoint records that list's consent wording and time on the contact (`PUT /v3/contacts/{email}`, those two
+  attributes only, given up after 3 seconds); if only that call fails or times out the person is on the list, so the
+  answer is still the neutral 200 and only the failure is logged (the status, or a fixed message). When the add answers
+  400 the stored consent attributes are left as they are. The beta list records `BETA_CONSENT_WORDING` /
+  `BETA_CONSENT_AT` and the Ledger list `CONSENT_WORDING` / `CONSENT_AT`, so one never replaces the other.
+  Unsubscribe state is never changed. **UNVERIFIED:** Brevo's real response for an existing contact, and its behaviour
+  with `updateEnabled: false`, are not confirmed; the mapping must be checked against a live account.
 - While sending, the form stays visible with a disabled submit button and busy
   state; repeated submissions are ignored. Errors preserve the address and restore
   the button so the visitor can retry. An address that Brevo itself
@@ -2012,13 +2028,13 @@ which addresses are on the list is an enumeration oracle.
 - A browser that posts the form itself (JavaScript off, or not yet run) sends
   `application/x-www-form-urlencoded`; the button's `name="consent" value="yes"`
   carries the consent and every check above applies. The answer is a small
-  `noindex` HTML page with the same status code: **“You’re on the waiting list”** and the
-  confirmation text, or “Waiting list” with the same error message, each with a
+  `noindex` HTML page with the same status code: **“You’re signed up”** and the
+  confirmation text for the choice made, or “Join the beta waiting list” with the same error message, each with a
   “Back to the homepage” link (to `/#signup` after an error). The address is not
   repeated. JSON requests are answered with JSON; base64-encoded bodies are decoded.
-- On success with JavaScript, the entire signup introduction and form are hidden and replaced by
-  a dedicated panel: an envelope illustration, the heading **“You’re on the
-  waiting list”**, and the confirmation text (§8). There are no further steps and no
+- On success with JavaScript, the entire signup heading and form are hidden and replaced by
+  a dedicated panel: an envelope illustration, the heading **“You’re signed
+  up”**, and the confirmation text for the choice made (section 8). There are no further steps and no
   confirm link. The heading receives keyboard focus; the panel scrolls into view
   only if needed. Reloading restores the form.
 - Motion runs once: a 140ms fade and slight lift removes the entry panel, a 420ms
@@ -2029,11 +2045,11 @@ which addresses are on the list is an enumeration oracle.
 - Record the consent timestamp **and the wording consented to**, so the record
   survives later copy changes.
 - Every message carries a working unsubscribe link from the first one.
-- Consent wording in the form and server-side record must match exactly:
-  “By choosing “Join the waiting list”, you join the Epping Forest Finds beta waiting list and agree to receive emails from us: news about the app, and the weekly Epping Forest Ledger.”
-  It is byte-identical to `CONSENT_WORDING` in `netlify/functions/subscribe.js`,
-  and `terms.html` §12 describes the same list.
-  Nothing else is sent to this list without fresh consent.
+- Consent wording in the form and server-side record must match exactly.
+  Beta waiting list: “We’ll email you about the beta. Unsubscribe from any email.”
+  Ledger list: “I’d also like to receive weekly ledger updates about the forest. We’ll email you about the beta. Unsubscribe from any email.” (the box’s label, then the
+  consent line, as the form shows them).
+  Nothing else is sent to either list without fresh consent.
 
 ### 9.4 Privacy policy changes (blocking)
 
@@ -2188,7 +2204,7 @@ Per the project's completion checklist:
   each test run starts its own server and refuses an already occupied port.
 - **E2E** — a spec covering: the homepage renders its copy with JavaScript
   disabled; the sign-up button sends affirmative consent; success replaces the
-  form with a focused "You’re on the waiting list" panel (no inbox guidance) in both
+  form with a focused "You’re signed up" panel (no inbox guidance) in both
   motion modes; sending blocks duplicate
   requests and failures preserve the form for retry;
   the honeypot rejects silently; the map links open the map.
@@ -2199,7 +2215,7 @@ Per the project's completion checklist:
 - **Screenshot** — `test/e2e/31-public-snapshots.spec.js` covers the homepage on
   desktop and mobile, while `test/e2e/32-public-nojs-snapshots.spec.js` covers
   its desktop no-JavaScript render. The story spec has a `snapshot:` for each stop and for the cards that stops share with the 3D, `18-homepage.spec.js` adds `snapshot: homepage hero with access links` and `29-cookie-consent.spec.js` adds `snapshot: homepage hero on first visit with cookie banner`. The sign-up success panel has its own
-  `snapshot:` test in `test/e2e/18-homepage.spec.js`. Baselines live in the flat
+  `snapshot: homepage sign-up, beta waiting list confirmation` test in `test/e2e/18-homepage.spec.js`. Baselines live in the flat
   `test/e2e/__screenshots__/` directory and are generated by the Linux CI
   visual-snapshot job.
 - **Sitemap** — `test/sitemap.test.js` updated for the five screen paths'

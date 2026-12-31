@@ -369,22 +369,31 @@ const ready = async (page) => {
 
 test("the map is not shaded outside the walking distance, however small that distance is", async ({ page }) => {
   await ready(page);
-  // Mean brightness of the map canvas as drawn with a 1 minute and then a 60 minute walking distance, same camera.
-  const brightness = (minutes) => page.evaluate((value) => {
-    state.walkingDistanceMinutes = value;
-    draw();
-    const canvas = els.canvas;
-    const copy = Object.assign(document.createElement("canvas"), { width: 100, height: 100 });
-    const ctx = copy.getContext("2d");
-    ctx.drawImage(canvas, 0, 0, 100, 100);
-    const data = ctx.getImageData(0, 0, 100, 100).data;
-    let sum = 0;
-    for (let i = 0; i < data.length; i += 4) sum += data[i] + data[i + 1] + data[i + 2];
-    return sum / 30000;
-  }, minutes);
-  const small = await brightness(1);
-  const large = await brightness(60);
-  expect(Math.abs(small - large) / large).toBeLessThan(0.04);
+  // The ground alone, drawn with a 1 minute and then a 60 minute walking distance, same camera. The distance changes which
+  // pins and groups show, each group with a faint patch under it, so those are left out of both drawings.
+  const { differing, mean, colours } = await page.evaluate(() => {
+    window.drawMapMarkers = () => {};
+    const ground = (minutes) => {
+      state.walkingDistanceMinutes = minutes;
+      draw();
+      return els.canvas.getContext("2d").getImageData(0, 0, els.canvas.width, els.canvas.height).data;
+    };
+    const small = ground(1);
+    const large = ground(60);
+    let count = 0, sum = 0;
+    const seen = new Set();
+    for (let i = 0; i < small.length; i += 4) {
+      const by = Math.abs(small[i] + small[i + 1] + small[i + 2] - large[i] - large[i + 1] - large[i + 2]) / 3;
+      if (by > 2) count += 1;
+      sum += by;
+      if (small[i + 3] === 255) seen.add((small[i] << 16) | (small[i + 1] << 8) | small[i + 2]);
+    }
+    return { differing: count / (small.length / 4), mean: sum / (small.length / 4), colours: seen.size };
+  });
+  // Two blank canvases would also match.
+  expect(colours, "colours of opaque ground drawn").toBeGreaterThan(8);
+  expect(differing, "share of the ground that changes with the walking distance").toBeLessThan(0.02);
+  expect(mean, "mean change in the ground's brightness, of 255").toBeLessThan(0.5);
 });
 
 test("a tap on empty map moves nothing, and a long press there moves the browse spot", async ({ page }) => {

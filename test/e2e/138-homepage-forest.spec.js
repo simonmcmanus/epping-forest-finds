@@ -18,19 +18,21 @@ const MET = above(5);
 const HERD = { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 };
 /* the search for the cows once the nearest has been picked */
 const SEARCH = { herd: true, yaw: -0.25, hunt: { pitch: 0.75, share: [0.62, 0.56], out: {}, known: true, picked: true } };
+/* A clock that goes no faster than the frames do, so that the forest is drawn as finely as on a device that keeps up: a slow one has it plainer, which is another picture. Before the page is opened */
+const keepsUp = (page) => page.addInitScript(() => {
+  const [now, frame] = [performance.now.bind(performance), requestAnimationFrame.bind(window)];
+  let [clock, from, real] = [now(), now(), 0];
+  performance.now = () => clock + Math.min(16, now() - from);
+  window.requestAnimationFrame = (f) => frame((t) => { if (t !== real) { real = t; clock += 16.7; from = now(); } f(clock); });
+});
 // The forest alone on a page. `drawn: false`: all of its work but the last step, which takes nearly all of a frame in software.
-// `quick`: a clock that goes no faster than the frames do, so that the forest is drawn as finely as on a device that keeps up.
+// `quick`: as on a device that keeps up (`keepsUp`).
 // `late`: every frame carries a time 2 ms before the one that the page's clock had until then, as a frame does that began just before the page drew something.
 // `london: false`: the painted London is left out, as on the homepage.
 async function forest(page, { drawn = false, quick = false, late = false, size = [390, 664], insets = INSETS, london = undefined, is = {}, wakes = false, app = false } = {}) {
   const [width, height] = size;
   await page.setViewportSize({ width, height });
-  if (quick) await page.addInitScript(() => {
-    const [now, frame] = [performance.now.bind(performance), requestAnimationFrame.bind(window)];
-    let [clock, from, real] = [now(), now(), 0];
-    performance.now = () => clock + Math.min(16, now() - from);
-    window.requestAnimationFrame = (f) => frame((t) => { if (t !== real) { real = t; clock += 16.7; from = now(); } f(clock); });
-  });
+  if (quick) await keepsUp(page);
   if (late) await page.addInitScript(() => {
     const frame = requestAnimationFrame.bind(window);
     let [clock, began, real] = [performance.now(), 0, 0];
@@ -78,12 +80,73 @@ const go = (page, look) => page.evaluate((look) => void window.go(look), look);
 const set = (page, is) => page.evaluate((is) => void Object.assign(window.is, is), is);
 const state = (page, ...names) => page.evaluate((names) => names.map((name) => window.api.state[name]), names);
 const frames = async (page) => (await state(page, "frames"))[0];
-// until no frame has been drawn for a second
+/* Until the forest has drawn nothing for a second and more, and what it did draw is there. On a slow machine a second is less than one frame, the graphics are behind the page, and before the
+   forest is drawn more plainly it lets a few frames go by empty (places-map/src/quality.js). So all that was drawn is waited for (a pixel of it is read), and a good many of the browser's own frames too */
 async function atRest(page) {
   let was = -1;
-  await expect.poll(async () => { const now = await frames(page); const rests = now === was; was = now; return rests; }, { intervals: [1000], timeout: 45_000 }).toBe(true);
+  await expect.poll(async () => {
+    await page.evaluate(() => {
+      const gl = /** @type {HTMLCanvasElement} */ (document.querySelector(".places-map-3d-scene")).getContext("webgl2");
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    });
+    await waitForFrames(page, 12);
+    const now = await frames(page);
+    const rests = now === was;
+    was = now;
+    return rests;
+  }, { intervals: [1000], timeout: 45_000 }).toBe(true);
 }
 
+// until the streets and houses of these towns stand there, and what is in view is as fine as it is going to be
+const streetsThere = (page, ...towns) => expect.poll(async () => {
+  const [detailed, streets] = await state(page, "detailed", "streets");
+  return detailed && towns.every((town) => (streets.find(({ slug }) => slug === town)?.there ?? 0) >= 1);
+}, { timeout: 90_000 }).toBe(true);
+// The page on a clock that stands from before it is there: no time goes by on it but what is wound on, however long the machine takes over anything
+async function standing(page) {
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 1);
+}
+/* on until it `is`: a frame for each `ms`, as that is what a slow machine takes longest over, and so much real time between them (`every`) */
+async function windUntil(page, is, { ms = 50, every = 10 } = {}) {
+  await expect.poll(async () => {
+    if (await is()) return true;
+    await page.clock.fastForward(ms);
+    return false;
+  }, { intervals: [every], timeout: 90_000 }).toBe(true);
+}
+/* the reader stops it there, and time goes by again */
+async function stopThere(page) {
+  await page.getByRole("button", { name: "Pause", exact: true }).evaluate((el) => /** @type {HTMLElement} */ (el).click());
+  await page.clock.resume();
+}
+/* The forest is there. Its files take real time to come, and the page does without them after eight seconds of its own, so those go by far slower than real ones */
+const covered = (page) => windUntil(page, () => page.locator(".story").evaluate((el) => el.matches(".is-covered")), { every: 250 });
+/* From here on nothing is drawn on the screen until it is `shown`: a wind-up to a moment is a hundred frames or so that nobody looks at, and a machine without a graphics card may take a second to
+   draw one. All else is done as ever, with what the forest draws for itself (its shadows). Before the page is opened */
+const unseen = (page) => page.addInitScript(() => {
+  const w = /** @type {any} */ (window);
+  const gl = /** @type {any} */ (WebGL2RenderingContext.prototype);
+  const own = new WeakSet();
+  const { bindFramebuffer } = gl;
+  gl.bindFramebuffer = function (target, buffer) {
+    if (target !== this.READ_FRAMEBUFFER) own[buffer ? "add" : "delete"](this);
+    return bindFramebuffer.call(this, target, buffer);
+  };
+  for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"]) {
+    const draw = gl[name];
+    gl[name] = function (...args) { if (w.shown || own.has(this)) draw.apply(this, args); };
+  }
+});
+/* It has come to rest unseen, and is drawn: as the page comes into view again the forest draws what is there */
+async function shown(page) {
+  await atRest(page);
+  const before = await frames(page);
+  await page.evaluate(() => { /** @type {any} */ (window).shown = true; document.dispatchEvent(new Event("visibilitychange")); });
+  await expect.poll(() => frames(page), { timeout: 30_000 }).toBeGreaterThan(before);
+  await atRest(page);
+}
 test.describe("the homepage's 3D forest", () => {
   test.beforeEach(({}, info) => { test.skip(info.project.name !== "mobile", "one engine, the same on every screen"); });
 
@@ -290,17 +353,17 @@ test.describe("the homepage's 3D forest", () => {
     expect(clear - tall, "room over its roof under the arches").toBeGreaterThan(0.05);
   });
 
-  test("the followed train is the only one to be seen at Woodford and at Loughton, with none left in their yards", async ({ page }) => {
+  test("the followed train is the only one to be seen at Woodford and at Loughton", async ({ page }) => {
     test.setTimeout(240_000);
     await forest(page, { quick: true });
     const seen = () => page.evaluate(() => {
       const { state } = /** @type {any} */ (window).api;
       const inView = (all) => all.filter(([x, y]) => x > 0 && x < innerWidth && y > 0 && y < innerHeight).length;
-      return [inView(state.carriages), inView(state.yarded)];
+      return inView(state.carriages);
     });
     for (const station of ["Woodford", "Loughton"]) {
       await go(page, { found: "all", yaw: -0.2, pitch: 0.65, share: [0.94, 0.94], train: ["main", station] });
-      await expect.poll(seen, { timeout: 90_000 }).toEqual([3, 0]);
+      await expect.poll(seen, { timeout: 90_000 }).toBe(3);
     }
   });
 
@@ -906,20 +969,17 @@ test.describe("the homepage's 3D forest", () => {
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
 
-  for (const [name, size, insets] of /** @type {const} */ ([["a phone", [390, 844], { left: 24, right: 24, top: 96, bottom: 340 }], ["a wide screen", [1280, 800], { left: 448, right: 24, top: 96, bottom: 66 }]])) test(`on ${name} every walk that goes by has its numbered stops on the map in their order, clear of the card, and the buildings among them stand there in 3D, large enough to be known`, async ({ page }) => {
+  for (const [name, size, insets] of /** @type {const} */ ([["a phone", [390, 844], { left: 24, right: 24, top: 96, bottom: 340 }], ["a wide screen", [1280, 800], { left: 448, right: 24, top: 96, bottom: 66 }]])) test(`on ${name} the walk whose route is shown has its numbered stops on the map in their order, clear of the card, and the buildings among them stand there in 3D, large enough to be known`, async ({ page }) => {
     test.setTimeout(180_000);
     await forest(page, { size, insets, is: { calm: true } });
     const list = await page.evaluate(async () => {
       const w = /** @type {any} */ (window);
       const all = await (await fetch("/assets/home/story/walks.json")).json();
       w.api.walks(all);
-      return all.map(({ id, stops }) => [id, stops.length]);
+      return all.filter(({ line }) => line).map(({ id, stops }) => [id, stops.length]);
     });
     const known = {
       "save-the-forest": { 1: "lopping-hall", 2: "church-loughton" },
-      "turpins-trail": { 1: "pub-kings-oak" },
-      "loughton-pub-trail": { 1: "station-loughton", 2: "pub-victoria-tavern", 3: "pub-gardeners-arms", 4: "pub-the-foresters-arms", 5: "restaurant-robin-hood", 6: "pub-hollybush-loughton" },
-      "royal-hunting-forest": { 1: "station-chingford", 2: "pub-royal-forest", 3: "hunting-lodge" },
     };
     const [left, right, top, bottom] = [insets.left, size[0] - insets.right, insets.top, size[1] - insets.bottom];
     for (const [i, [id, n]] of list.entries()) {
@@ -1091,6 +1151,7 @@ test.describe("the homepage's 3D forest", () => {
 for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
   test(`snapshot: homepage story, the train half out from behind London at the south end of the 3D forest, ${colorScheme} colour scheme`, async ({ page }) => {
     test.setTimeout(180_000);
+    await keepsUp(page);
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await page.addInitScript(() => {
       const w = /** @type {any} */ (window);
@@ -1105,6 +1166,7 @@ for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
     await page.evaluate(() => scrollTo({ top: document.querySelector('.stop[data-stop="train"]').getBoundingClientRect().top + scrollY + 2, behavior: "instant" }));
     await expect(page.locator('.stop[data-stop="train"]')).toHaveClass(/\bhere\b/);
     await expect.poll(async () => (await state(page, "london"))[0], { timeout: 30_000 }).not.toBeNull();
+    await streetsThere(page, "leytonstone");
     await atRest(page);
     await expect(page).toHaveScreenshot(`homepage-story-train-london-${colorScheme}.png`, { caret: "hide" });
   });
@@ -1114,6 +1176,7 @@ for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
 for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
   test(`snapshot: homepage story, the walk to Woodford's landmarks on the 3D forest, ${colorScheme} colour scheme`, async ({ page }) => {
     test.setTimeout(180_000);
+    await keepsUp(page);
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await page.addInitScript(() => {
       const w = /** @type {any} */ (window);
@@ -1128,12 +1191,114 @@ for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
     await page.evaluate(() => scrollTo({ top: document.querySelector("[data-each]").getBoundingClientRect().top + scrollY + innerHeight + 2, behavior: "instant" }));
     await expect(page.locator('.stop[data-stop="woodford"]')).toHaveClass(/\bhere\b/);
     await expect.poll(async () => !!(await state(page, "you"))[0], { timeout: 45_000 }).toBe(true);
+    await streetsThere(page, "woodford");
     await atRest(page);
     await expect(page).toHaveScreenshot(`homepage-story-woodford-walk-${colorScheme}.png`, { caret: "hide" });
   });
 }
 
-// The walks card over the map as the first walk goes by: its line has come to a stop whose name is over the pin, and stands there, as the reader has stopped it.
+// With nothing to point with the towns have their names up in the opening. On a phone there is no room for all of them, and Epping, at the land's far end, went without.
+test("in the opening every town has its name up on a wide screen, and on a phone Epping has its own among those that fit, clear of the page's words and of the cue", { tag: "@desktop" }, async ({ browser, baseURL }, { project }) => {
+  test.setTimeout(400_000);
+  const phone = project.name === "mobile";
+  for (const [width, height, colorScheme] of /** @type {const} */ (phone ? [[390, 844, "light"], [390, 844, "dark"], [375, 667, "light"], [360, 740, "dark"]] : [[820, 1180, "light"], [1280, 720, "dark"], [1440, 900, "light"], [1920, 1080, "light"]])) {
+    const context = await browser.newContext({ baseURL, viewport: { width, height }, hasTouch: true, isMobile: true, colorScheme, reducedMotion: "reduce" });
+    try {
+      const page = await context.newPage();
+      await page.addInitScript(() => {
+        const w = /** @type {any} */ (window);
+        w.__homeForest3dForce = true;
+        localStorage.setItem("ff-cookie-consent", "denied");
+        localStorage.setItem("ff-location-v1", "declined");
+        let own;
+        Object.defineProperty(w, "HomeForest3d", { get: () => own && { ...own, create: async (host) => (w.api = await own.create(host)) }, set: (v) => { own = v; } });
+      });
+      await page.route("**/api/cows**", (route) => route.abort());
+      await page.goto("/");
+      await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
+      const at = `${width}x${height}, ${colorScheme}`;
+      const up = async () => (await state(page, "names"))[0];
+      await expect.poll(async () => (await up()).length, { timeout: 30_000, message: at }).toBeGreaterThan(phone ? 6 : 11);
+      /* they are laid out again as the last of the towns comes, and some are away for that long */
+      await atRest(page);
+      const names = await up();
+      expect(names.length, at).toBeGreaterThan(phone ? 6 : 11);
+      expect(names.map(({ slug }) => slug), at).toContain("epping");
+      const over = await page.evaluate((names) => {
+        const lines = ["h1", ".hero-intro"].flatMap((of) => {
+          const text = document.createTreeWalker(document.querySelector(of), NodeFilter.SHOW_TEXT);
+          const all = [];
+          while (text.nextNode()) {
+            const range = document.createRange();
+            range.selectNodeContents(text.currentNode);
+            all.push(...range.getClientRects());
+          }
+          return all;
+        });
+        const kept = [...lines, ...[...document.querySelectorAll(".cue, .site-head a")].map((el) => el.getBoundingClientRect())].filter((box) => box.width > 1 && box.height > 1);
+        return names.filter(({ box: [x, y, w, h] }) => x < 0 || y < 0 || x + w > innerWidth || y + h > innerHeight || kept.some((o) => x < o.right && x + w > o.left && y < o.bottom && y + h > o.top)).map(({ slug }) => slug);
+      }, names);
+      expect(over, `${at}: a name is off the screen or over what the page says`).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
+// The page at the walks, on a clock that stands, and unseen: from there to the names it is more than 80 frames, of at most 0.12 seconds of the forest's own time each
+async function atWalks(page, colorScheme) {
+  await unseen(page);
+  await page.emulateMedia({ colorScheme, reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    const w = /** @type {any} */ (window);
+    w.__homeForest3dForce = true;
+    localStorage.setItem("ff-location-v1", "declined");
+    let own;
+    Object.defineProperty(w, "HomeForest3d", { get: () => own && { ...own, create: async (host) => (w.api = await own.create(host)) }, set: (v) => { own = v; } });
+  });
+  await page.route("**/api/cows**", (route) => route.abort());
+  await standing(page);
+  await page.goto("/#walks");
+  await covered(page);
+}
+const signed = (page) => page.evaluate(() => /** @type {any} */ (window).api.signed());
+const CALLED = ["A royal hunting forest", "Loughton pub trail", "Turpin's trail"];
+/* And on to where the three walks without a route all have their names up. Gives the names that the map has had by then, in the order in which they came.
+   A sign waits for its badge and its letters in real time, which the clock would run past: they are there before it goes on */
+const toTheNames = async (page) => {
+  await page.evaluate(async () => {
+    await Promise.all([Object.assign(new Image(), { src: "/assets/home/story/walk-badges.webp" }).decode(), ...[...document.fonts].filter(({ family }) => /Roboto Slab"?$/.test(family)).map((face) => face.load())]);
+  });
+  const seen = new Set();
+  await windUntil(page, async () => {
+    const names = (await signed(page)).map(({ name }) => name);
+    for (const name of names) seen.add(name);
+    return CALLED.every((name) => names.includes(name));
+  }, { ms: 150, every: 50 });
+  await page.clock.fastForward(400);
+  return [...seen];
+};
+
+test("the three walks that go by without their route have their names on the map one after another, each whole in its clear part and none over another, with no pin and no line, over ground that stands still", { tag: "@desktop" }, async ({ page }) => {
+  test.setTimeout(240_000);
+  await atWalks(page, "light");
+  expect(await toTheNames(page), "one after another").toEqual(["Lopping Hall", "Willingale plaque", "Loughton Camp", ...CALLED]);
+  const names = await signed(page);
+  expect(names.map(({ name }) => name).sort(), "all three at once, and no other").toEqual([...CALLED].sort());
+  expect(await page.evaluate(() => /** @type {any} */ (window).api.stops()), "no pins").toEqual([]);
+  const clear = await page.evaluate(() => {
+    const card = document.querySelector('[data-stop="walks"] .stop-card').getBoundingClientRect();
+    const pilot = document.querySelector(".pilot").getBoundingClientRect();
+    return { w: innerWidth, h: innerHeight, off: [card, pilot].map(({ left, top, right, bottom }) => [left, top, right, bottom]) };
+  });
+  const over = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  for (const [i, { name, box }] of names.entries()) {
+    expect([box[0] >= 0, box[1] >= 0, box[2] <= clear.w, box[3] <= clear.h], `${name} ${box}`).toEqual([true, true, true, true]);
+    for (const [what, other] of [...clear.off.map((box) => ["the page", box]), ...names.slice(0, i).map(({ name, box }) => [name, box])]) expect(over(box, other), `${name} is over ${what}`).toBe(false);
+  }
+});
+
+// The walks card over the map as the first walk goes by: its line has come to the second stop, whose name is over the pin, and stands there, as the reader has stopped it.
 // And for a reader who wants no movement, all of the walk with every name that has room.
 for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
   for (const still of [false, true]) test(`snapshot: homepage story, a walk on the 3D forest with ${still ? "all of its names and reduced motion" : "the name of the stop that it has come to"}, ${colorScheme} colour scheme`, async ({ page }) => {
@@ -1147,23 +1312,37 @@ for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
       Object.defineProperty(w, "HomeForest3d", { get: () => own && { ...own, create: async (host) => (w.api = await own.create(host)) }, set: (v) => { own = v; } });
     });
     await page.route("**/api/cows**", (route) => route.abort());
-    if (!still) await page.clock.install();
+    if (still) await keepsUp(page);
+    else {
+      await unseen(page);
+      await standing(page);
+    }
     await page.goto("/#walks");
-    await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
+    if (still) await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
+    else await covered(page);
     await expect(page.locator('.stop[data-stop="walks"]')).toHaveClass(/\bhere\b/);
     const pins = () => page.evaluate(() => /** @type {any} */ (window).api.stops().length);
-    if (still) await expect.poll(pins, { timeout: 45_000 }).toBe(4);
+    if (still) await expect.poll(pins, { timeout: 45_000 }).toBe(3);
     else {
-      /* on a clock that stands, up to the third pin */
-      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
-      for (let i = 0; i < 200 && await pins() < 3; i++) await page.clock.runFor(50);
-      await page.clock.runFor(200);
-      await page.getByRole("button", { name: "Pause", exact: true }).evaluate((el) => /** @type {HTMLElement} */ (el).click());
-      await page.clock.resume();
-      expect(await pins()).toBe(3);
+      /* up to the second pin, and a little further, so that it is all there */
+      await windUntil(page, async () => await pins() >= 2);
+      await page.clock.fastForward(200);
+      await stopThere(page);
+      expect(await pins()).toBe(2);
     }
-    await atRest(page);
+    await streetsThere(page, "loughton");
+    if (still) await atRest(page);
+    else await shown(page);
     await expect(page).toHaveScreenshot(`homepage-story-walk-${still ? "still" : "names"}-${colorScheme}.png`, { caret: "hide" });
+  });
+  // The three walks after it have no route there, only their names over the ground of all of them.
+  test(`snapshot: homepage story, the names of the walks that go by without their route, on the 3D forest, ${colorScheme} colour scheme`, async ({ page }) => {
+    test.setTimeout(240_000);
+    await atWalks(page, colorScheme);
+    await toTheNames(page);
+    await stopThere(page);
+    await shown(page);
+    await expect(page).toHaveScreenshot(`homepage-story-walk-called-${colorScheme}.png`, { caret: "hide" });
   });
 }
 
@@ -1178,22 +1357,22 @@ async function atCows(page, media, clock = false) {
     Object.defineProperty(w, "HomeForest3d", { get: () => own && { ...own, create: async (host) => (w.api = await own.create(host)) }, set: (v) => { own = v; } });
   });
   await page.route("**/api/cows**", (route) => route.abort());
-  if (clock) await page.clock.install();
+  if (clock) {
+    await unseen(page);
+    await standing(page);
+  }
   await page.goto("/#cows");
-  await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
+  if (clock) await covered(page);
+  else await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
 }
 const cowCard = (page) => page.locator('[data-stop="cows"] .stop-card');
-// until the streets and houses of Loughton stand there, and what is in view is as fine as it is going to be
-const streetsThere = (page) => expect.poll(async () => {
-  const [detailed, streets] = await state(page, "detailed", "streets");
-  return detailed && (streets.find(({ slug }) => slug === "loughton")?.there ?? 0) >= 1;
-}, { timeout: 60_000 }).toBe(true);
 const signTexts = async (page) => (await state(page, "signs"))[0].map(({ text }) => text);
 
 // For a reader who wants no movement the search is whole: the camera is at the made-up herd by the tagged tree, whose one sign says what its row does.
 for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
   test(`snapshot: homepage story, the nearest herd by its tagged tree on the 3D forest with the search whole and reduced motion, ${colorScheme} colour scheme`, async ({ page }) => {
     test.setTimeout(180_000);
+    await keepsUp(page);
     await atCows(page, { colorScheme, reducedMotion: "reduce" });
     const rows = cowCard(page).locator(".find:visible");
     await expect(rows).toHaveCount(await page.evaluate(() => (innerWidth < 640 || innerHeight < 700 ? 3 : 4)), { timeout: 30_000 });
@@ -1202,7 +1381,7 @@ for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
     await expect(far).toHaveText(/^[\d.]+km · \d+ min$/);
     await expect(cowCard(page)).toHaveClass(/\bfound\b/);
     await expect.poll(() => signTexts(page), { timeout: 45_000 }).toEqual([await far.textContent()]);
-    await streetsThere(page);
+    await streetsThere(page, "loughton");
     await atRest(page);
     await expect(page).toHaveScreenshot(`homepage-story-herd-nearest-${colorScheme}.png`, { caret: "hide" });
   });
@@ -1212,14 +1391,10 @@ for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
 test("snapshot: homepage story, the herds with their signs over all of the 3D forest while the search runs, stopped before the nearest is picked", async ({ page }) => {
   test.setTimeout(180_000);
   await atCows(page, { colorScheme: "light", reducedMotion: "no-preference" }, true);
-  /* on a clock that stands, up to where the herds are known */
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
-  const known = () => cowCard(page).evaluate((el) => el.matches(".known"));
-  for (let i = 0; i < 300 && !(await known()); i++) await page.clock.runFor(50);
-  await page.getByRole("button", { name: "Pause", exact: true }).evaluate((el) => /** @type {HTMLElement} */ (el).click());
-  await page.clock.resume();
+  await windUntil(page, () => cowCard(page).evaluate((el) => el.matches(".known")));
+  await stopThere(page);
   await expect.poll(async () => (await signTexts(page)).length, { timeout: 45_000 }).toBe(2);
-  await atRest(page);
+  await shown(page);
   await expect(cowCard(page)).toHaveClass(/\bknown\b/);
   await expect(cowCard(page), "none is picked yet").not.toHaveClass(/\b(picked|found)\b/);
   const [near, further] = await signTexts(page);

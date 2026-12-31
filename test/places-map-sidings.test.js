@@ -1,5 +1,5 @@
 "use strict";
-// The stabling sidings of the 3D Places map (places-map/src/sidings.js): beside their lines, with nothing built on them, and trains left in them.
+// The stabling sidings of the 3D Places map (places-map/src/sidings.js): beside their lines, with nothing built on them and no train left in them.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { engine } = require("../scripts/build-places-map.js");
@@ -114,29 +114,28 @@ test("each yard is where it really is along its line, within 150 m, but where th
   }
 });
 
-test("trains are left standing in the yards, of their own line's stock, off the running line and not to be tapped", async () => {
+test("the yards hold no train: every carriage drawn is on a running line, over the whole forest and with a town alone", async () => {
   const { W, S, CAR } = await map();
   const { trains } = await engine("trains.js");
   const fleet = await trains({ W, scene: { add() {} }, aniso: 1, night: { value: 0 }, liftAt: () => 0, heightOf: () => 0, turn: async () => {} });
-  fleet.place(() => 1, () => 1, 0.45, 0.45);
-  const standing = fleet.standing;
-  const kinds = new Set(standing.map((c) => c.r.k));
-  for (const car of standing) assert.ok(W.townOf([car.x, car.z]), `a train in a yard of the ${car.r.n} line is off the land at ${car.x.toFixed(1)}, ${car.z.toFixed(1)}`);
-  assert.deepEqual([...kinds].sort(), ["central", "over"]);
-  const was = standing.map((c) => [c.x, c.z]);
-  fleet.drive(5);
-  fleet.place(() => 1, () => 1, 0.45, 0.45);
-  assert.deepEqual(fleet.standing.map((c) => [c.x, c.z]), was, "they stand still");
-  // none is left over another town's land while a town stands alone
-  const town = W.towns.find((t) => t.slug === "loughton");
-  fleet.keepTo(town);
-  fleet.place(() => 1, () => 1, 0.45, 0.45);
-  for (const car of fleet.standing) assert.equal(W.townOf([car.x, car.z]), town);
-  fleet.keepTo(null);
-  fleet.place(() => 1, () => 1, 0.45, 0.45);
-  for (const car of fleet.standing) {
-    assert.ok(!fleet.running.includes(car));
-    const far = Math.min(...Array.from({ length: Math.ceil(car.r.len * 10) }, (_, i) => W.where(car.r, i / 10)).map(([x, y]) => Math.hypot(x - car.x, y - car.z)));
-    assert.ok(far > 2 * CAR.lane * 0.45, `${car.r.n}: a train in a yard is ${far} from the line`);
+  const line = W.routes.flatMap((r) => Array.from({ length: Math.ceil(r.len * 20) }, (_, i) => W.where(r, i / 20)));
+  const slim = 0.45;
+  /* where each carriage (and its shadow) is that is drawn at any size, read from what the graphics card is given */
+  const drawn = () => fleet.meshes.flatMap((mesh) => {
+    const m = mesh.instanceMatrix.array;
+    return Array.from({ length: mesh.count }, (_, i) => m.slice(i * 16, i * 16 + 16)).filter((q) => Math.hypot(q[0], q[1], q[2]) > 1e-6).map((q) => [q[12], q[14]]);
+  });
+  const yards = S.yards(W);
+  assert.equal(yards.length, 4);
+  for (const town of [null, ...["chingford", "loughton", "woodford"].map((slug) => W.towns.find((t) => t.slug === slug))]) {
+    fleet.keepTo(town);
+    fleet.drive(5);
+    fleet.place(() => 1, () => 1, slim, slim);
+    const cars = drawn();
+    assert.ok(cars.length, "the running trains are drawn");
+    for (const [x, z] of cars) {
+      const off = Math.min(...line.map(([u, v]) => Math.hypot(u - x, v - z)));
+      assert.ok(off < 2 * CAR.lane * slim, `a carriage is drawn ${off.toFixed(2)} off its line at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+    }
   }
 });

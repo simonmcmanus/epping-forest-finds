@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { goNearbyOpen, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForFrames, setup, openMapSetup, openNearby, sampleEvery } = require("./helpers");
+const { goNearbyOpen, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForFrames, setup, openMapSetup, openNearby, sampleEvery, dragMapFrom } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
@@ -131,7 +131,10 @@ for (const [label, location, inForest] of [
 ]) {
   test.describe(`Community zoom ${label}`, () => {
     test.use({ geolocation: location, permissions: ["geolocation"] });
+    // Nearby with its panel open, and as the Explore tab leaves it, the panel folded (spec-data-rendering.md, "Explore
+    // folds a phone's panel"): a taller map, so the ring is framed closer.
     let nearbyFit;
+    let exploreFit;
 
     // Back from Nearby to Community in the page, as the beforeEach does after its boot.
     const toCommunity = async (page) => {
@@ -153,6 +156,10 @@ for (const [label, location, inForest] of [
       await waitForUiToSettle(page);
       await waitForCameraIdle(page);
       nearbyFit = await readZoom(page);
+      await page.click("#nearbyToggle");
+      await waitForUiToSettle(page);
+      await waitForCameraIdle(page);
+      exploreFit = await readZoom(page);
       await page.click("#reportToggle");
       await waitForUiToSettle(page);
       await waitForCameraIdle(page);
@@ -179,7 +186,7 @@ for (const [label, location, inForest] of [
         await expect.poll(() => readPinsAndGestures(page)).toMatchObject({ gestureLive: false, grouping: false, pinch: false });
         await waitForCameraIdle(page);
         const after = await readZoom(page);
-        expectSameFit(after, nearbyFit);
+        expectSameFit(after, exploreFit);
         expect(after.minutes).toBe(start.minutes);
         if (inForest) await expectFollowing(page);
         else await expect(page.locator("#recentreMapButton")).toBeHidden();
@@ -372,10 +379,8 @@ test.describe("Community zoom far from the forest and a new location fix", () =>
 async function dragNearbyMap(page, dx, dy) {
   const box = await page.locator("#mapCanvas").boundingBox();
   const from = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 };
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  for (let i = 1; i <= 8; i += 1) await page.mouse.move(from.x + (dx * i) / 8, from.y + (dy * i) / 8);
-  await page.mouse.up();
+  await dragMapFrom(page, { x: from.x, y: from.y }, { x: from.x + (dx * 8) / 8, y: from.y + (dy * 8) / 8 }, { steps: 8 });
+  await page.mouse.move(from.x + (dx * 8) / 8, from.y + (dy * 8) / 8);
   // Zoomed in on the ground the pan reached, as a walker looking closely at one spot would be.
   await wheelCanvas(page, -300, true);
   await wheelCanvas(page, -300, true);
@@ -532,6 +537,9 @@ test.describe("Opening a ring screen from a panned or zoomed camera refits to it
     await mockCowApi(page);
     await gotoAndWaitForMap(page);
     await waitForUiToSettle(page);
+    await waitForCameraIdle(page);
+    // The framing with the panel open, which opening Settings and going Back returns to (an Explore tap folds it).
+    const openFit = await readZoom(page);
     await test.step("the pan-reach pins are held until the camera has landed when Settings opens from a panned map", async () => {
       await dragNearbyMap(page, -260, -200);
       await page.waitForFunction(() => state.freePan && state.panReach != null && !markerGroupingPaused());
@@ -558,7 +566,6 @@ test.describe("Opening a ring screen from a panned or zoomed camera refits to it
     await backToNearby(page);
     await test.step("Settings then Back quickly after a pan ends in the Nearby framing with no live gesture", async () => {
       await waitForCameraIdle(page);
-      const nearbyFit = await readZoom(page);
       await dragNearbyMap(page, -260, -200);
       await page.click("#settingsToggle");
       await expect(page.locator("#settingsWalkMins")).toBeVisible();
@@ -568,7 +575,7 @@ test.describe("Opening a ring screen from a panned or zoomed camera refits to it
       await expectFollowing(page);
       expect(await page.evaluate(() => state.freePan)).toBe(false);
       expect(await readPinsAndGestures(page)).toMatchObject({ gestureLive: false, pinch: false });
-      expectSameFit(await readZoom(page), nearbyFit);
+      expectSameFit(await readZoom(page), openFit);
     });
     await test.step("Map setup opened over a panned Nearby leaves the camera and the way back alone, and does not move again", async () => {
       await dragNearbyMap(page, -260, -200);

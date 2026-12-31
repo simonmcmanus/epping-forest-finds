@@ -569,6 +569,7 @@ globalThis.__forestFindsTest = {
   searchResultKey,
   openSearchScreen,
   openSearchResult,
+  renderSearchResults,
   normalizeCowApiData,
   applyCowData,
   setSearchQuery,
@@ -737,6 +738,8 @@ globalThis.__forestFindsTest = {
   maxHeadingUpNavigationScale,
   headingUpFitMarginPx,
   selectedFitTopRoomPx,
+  balancedNavigationAnchorX,
+  selectedWalkCutOffAt,
   headingUpFitTiltCamera,
   resolveHeadingUpTargetScale,
   advanceHeadingUpScaleEase,
@@ -10612,6 +10615,62 @@ test("opening Search is a screen of its own, and leaving it hands the map back t
   assert.equal(app.isOverviewScreenActive(), true);
 });
 
+// Runs `check` with a search that takes more than one piece: a clock that moves a whole slice on at every reading, and the
+// timers that carry the search on held for `check` to run.
+function withSlicedSearch(app, check) {
+  const realNow = app.performance.now;
+  let clock = 0;
+  app.performance.now = () => (clock += 30);
+  const timers = new Map();
+  let nextId = 0;
+  const realSet = app.swapGlobalFunction("setTimeout", (fn) => { timers.set(nextId += 1, fn); return nextId; });
+  const realClear = app.swapGlobalFunction("clearTimeout", (id) => { timers.delete(id); });
+  const runTimers = () => {
+    for (const [id, fn] of timers) { timers.delete(id); fn(); }
+  };
+  try {
+    check(app.documentStub.getElementById("mapSearchResults"), runTimers);
+  } finally {
+    app.swapGlobalFunction("setTimeout", realSet);
+    app.swapGlobalFunction("clearTimeout", realClear);
+    app.performance.now = realNow;
+  }
+}
+
+test("a search dropped for a newer query never puts its results up, whatever is still to run", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  app.openSearchScreen();
+  withSlicedSearch(app, (results, runTimers) => {
+    results.innerHTML = "shown before";
+    app.state.searchQuery = "village stores";
+    app.renderSearchResults();
+    assert.equal(results.innerHTML, "shown before", "the results already shown stay up while the search is under way");
+    app.state.searchQuery = "v";
+    app.renderSearchResults();
+    runTimers();
+    assert.match(results.innerHTML, /Keep typing/);
+    assert.doesNotMatch(results.innerHTML, /Village Stores/);
+  });
+});
+
+test("a tab chosen while its search is under way still gets the focus when arriving data renders it again", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  app.openSearchScreen();
+  withSlicedSearch(app, (results, runTimers) => {
+    let focused = 0;
+    app.state.searchQuery = "village stores";
+    app.renderSearchResults(() => { focused += 1; });
+    app.renderSearchResults();
+    runTimers();
+    assert.match(results.innerHTML, /Village Stores/);
+    assert.equal(focused, 1);
+  });
+});
+
 test("choosing a search result opens the location the same way a map tap does", () => {
   resetSearchData(app);
   app.state.userLocation = makePoint(app, 0, 0);
@@ -10759,6 +10818,16 @@ test("the privacy policy tells Android app users when the lock screen uses their
   assertShowsText(html, "and in the Android app (a walk, a place you picked or what is near you on your lock screen)", "section 2 should not say only the iPhone app");
 });
 
+test("the privacy policy lists who receives data and says transfer safeguards are still being checked", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8");
+  assertElementShowsText(html, "h3#recipients", "Who receives your data");
+  for (const name of ["Netlify", "Auth0", "Brevo", "GitHub", "Google"]) {
+    assert.ok(queryHtmlAll(html, "ul#recipient-list li strong").some((el) => htmlNodeText(el) === name), `the policy should list ${name}`);
+  }
+  assertShowsText(html, "only after you agree", "Google Analytics is consent-gated");
+  assertShowsText(html, "we check each provider’s transfer safeguards before launch", "transfers are covered");
+});
+
 test("the privacy policy says up front that a recorded walk stays on the iPhone unless saved to Apple Health", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8");
   assertShowsText(html, "Recording a walk (iPhone app only).", "section 1 should cover walk recording");
@@ -10835,7 +10904,7 @@ test("settings Your account offers email updates only to someone who is not invi
     assertHasElement(html, 'a#settingsSignup[href="/#signup"]', "not invited: the sign-up link is offered");
     assertHasElement(html, "a#settingsSignIn", "not invited: already-invited people can still sign in");
     assertShowsText(html, "Already in the beta? Sign in with the same account you used to join.");
-    assertShowsText(html, "Not in the beta yet? Get news and weekly Ledger updates by email.");
+    assertShowsText(html, "Not in the beta yet? You can also choose to get the weekly Ledger by email.");
     assert.ok(html.indexOf("settingsSignIn") < html.indexOf("settingsSignup"), "Sign in comes before the sign-up offer");
 
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
@@ -16127,6 +16196,45 @@ test("heading-up navigation frames the route where the tilt camera draws it, not
       fill > 0.99 && fill <= 1.001,
       `beta=${beta}: destination should occupy the band the fit aimed at, filled ${(fill * 100).toFixed(1)}%`
     );
+  }
+});
+
+test("a walk going off to one side keeps the destination's whole pin clear of the map's edge, at the closest the zoom is held", () => {
+  // The pin's head reaches 1.2 of its radius, about 26px at full size, each side of its point.
+  const pinHalfWidth = 26;
+  try {
+  for (const degreesEast of [0.004, -0.004]) {
+    selectTreeAheadForTilt(app, 0.001);
+    // A phone's map above the open sheet: the edge margin comes from its short side, and the sides are what bind.
+    app.els.mapStage.clientWidth = 390;
+    app.els.mapStage.clientHeight = 326;
+    app.resizeCanvas();
+    const destination = makePoint(app, 0.001, degreesEast);
+    app.state.trees = [{ id: "side-dest", commonName: "Side destination", ...destination }];
+    app.state.selected = { type: "tree", item: app.state.trees[0] };
+    for (const beta of [0, 55]) {
+      app.state.tiltBetaSmoothed = beta;
+      app.state.tiltBetaTarget = beta;
+      const rect = app.bestVisibleCanvasRect();
+      const focus = app.navigationFocusPoint(rect);
+      focus.x = app.balancedNavigationAnchorX(rect, focus.y);
+      // The fit's own limit, without the 4% buffer: a held zoom may sit anywhere up to it.
+      const scale = app.maxHeadingUpNavigationScale(focus, rect);
+      const point = app.state.userLocation.point;
+      app.state.viewport = { scale, tx: focus.x - point.x * scale, ty: focus.y - point.y * scale };
+      app.resizeCanvas();
+      const x = app.worldToScreen(destination.point).x;
+      const clear = Math.min(x - rect.x, rect.x + rect.width - x) / app.pixelRatio() - pinHalfWidth;
+      assert.ok(clear >= 7.5, `beta=${beta}, east=${degreesEast}: pin ${clear.toFixed(1)}px from the edge`);
+      // Nor is the walker held anywhere that would take the pin nearer than 6px.
+      const nudge = (clear - 5) * app.pixelRatio() * Math.sign(degreesEast);
+      assert.equal(app.selectedWalkCutOffAt({ x: focus.x + nudge }, scale, rect), true, `beta=${beta}: a hold 5px from the edge is let go`);
+    }
+  }
+  } finally {
+    app.els.mapStage.clientWidth = 1000;
+    app.els.mapStage.clientHeight = 800;
+    app.resizeCanvas();
   }
 });
 
@@ -29243,11 +29351,14 @@ test("restoring an account keeps a verify and a moved-spot confirmation of the s
   }
 });
 
-test("the homepage's signs show the app's Plaques, Stories, Legends (ghost) and WWII art from its own copies", () => {
+test("the homepage's tiles and signs show the app's own art of each kind of place, from copies of their own", () => {
   const root = path.join(__dirname, "..");
-  const rows = [["Plaques", "blue-plaques.png"], ["Stories", "stories.png"], ["Legends", "ghost.png"], ["WWII sites", "wwII.png"]];
-  for (const [label, appArt] of rows) {
-    const src = `assets/home/map-icons/${appArt}`;
+  const rows = [["Plaques", "blue-plaques.png"], ["Stories", "stories.png"], ["Legends", "ghost.png"], ["WWII sites", "wwII.png"],
+    ["Monuments", "landmark-monument.png", "monument.png"], ["Car parks", "landmark-parking.png", "parking.png"], ["Courts", "landmark-museum.png", "court.png"],
+    ["Leisure", "landmark-picnic.png", "leisure.png"], ["Campsites", "landmark-campsite.png", "campsite.png"], ["Gyms", "walking-large.png", "gym.png"],
+    ...["art", "beer", "bus", "cafe", "church", "education", "film", "food", "historic", "history", "literature", "medicine", "nature", "pin", "ponds", "restaurant", "shop", "tree"].map((name) => [name, `${name}.png`])];
+  for (const [label, appArt, ours = appArt] of rows) {
+    const src = `assets/home/map-icons/${ours}`;
     const file = path.join(root, src);
     assert.ok(fs.existsSync(file), `${label} image ${src} exists`);
     // Each surface serves its own size (scripts/optimise_images.py), so the served files differ. The

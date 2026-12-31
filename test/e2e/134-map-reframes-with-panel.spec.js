@@ -2,7 +2,7 @@
 // Resizing the panel reframes the map: what was framed is framed again in the map still visible, in one eased move.
 // spec/spec-data-rendering.md "The panel and the map".
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, dragMapFrom } = require("./helpers");
 
 test.use({ geolocation: { latitude: 51.6640, longitude: 0.0370, accuracy: 6 }, permissions: ["geolocation"] });
 
@@ -231,10 +231,8 @@ test.describe("phone", () => {
 
   test("a place opened from a town map moved by hand is framed when the panel is resized", async ({ page }) => {
     await open(page, "/places/loughton/nearby/");
-    await page.mouse.move(195, 160);
-    await page.mouse.down();
-    await page.mouse.move(300, 250, { steps: 4 });
-    await page.mouse.up();
+    await dragMapFrom(page, { x: 195, y: 160 }, { x: 300, y: 250 }, { steps: 4 });
+    await page.mouse.move(300, 250);
     await settle(page);
     await expect(page.locator("#walkBackButton")).toBeVisible();
     await page.locator("#inspector .nearest-list a, #inspector .nearest-list button").first().click();
@@ -269,10 +267,8 @@ test.describe("phone", () => {
         // The moment before any location, real or stand-in, has arrived.
         if (noFix) await page.evaluate(() => { state.userLocation = null; });
       }
-      await page.mouse.move(195, 160);
-      await page.mouse.down();
-      await page.mouse.move(300, 250, { steps: 4 });
-      await page.mouse.up();
+      await dragMapFrom(page, { x: 195, y: 160 }, { x: 300, y: 250 }, { steps: 4 });
+      await page.mouse.move(300, 250);
       await settle(page);
       await expect(page.locator("#walkBackButton")).toBeVisible();
 
@@ -299,10 +295,8 @@ test.describe("phone", () => {
 
   test("a map moved by hand stays where it was put when the panel is resized", async ({ page }) => {
     await open(page, "/walks/turpins-trail");
-    await page.mouse.move(195, 160);
-    await page.mouse.down();
-    await page.mouse.move(225, 180, { steps: 4 });
-    await page.mouse.up();
+    await dragMapFrom(page, { x: 195, y: 160 }, { x: 225, y: 180 }, { steps: 4 });
+    await page.mouse.move(225, 180);
     await settle(page);
     const camera = () => page.evaluate(() => ({ ...state.viewport }));
     const before = await camera();
@@ -331,10 +325,8 @@ test.describe("phone", () => {
       await gotoAndWaitForMap(page, path);
       await page.waitForFunction(() => Boolean(walksPageSurvey() || categoryLandingSurvey() || state.townChoosing || selectedCompassTarget()));
       await settle(page);
-      await page.mouse.move(195, 160);
-      await page.mouse.down();
-      await page.mouse.move(235, 190, { steps: 4 });
-      await page.mouse.up();
+      await dragMapFrom(page, { x: 195, y: 160 }, { x: 235, y: 190 }, { steps: 4 });
+      await page.mouse.move(235, 190);
       await settle(page);
       const camera = () => page.evaluate(() => ({ ...state.viewport }));
       const before = await camera();

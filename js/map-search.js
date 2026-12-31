@@ -350,7 +350,20 @@ function searchTypeOrder(type) {
   return index === -1 ? SEARCH_TYPE_ORDER.length : index;
 }
 
+// How long a search on screen holds the main thread before it gives the page a turn, and how many entries it reads
+// between looks at the clock.
+const SEARCH_SLICE_MS = 24;
+const SEARCH_SLICE_ENTRIES = 2000;
+
 function searchMapFeatures(query) {
+  const steps = searchMapFeatureSteps(query);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+// The same search in pieces (renderSearchResults): it pauses every SEARCH_SLICE_ENTRIES entries and before the sort.
+function* searchMapFeatureSteps(query) {
   const needle = normalizeSearchText(query);
   if (needle.length < SEARCH_MIN_QUERY_LENGTH) return [];
   const tokens = searchQueryTokens(needle);
@@ -370,7 +383,10 @@ function searchMapFeatures(query) {
   const narrows = Boolean(prior) && prior.index === index && !needle.includes(" ") && !prior.needle.includes(" ")
     && !needle.startsWith("0") && needle.startsWith(prior.needle);
   const hits = [];
+  let read = 0;
   for (const entry of narrows ? prior.entries : index) {
+    read += 1;
+    if (read % SEARCH_SLICE_ENTRIES === 0) yield;
     const rank = searchEntryRank(entry, needle, tokens);
     if (rank === null) continue;
     hits.push(entry);
@@ -381,6 +397,8 @@ function searchMapFeatures(query) {
     const entry = searchIndexEntry("cow", cow, ["cow", cowName(cow), cow.serialNo]);
     if (entry) consider("cow", cow, searchEntryRank(entry, needle, tokens));
   }
+
+  yield;
 
   // A tree is found by any of its numbers. Where one of them has exactly what was typed on its tag, it comes before those that
   // only have it as another number, such as their record in the register: the tag is what a person reads on the tree.
@@ -548,7 +566,8 @@ function setSearchSpecies(key) {
   if (input && next) input.value = "";
 }
 
-function searchResultsHtml(query) {
+// `found`: the matches, where the caller has already searched for them.
+function searchResultsHtml(query, found) {
   if (state.searchSpecies && treeGuideByKey(state.searchSpecies)) return searchSpeciesHtml(state.searchSpecies);
   // Trees or places still arriving: a miss now may match once they land, so the screen says so
   // rather than reporting "nothing matches" (the results re-run when that data arrives).
@@ -577,7 +596,7 @@ function searchResultsHtml(query) {
     return `${noticeHtml}${loadingHtml}${tabsHtml}${list}`;
   }
 
-  const results = searchMapFeatures(query);
+  const results = found || searchMapFeatures(query);
   updateSearchHighlight(results);
   const townsHtml = searchTownsHtml(needle);
   if (!results.length && townsHtml) return `${noticeHtml}${loadingHtml}${tabsHtml}<div class="nearby-heading"><strong>Places</strong></div>${townsHtml}`;
@@ -601,9 +620,11 @@ function setSearchResultsTab(tab) {
   if (tab !== "places" && tab !== "walks") return;
   if (searchResultsTab === tab) return;
   searchResultsTab = tab;
-  renderSearchResults();
-  const chosen = document.querySelector(`#mapSearchResults [data-search-tab="${tab}"]`);
-  if (chosen) chosen.focus();
+  renderSearchResults(() => {
+    const chosen = document.querySelector(`#mapSearchResults [data-search-tab="${tab}"]`);
+    // Not from under a reader who has gone back to typing while the results were being found.
+    if (chosen && document.activeElement?.id !== "mapSearchInput") chosen.focus();
+  });
 }
 // The two tabs above the results, in the shared strip's look (css/inspector.css .town-tab). Walks shows how many match.
 function searchTabsHtml(walkCount) {
@@ -670,10 +691,49 @@ function searchScreenHtml() {
 
 // Re-renders only #mapSearchResults, never the field above it: replacing the whole body on
 // every keystroke would take the focus and the caret with it.
-function renderSearchResults() {
+// A search of a great many entries is made in pieces, with the results already shown left up until it lands; a later
+// call drops it. `then` runs once the results are on screen, from the call that replaces this one if it is dropped.
+// `whole` searches in one go, for a caller that needs the results now.
+let _searchSliceTimer = null;
+let _searchThen = null;
+function renderSearchResults(then, { whole = false } = {}) {
+  clearTimeout(_searchSliceTimer);
+  _searchSliceTimer = null;
+  if (then) _searchThen = then;
+  if (!document.getElementById("mapSearchResults")) {
+    _searchThen = null;
+    return;
+  }
+  const query = state.searchQuery;
+  const scans = searchResultsTab !== "walks" && !state.searchSpecies && normalizeSearchText(query).length >= SEARCH_MIN_QUERY_LENGTH;
+  if (!scans || whole) {
+    paintSearchResults(query);
+    return;
+  }
+  const steps = searchMapFeatureSteps(query);
+  const slice = () => {
+    _searchSliceTimer = null;
+    const since = performance.now();
+    let step = steps.next();
+    while (!step.done && performance.now() - since < SEARCH_SLICE_MS) step = steps.next();
+    if (!step.done) _searchSliceTimer = setTimeout(slice, 0);
+    else if (state.searchQuery === query) paintSearchResults(query, step.value);
+  };
+  slice();
+}
+
+// Puts the typed query's results on screen now, where its frame or its pieces are still to come (Enter in the field).
+function finishPendingSearch() {
+  if (_searchRenderFrame == null && _searchSliceTimer == null) return;
+  if (_searchRenderFrame != null) cancelAnimationFrame(_searchRenderFrame);
+  _searchRenderFrame = null;
+  renderSearchResults(null, { whole: true });
+}
+
+function paintSearchResults(query, found) {
   const container = document.getElementById("mapSearchResults");
   if (!container) return;
-  container.innerHTML = searchResultsHtml(state.searchQuery);
+  container.innerHTML = searchResultsHtml(query, found);
   // Only rebuilt when it appears or disappears, so the button persists (and keeps focus) while typing.
   const missing = document.getElementById("mapSearchMissing");
   if (missing) {
@@ -686,6 +746,9 @@ function renderSearchResults() {
   // Say the outcome once typing pauses, rather than re-reading the list on every keystroke.
   const summary = container.querySelector(".nearby-heading strong, .empty-state-hint, p.empty") || container.querySelector(".town-notice p");
   announceInspectorStatus(summary ? summary.textContent.trim() : "", 700);
+  const then = _searchThen;
+  _searchThen = null;
+  if (then) then();
 }
 
 // `keepTab`: the address has brought the reader here, as Back does, so the results keep the tab they were on.

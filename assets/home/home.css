@@ -94,7 +94,9 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .faq-item dd { max-width: 42em; margin: 6px 0 0; color: var(--muted); }
 .signup { margin-bottom: 52px; padding: clamp(22px, 4vw, 36px); border: 1px solid var(--gold-line); border-left: 5px solid var(--gold); border-radius: 14px; background: var(--signup-bg); box-shadow: var(--shadow); }
 
-.signup-intro { max-width: none; margin: 0 0 20px; }
+.card-head { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; }
+.card-icon { flex: 0 0 44px; width: 44px; height: 44px; }
+.card-head h2 { margin: 0; }
 .signup-row { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 36rem; }
 .signup-row .cta-btn { white-space: nowrap; }
 .signup .cta-btn { background: var(--btn-bg); color: var(--btn-ink); }
@@ -120,6 +122,11 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .inbox-emblem { flex-basis: 80px; width: 80px; height: 80px; }
   .inbox-emblem img { width: 60px; height: 60px; }
 }
+/* The Ledger checkbox, with the line saying what ticking it does underneath. */
+.signup-ledger { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 8px; max-width: 36rem; }
+.signup-ledger input { width: 20px; height: 20px; margin: 0; accent-color: var(--tree); }
+.signup-ledger label { display: flex; align-items: center; min-height: 44px; font-weight: 700; }
+.signup-ledger p { grid-column: 2; margin: 0; }
 .field-label { font-size: .9rem; font-weight: 700; }
 .field { width: 100%; border: 1px solid var(--line-strong); border-radius: 9px; padding: 13px 14px; background: var(--surface); color: var(--ink); font: inherit; }
 .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }

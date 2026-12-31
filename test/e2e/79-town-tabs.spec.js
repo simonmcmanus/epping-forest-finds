@@ -4,7 +4,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { useSourcePlaces, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, transparent, openPlacesList } = require("./helpers");
+const { useSourcePlaces, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, transparent, openPlacesList, dragMapFrom } = require("./helpers");
 
 // These specs serve their own fixtures for the place source files, so the loader reads those, not the boot file.
 test.beforeEach(async ({ page }) => { await useSourcePlaces(page); });
@@ -635,11 +635,8 @@ test.describe("a town's map the reader moves", () => {
   const dragAway = async (page) => {
     const spot = await mapSpot(page);
     expect(spot, "a bare spot on the map").toBeTruthy();
-    await page.mouse.move(spot.x, spot.y);
-    await page.mouse.down();
-    await page.mouse.move(spot.x + 40, spot.y + 15, { steps: 4 });
-    await page.mouse.move(spot.x + 120, spot.y + 40, { steps: 6 });
-    await page.mouse.up();
+    await dragMapFrom(page, { x: spot.x, y: spot.y }, { x: spot.x + 120, y: spot.y + 40 }, { steps: 10 });
+    await page.mouse.move(spot.x + 120, spot.y + 40);
   };
 
   test("the wheel zooms the town map in and back out, though the reader's location is known", { tag: "@desktop" }, async ({ page }, testInfo) => {
@@ -760,11 +757,8 @@ test.describe("the arrow towards the reader on a town map", () => {
     });
     expect(spot, "a bare spot on the map").toBeTruthy();
     // Drag the map up and to the left: the town, and the reader beyond it, move that way, so the reader is more nearly north.
-    await page.mouse.move(spot.x + 60, spot.y + 60);
-    await page.mouse.down();
-    await page.mouse.move(spot.x + 20, spot.y + 40, { steps: 4 });
-    await page.mouse.move(spot.x - 40, spot.y, { steps: 6 });
-    await page.mouse.up();
+    await dragMapFrom(page, { x: spot.x + 60, y: spot.y + 60 }, { x: spot.x - 40, y: spot.y }, { steps: 10 });
+    await page.mouse.move(spot.x - 40, spot.y);
     await expect.poll(bearing, "the arrow now points more nearly north").toBeLessThan(before - 3);
     await expect(page.locator("#townUserArrow")).toBeVisible();
   });

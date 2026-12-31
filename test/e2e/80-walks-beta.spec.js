@@ -6,7 +6,7 @@
 const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
 const path = require("node:path");
-const { goNearbyOpen, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, holdBootReadsOpen } = require("./helpers");
+const { goNearbyOpen, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, holdBootReadsOpen, dragMapFrom } = require("./helpers");
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 
 async function panMap(page, dx, dy) {
@@ -21,10 +21,10 @@ async function panMap(page, dx, dy) {
     return null;
   });
   expect(from, "some bare map to drag").not.toBeNull();
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  for (let i = 1; i <= 8; i++) await page.mouse.move(from.x + (dx * i) / 8, from.y + (dy * i) / 8);
-  await page.mouse.up();
+  await dragMapFrom(page, { x: from.x, y: from.y }, { x: from.x + dx, y: from.y + dy }, { steps: 8 });
+  await page.mouse.move(from.x + dx, from.y + dy);
+  // A card that the drag sends away has gone before anything is pressed.
+  await waitForUiToSettle(page);
 }
 // The far-from-the-forest card and the 3D prompt sit in the corner the button takes on a phone; answering them clears it.
 /** How many of the open walk's route points and stops are outside the map the sheet leaves (0 = the whole route is in view). */

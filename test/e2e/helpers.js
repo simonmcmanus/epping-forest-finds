@@ -558,6 +558,9 @@ async function openNearby(page, { headingUp = false } = {}) {
       state.compassHeadingTarget = 90;
       state.compassLastEventAt = performance.now();
       alignHeadingUpNavigationViewport({ force: true });
+      // As the compass loop does with a reading: the list goes into the heading's order now. Left to chance, it
+      // stays nearest first until late map data redraws it, or until the middle of the test.
+      refreshNearbyListForHeading();
     });
     await waitForFrames(page, 3);
   }
@@ -733,8 +736,53 @@ const slowedConnection = () => {
   Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ saveData: false, get effectiveType() { return typeof placesMap3d !== "undefined" && placesMap3d.supported !== null ? "3g" : "4g"; }, addEventListener: () => {} }) });
 };
 
+// Events on the map's canvas from within the page, each call one task. A slow runner can take longer than LONG_PRESS_MS
+// (js/nav.js) between the mouse going down and its first move, and the app then rightly reads a long press, not a drag.
+// A pointerup with no position lifts where the pointer last was.
+async function mapPointer(page, events) {
+  await page.evaluate((all) => {
+    for (const { type, x, y } of all) {
+      if (type === "pointerdown" && document.elementFromPoint(x, y) !== els.canvas) throw new Error(`the map is covered at ${x},${y}`);
+      const at = type === "pointerup" && x === undefined ? window.__held : { x, y };
+      window.__held = at;
+      // As a real press does, which made-up events leave out: the focus leaves whatever had it for the map.
+      if (type === "pointerdown") els.canvas.focus({ preventScroll: true, focusVisible: false });
+      els.canvas.dispatchEvent(new PointerEvent(type, {
+        pointerId: 1, pointerType: "mouse", isPrimary: true, button: type === "pointermove" ? -1 : 0,
+        buttons: type === "pointerup" ? 0 : 1, clientX: at.x, clientY: at.y, bubbles: true, cancelable: true,
+      }));
+    }
+  }, events);
+}
+const moveMap = (page, x, y) => mapPointer(page, [{ type: "pointermove", x, y }]);
+const liftMap = (page) => mapPointer(page, [{ type: "pointerup" }]);
+
+/**
+ * A drag of the map from `from` to `to`, `steps` moves long, all in one task. With `release: false` it is left held, for
+ * moveMap and liftMap. With `frames: true` each move past the long press's slop waits for a drawn frame.
+ */
+async function dragMapFrom(page, from, to, { release = true, steps = 8, frames = false } = {}) {
+  const moves = Array.from({ length: steps }, (_, i) => ({ type: "pointermove",
+    x: from.x + ((to.x - from.x) * (i + 1)) / steps, y: from.y + ((to.y - from.y) * (i + 1)) / steps }));
+  // Well past LONG_PRESS_SLOP: from here the press is a drag however long the rest takes.
+  const past = moves.findIndex((move) => Math.hypot(move.x - from.x, move.y - from.y) > 16);
+  const first = frames && past >= 0 ? past + 1 : steps;
+  await mapPointer(page, [{ type: "pointerdown", ...from }, ...moves.slice(0, first)]);
+  for (const move of moves.slice(first)) {
+    await waitForFrames(page, 1);
+    await mapPointer(page, [move]);
+  }
+  if (release) await liftMap(page);
+}
+
+/** The Explore tab leaves a phone's panel folded to its tabs: open it as a reader does, with its Nearby tab. Beside the map nothing folds. */
+async function openNearbyTab(page) {
+  if (await page.evaluate(() => isBottomSheetLayout())) await page.getByRole("navigation", { name: "Epping Forest sections" }).getByRole("link", { name: "Nearby" }).click();
+}
+
 module.exports = {
-  goNearbyOpen,
+  mapPointer, moveMap, liftMap, dragMapFrom,
+  goNearbyOpen, openNearbyTab,
   steadyConnection,
   slowedConnection,
   openPlacesList,

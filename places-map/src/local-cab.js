@@ -72,7 +72,7 @@ export function makeLocalCab(){
   };
   function part(parent,kind,geometry,x,y,z,ry=0){
     const mesh=new T.Mesh(geometry,mat[kind]);mesh.position.set(x,y,z);mesh.rotation.y=ry;
-    mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;
+    mesh.receiveShadow=true;parent.add(mesh);return mesh;
   }
   const box=(p,m,w,h,d,x,y,z,r=.05)=>part(p,m,new RoundedBoxGeometry(w,h,d,2,r),x,y,z);
   /* LEVC TX-inspired silhouette, sculpted from its upright chrome grille,
@@ -220,7 +220,8 @@ export function makeLocalCab(){
       const combined=mergeGeometries(parts);
       for(const g of parts)g.dispose();
       const mesh=new T.Mesh(combined,material);
-      mesh.castShadow=mesh.receiveShadow=true;
+      // The shadows are drawn again only when the land changes: one of a moving cab's would stay behind on the road.
+      mesh.receiveShadow=true;
       parent.add(mesh);
     }
   }

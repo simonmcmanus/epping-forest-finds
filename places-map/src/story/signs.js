@@ -136,7 +136,7 @@ const FONT = '700 40px "Roboto Slab", serif';
 /* the card and its writing, by day and by night */
 export const LOOK = [['#fffdf7', '#1b3a2a'], ['#22312b', '#f1f4e8']];
 /* `loose`: without its pointer, which is then a card of its own (`tip`), so that it may lie to either side of that */
-function card(img, text, night, loose = false) {
+function card(img, text, night, loose = false, cell = null) {
   const c = document.createElement('canvas');
   const g = c.getContext('2d');
   g.font = FONT;
@@ -151,7 +151,9 @@ function card(img, text, night, loose = false) {
   if (!loose) point(g, 8 + w / 2);
   g.fill();
   g.shadowColor = 'transparent';
-  if (img) g.drawImage(img, 18, 12, 56, 56);
+  if (img && cell === null) g.drawImage(img, 18, 12, 56, 56);
+  /* one of a row of square pictures */
+  else if (img) g.drawImage(img, cell * img.height, 0, img.height, img.height, 16, 10, 60, 60);
   g.fillStyle = LOOK[night][1];
   g.font = FONT;
   g.textBaseline = 'middle';
@@ -190,7 +192,7 @@ export async function signs(list, parent, tall, night, pop = 0.42) {
   const made = list.map((s, i) => ({ s, i, late: i * 0.028, o: null }));
   function paint(it) {
     const { s, i } = it;
-    const { o, w, h } = put(s, i, card(images[i], s.text ?? short(s.n), night, 'text' in s));
+    const { o, w, h } = put(s, i, card(images[i], s.text ?? short(s.n), night, 'text' in s, s.cell));
     if ('text' in s) it.tip = put(s, i - 0.5, tip(night));
     return Object.assign(it, { o, w, h });
   }

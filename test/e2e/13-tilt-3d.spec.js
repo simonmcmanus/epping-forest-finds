@@ -946,10 +946,24 @@ test.describe("3D tilt moving between two nearby places", () => {
 
   // minFraction: how far down the visible map the user must land. At 270 the pub used to put the user at
   // 37% of the map band (anchor 0.368, mirrored toward the horizon); the fix lands them in the lower half.
-  for (const [heading, minFraction] of [[135, 0.25], [270, 0.45]]) {
-    test(`going pub to Lidl to pub at heading ${heading} keeps you and the place well below the top edge`, async ({ page }) => {
+  // Twice over: framed by the straight line, before the walking network is in, and by the walked route, once it is (what
+  // most readers have). On the walked route the marker may move further between the two places, because the whole walk is
+  // framed, as on main; so the limit on how far it moves is the straight line's alone.
+  for (const [heading, minFraction, walked] of [[135, 0.25, false], [270, 0.45, false], [135, 0.25, true], [270, 0.45, true]]) {
+    test(`going pub to Lidl to pub at heading ${heading}${walked ? " along the walked route" : ""} keeps you and the place well below the top edge`, async ({ page }) => {
       await setup(page, "/nearby");
       await expect.poll(() => page.evaluate(() => Math.abs((state.userLocation?.latitude ?? 0) - 51.6555) < 1e-6 && !state.userLocation.isDefault)).toBe(true);
+      // The network is built at idle after the data: left to chance, either framing is read. Each case fixes its own.
+      if (walked) {
+        await page.waitForFunction(() => state.routingGraphReady && !state.routingGraphBuilding);
+      } else {
+        await page.waitForFunction(() => !state.routingGraphBuilding);
+        await page.evaluate(() => {
+          window.ensureRoutingGraph = () => {};
+          state.routingGraph = null;
+          state.routingGraphReady = false;
+        });
+      }
       await page.evaluate((h) => {
         state.compassHeadingTarget = h;
         state.compassHeading = h;
@@ -974,7 +988,8 @@ test.describe("3D tilt moving between two nearby places", () => {
           const panelTop = bestVisibleCanvasRect().height; // the visible map height the camera frames
           const user = worldToScreen(state.userLocation.point);
           const place = worldToScreen(state.selected.item.point);
-          return { anchor: headingUpAnchorFraction(true), panelTop, userY: user.y, placeY: place.y };
+          const routePoints = selectedRoutePoints(selectedCompassTarget()).length; // two is the straight line
+          return { anchor: headingUpAnchorFraction(true), panelTop, userY: user.y, placeY: place.y, routePoints };
         });
       };
 
@@ -982,10 +997,14 @@ test.describe("3D tilt moving between two nearby places", () => {
       for (const [path, type] of [["/find/the-plume-of-feathers/", "landmark"], ["/find/lidl/", "landmark"], ["/find/the-plume-of-feathers/", "landmark"]]) {
         steps.push({ path, ...(await select(path, type)) });
       }
+      expect(await page.evaluate(() => state.routingGraphReady), "the network is as the case says throughout").toBe(walked);
       for (const step of steps) {
+        if (walked) expect(step.routePoints, `${step.path} is framed along the walked route`).toBeGreaterThan(2);
+        else expect(step.routePoints, `${step.path} is framed along the straight line`).toBe(2);
         expect(step.userY, `${step.path} user marker`).toBeGreaterThanOrEqual(step.panelTop * minFraction);
         expect(step.placeY, `${step.path} place`).toBeGreaterThanOrEqual(step.panelTop * 0.25);
       }
+      if (walked) return;
       const ys = steps.map((x) => x.userY);
       const swing = Math.max(...ys) - Math.min(...ys);
       expect(swing, "the user marker does not swing between the two places").toBeLessThan(steps[0].panelTop * 0.5);

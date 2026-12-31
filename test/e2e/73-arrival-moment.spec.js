@@ -5,7 +5,7 @@
 // (spec/spec-data-rendering.md, "Tree Details" and "Selection & Highlight").
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, waitForUiToSettle, settleMapIconsAndDraw, waitForFrames, expectPictureClearOfText } = require("./helpers");
+const { setup, FIXTURE_TREE, waitForUiToSettle, settleMapIconsAndDraw, waitForFrames, expectPictureClearOfText, dragMapFrom } = require("./helpers");
 const businessIndex = require("../../data/business-slugs.json");
 
 const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != null);
@@ -662,10 +662,8 @@ const routePixels = (page) => page.evaluate(() => new Promise((resolve) => {
 async function dragMap(page) {
   const box = await page.locator("#mapCanvas").boundingBox();
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 4];
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x + 60, y + 30, { steps: 5 });
-  await page.mouse.up();
+  await dragMapFrom(page, { x: x, y: y }, { x: x + 60, y: y + 30 }, { steps: 5 });
+  await page.mouse.move(x + 60, y + 30);
 }
 
 test.describe("walking to a pond's bank", () => {

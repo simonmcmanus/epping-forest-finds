@@ -639,5 +639,5 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       finds: a[0].found ? { one: a[0].found === 'one', share: 1 - smooth(0.2, 0.55, t) } : b[0].found && t > 0.8 ? { one: b[0].found === 'one', share: 1 } : null,
     };
   }
-  return { aim, at, herd, herds, last, rests, oakTall, view };
+  return { aim, at, herd, herds, last, rests, oakTall, stood, view };
 }

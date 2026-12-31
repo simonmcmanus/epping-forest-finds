@@ -131,7 +131,7 @@ function worn(g, p, wide, here) {
   }
 }
 /* `g` is in map units already. `strew(woods)` lays what is on the ground from close to, and then the paths are worn into it. `on(a, b)`: is anything between these heights on this strip? `sides`: its west and east */
-export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apart: spaced, bare = 0, low, strew, water }) {
+export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apart: spaced, bare = 0, strew, water }) {
   const { homes: h, trees: w, shapes, ways, areas } = plan;
   const groves = groveScales(plan, W.inWater);
   const seen = (b, pad = 0) => on(b[1] - pad, b[3] + pad) && b[2] > sides[0] - pad && b[0] < sides[1] + pad;
@@ -282,7 +282,7 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
   if (strew) await strew(woods);
   /* Woodland canopy is painted low beneath every path and pond, instead of rising up in dense stands. */
   {
-    g.fillStyle = `rgba(52,92,44,${low && bare ? 0.28 + 0.22 * bare : 0.28})`;
+    g.fillStyle = 'rgba(52,92,44,0.28)';
     g.beginPath();
     for (let i = 0; i < w.n; i++) {
       if (!w.wood[i] || w.own?.[i] || !on(w.y[i] - 1, w.y[i] + 1) || w.x[i] < sides[0] - 1 || w.x[i] > sides[1] + 1) continue;

@@ -179,24 +179,103 @@ struct VisitStamp: View {
     }
 }
 
-/// The reader's coins and level: "12 coins · Woodward", or stacked on the small widget's right.
+/// The reader's coins (the coin picture and the count) and their level's coin picture, the size of a town badge.
+/// Stacked on the small widget's right; beside the town badges on the large one, with the level's name under the coin.
+/// The name is read aloud with the rest.
 struct WalletLabel: View {
     let wallet: AroundYouModel.Wallet
+    var levelSize: CGFloat = 44
     var stacked = false
+    /// Shows the level's name under its coin (the town badge row).
+    var named = false
+    /// The coin count sits under the level in the stacked corner; the small widget puts it on its bottom row instead.
+    var withCount = true
 
     var body: some View {
-        let coins = Text("\(wallet.coins) \(wallet.coins == 1 ? "coin" : "coins")").font(Fonts.strong).foregroundStyle(Theme.forestInk)
-        let level = Text(stacked ? wallet.level : "· \(wallet.level)").font(Fonts.small).foregroundStyle(Theme.muted)
-        Group {
-            if stacked {
-                VStack(alignment: .trailing, spacing: 0) { coins; level }
-            } else {
-                HStack(spacing: Space.s1) { coins; level }
-            }
+        let count = HStack(spacing: Space.s1) {
+            Picture(path: "icons/coin.png").frame(width: 16, height: 16)
+            Text("\(wallet.coins)").font(Fonts.strong).foregroundStyle(Theme.forestInk)
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
-        .accessibilityElement(children: .combine)
+        let level = wallet.levelIcon.map { icon in Picture(path: icon).frame(width: levelSize, height: levelSize) }
+        let levelName = Text(wallet.level)
+            .font(Fonts.small)
+            .foregroundStyle(Theme.muted)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .frame(maxWidth: 88)
+        // Tapping the level or the coins opens the community screen.
+        Link(destination: link(AroundYou.url("/community"))) {
+            Group {
+                if stacked {
+                    VStack(alignment: .trailing, spacing: Space.s1) {
+                        level
+                        if withCount { count }
+                    }
+                } else if named {
+                    HStack(alignment: .center, spacing: Space.s2) {
+                        count
+                        VStack(spacing: 0) {
+                            level
+                            levelName
+                        }
+                    }
+                } else {
+                    HStack(spacing: Space.s2) {
+                        count
+                        level
+                    }
+                }
+            }
+            .fixedSize()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(wallet.level), \(wallet.coins) \(wallet.coins == 1 ? "coin" : "coins")")
+        }
+    }
+}
+
+/// The coin count on its own, for the small widget's bottom row. Tapping it opens the community screen.
+struct WalletCount: View {
+    let wallet: AroundYouModel.Wallet
+
+    var body: some View {
+        Link(destination: link(AroundYou.url("/community"))) {
+            HStack(spacing: Space.s1) {
+                Picture(path: "icons/coin.png").frame(width: 16, height: 16)
+                Text("\(wallet.coins)").font(Fonts.strong).foregroundStyle(Theme.forestInk)
+            }
+            .fixedSize()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(wallet.coins) \(wallet.coins == 1 ? "coin" : "coins")")
+        }
+    }
+}
+
+/// The nearby list's header: its title, with the filters link on the same line.
+struct NearbyListHeading: View {
+    var title = "Nearby"
+
+    var body: some View {
+        HStack(spacing: Space.s1) {
+            Text(title)
+                .font(Fonts.heading(16))
+                .foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            FiltersLink(height: 44)
+        }
+    }
+}
+
+/// The "Last updated" line at the foot of a widget: when the reader's position was last known.
+struct UpdatedLine: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(Fonts.small)
+            .foregroundStyle(Theme.muted)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
     }
 }
 
@@ -218,12 +297,6 @@ struct HeaderView: View {
                         Text(subtitle)
                             .font(header.subtitleStrong ? Fonts.strong : Fonts.detail)
                             .foregroundStyle(header.subtitleStrong ? Theme.forestInk : Theme.muted)
-                            .lineLimit(compact ? 1 : 2)
-                    }
-                    if let asOf = header.asOf {
-                        Text(asOf)
-                            .font(Fonts.detail)
-                            .foregroundStyle(Theme.muted)
                             .lineLimit(compact ? 1 : 2)
                     }
                 }
@@ -504,10 +577,11 @@ struct StopsView: View {
     }
 }
 
-/// The town badges, visited first, and how many of them.
+/// The town badges, visited first, and how many of them. The reader's wallet sits at the end of the row, level with them.
 struct BadgesView: View {
     @Environment(\.widgetRenderingMode) var mode
     let badges: AroundYouModel.Badges
+    var wallet: AroundYouModel.Wallet? = nil
 
     var body: some View {
         HStack(spacing: Space.s1) {
@@ -521,6 +595,7 @@ struct BadgesView: View {
             .font(Fonts.small)
             .foregroundStyle(Theme.muted)
             .fixedSize()
+            if let wallet = wallet { WalletLabel(wallet: wallet, levelSize: 44, named: true) }
         }
         .padding(Space.s2)
         .background(RoundedRectangle(cornerRadius: Space.s4).fill(Theme.accentSoft.opacity(mode == .fullColor ? 1 : 0.15)))

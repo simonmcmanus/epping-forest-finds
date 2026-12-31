@@ -2,7 +2,7 @@
 // Every change of what the map frames is eased, in 3D, flat heading-up and 2D: no draw moves or zooms far more than the
 // draws either side of it. With reduced motion the map is at its new framing at once.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, dragMapFrom } = require("./helpers");
 
 test.use({ viewport: { width: 393, height: 780 }, geolocation: { latitude: 51.6606, longitude: 0.0498, accuracy: 6 }, permissions: ["geolocation"] });
 
@@ -341,6 +341,9 @@ for (const { view, pitch, compass } of VIEWS) {
       await page.addInitScript(() => localStorage.setItem("ff-3d-off-v1", "1"));
     }
     await mockCowApi(page);
+    // Settings widens the ring to the nearest find only while nothing is within it: the trees, the nearest finds here, are
+    // held back for the whole test, so they cannot arrive first on a slow runner and leave nothing to widen.
+    await page.route("**/data/trees/**", () => {});
     await page.goto("/nearby/search");
     // No waiting for the screen to settle: the walking radius has not yet been widened to what Settings' slider allows.
     await page.waitForFunction(() => state.dataLoaded && state.searchScreenOpen && state.userLocation);
@@ -417,10 +420,8 @@ for (const { view, pitch } of COMPASS_VIEWS) {
     // The finger lands on the map above the sheet, which at a stop can leave only a strip.
     const sheet = await page.locator("#inspector").boundingBox();
     const y = Math.min(map.y + map.height * 0.3, sheet.width > map.width / 2 ? sheet.y / 2 : map.height);
-    await page.mouse.move(map.x + map.width / 2, y);
-    await page.mouse.down();
-    await page.mouse.move(map.x + map.width / 2 + 90, y + 60, { steps: 6 });
-    await page.mouse.up();
+    await dragMapFrom(page, { x: map.x + map.width / 2, y: y }, { x: map.x + map.width / 2 + 90, y: y + 60 }, { steps: 6 });
+    await page.mouse.move(map.x + map.width / 2 + 90, y + 60);
     await page.waitForFunction(() => state.freePan);
     await settle(page);
     await recordDraws(page);

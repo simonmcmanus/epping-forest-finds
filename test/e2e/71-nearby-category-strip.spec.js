@@ -3,7 +3,7 @@
 // its icon. Tapping an icon only opens the card; the card's chips save the filter set.
 // See spec-data-rendering.md "Nearby filter rail".
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, waitForFrames, waitForStableBoundingBox, waitForNearbyListStable } = require("./helpers");
+const { openNearbyTab, setup, waitForUiToSettle, waitForFrames, waitForStableBoundingBox, waitForNearbyListStable } = require("./helpers");
 
 // A GPS fix inside Epping Forest, with trees, ponds and pubs around it.
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
@@ -1995,6 +1995,7 @@ test.describe("Nearby category rail fold", () => {
     await page.locator("#settingsToggle").click();
     await expect(page.locator("#inspectorTitle")).toHaveText(/Settings/);
     await page.locator("#nearbyToggle").click();
+    await openNearbyTab(page);
     await expect(page.locator("#inspectorBody .nearest-list")).toBeVisible();
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
     // The device's remembered choice is untouched: the next launch opens the rail as the reader last left it.

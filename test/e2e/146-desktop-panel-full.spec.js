@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, gotoAndWaitForMap, waitForUiToSettle, dragMapFrom } = require("./helpers");
 
 // Beside the map (a desktop's layout) the panel never shrinks: it is at its full height on every screen, with all of its content
 // there to be scrolled to, and nothing to fold it with. Only a phone's sheet folds (138-explore-folded-panel.spec.js).
@@ -69,10 +69,8 @@ test("the panel stays full when the map is dragged, zoomed and tapped @desktop",
   test.skip(isMobile, "a phone's sheet");
   await gotoAndWaitForMap(page, "/places/");
   await places(page);
-  await page.mouse.move(300, 400);
-  await page.mouse.down();
-  await page.mouse.move(420, 480, { steps: 8 });
-  await page.mouse.up();
+  await dragMapFrom(page, { x: 300, y: 400 }, { x: 420, y: 480 }, { steps: 8 });
+  await page.mouse.move(420, 480);
   await page.mouse.wheel(0, -400);
   await page.mouse.click(120, 300);
   await waitForUiToSettle(page);

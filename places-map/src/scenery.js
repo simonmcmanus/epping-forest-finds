@@ -354,7 +354,6 @@ export function standing(t, { W, art, sizes, group, night, thin }) {
   t.sprouts = { value: new T.Vector3(...t.c, 99) };
   for (const q of t.wood) q.wild = q.wood && !q.flat ? 1 : TOWN;
   t.trees = cutouts(art.texture('trees'), t.wood, { sway: S.sway, night, sprouts: t.sprouts, thin });
-  t.trees.userData.way = thin?.way;
   t.trees.renderOrder = 2;
   t.trees.visible = false;
   /* so that those of a town that is out of sight are not drawn */

@@ -139,7 +139,7 @@ test("the train comes to Loughton for the cows, then come the tree beside them a
   const [cows, tree] = ["cows", "tag"].map((name) => text(stop(name)));
   assert.match(cows, /Want to find the cows\?/);
   assert.match(cows, /Go into Loughton/);
-  assert.match(tree, /Find a tree, earn a coin/);
+  assert.match(tree, /Verify a tree to earn a coin/);
   assert.doesNotMatch(tree, /Knighton|Buckhurst|Go into Loughton/);
   assert.doesNotMatch(cows + tree, /-minute walk|\blive\b|right now/i, "the way is on the cows' rows, and they are not said to be live");
 });
@@ -244,15 +244,9 @@ const storyWalks = () => (built ||= story.buildWalks(ROOT));
 const panels = (html) => new Map([...html.matchAll(/<div class="walk-way" data-way="([^"]+)"[\s\S]*?<\/ol>[\s\S]*?\n +<\/div>\n +<\/div>/g)].map(([panel, id]) => [id, panel]));
 const told = () => panels(stop("walks"));
 
-test("the walks go by in the order with the shortest way for the camera, from Loughton through all of them to the one that is picked", () => {
-  const middle = (line) => [0, 1].map((i) => (Math.min(...line.map((p) => p[i])) + Math.max(...line.map((p) => p[i]))) / 2);
-  const [start, end] = [[0.0555, 51.6413], middle(json("assets/home/story/veteran-walk.json").line)];
-  const places = storyWalks().map(({ id, line }) => ({ id, at: middle(line) }));
-  const orders = (all) => (all.length ? all.flatMap((one) => orders(all.filter((o) => o !== one)).map((rest) => [one, ...rest])) : [[]]);
-  const far = ([a, b], [c, d]) => Math.hypot((a - c) * Math.cos((51.65 * Math.PI) / 180), b - d);
-  const way = (order) => [...order.map(({ at }) => at), end].reduce(([sum, from], to) => [sum + far(from, to), to], [0, start])[0];
-  const [best] = orders(places).sort((a, b) => way(a) - way(b));
-  assert.deepEqual([...FEATURED], best.map(({ id }) => id));
+test("Save the forest goes by first with its route on the map, and only the names of the walks between it and the one that is picked are there", () => {
+  assert.deepEqual([...FEATURED], ["save-the-forest", "royal-hunting-forest", "loughton-pub-trail", "turpins-trail"]);
+  assert.deepEqual([...told()].filter(([, panel]) => /^[^>]* data-names="/.test(panel)).map(([id]) => id), ["save-the-forest"]);
   const colours = new Set([...stop("walks").matchAll(/data-n="(\d+)"/g)].map(([, n]) => n));
   assert.equal(colours.size, FEATURED.length, "and each still has its own place, and so its colour, on the map");
 });
@@ -271,10 +265,10 @@ test("the walks card has its five walks and no other, with the veteran tree walk
 test("each walk has its badge, its own name, a line on what there is to see on it, its length and number of stops, and what it earns on its panel", () => {
   const said = [...told()].map(([, panel]) => text(panel.slice(0, panel.indexOf('<div class="walk-list">'))).trim());
   assert.deepEqual(said, [
-    "A royal hunting forest Past Henry VIII's hunting lodge to Connaught Water. 1.7 km, 4 stops +1 1 coin to win Beta",
-    "Loughton pub trail Five Loughton pubs in one loop from the station. 7.4 km round, 6 stops +4 4 coins to win Beta",
-    "Save the forest The loppers who helped save it, and an Iron Age fort. 3.1 km, 3 stops +2 2 coins to win Beta",
-    "Turpin's trail Dick Turpin's legends, on a trail from the King's Oak. 2.1 km, 5 stops +1 1 coin to win Beta",
+    "Save the forest The loppers who helped save it, and an Iron Age fort. 3.1 km, 3 stops +2 2 coins for its trees Beta",
+    "A royal hunting forest Past Henry VIII's hunting lodge to Connaught Water. 1.7 km, 4 stops +1 1 coin for its tree Beta",
+    "Loughton pub trail Five Loughton pubs in one loop from the station. 7.4 km round, 6 stops +4 4 coins for its trees Beta",
+    "Turpin's trail Dick Turpin's legends, on a trail from the King's Oak. 2.1 km, 5 stops +1 1 coin for its tree Beta",
   ]);
   const cells = Object.values(story.BADGE_CELLS);
   assert.equal(new Set(cells).size, cells.length, "no two walks share a badge");
@@ -293,7 +287,7 @@ test("the veteran tree walk has its badge, name, what there is to see, length, t
   const { AGED } = await engine("story/walk-lines.js");
   const [, panel] = /(<div class="walk-way" data-way="veteran-tree-walk"[\s\S]*?\n {12}<\/div>)/.exec(stop("walks"));
   assert.equal(/style="--walk:(#\w{6})"/.exec(panel)[1], AGED);
-  assert.equal(text(panel).replace(/\s+/g, " ").trim(), "Veteran tree walk Eight great old pollards: hornbeams, beeches and oaks. 3.0 km round, 8 trees +8 8 coins to win Beta 38 min walk from Loughton station , 3.2km");
+  assert.equal(text(panel).replace(/\s+/g, " ").trim(), "Veteran tree walk Eight great old pollards: hornbeams, beeches and oaks. 3.0 km round, 8 trees +8 8 coins for its trees Beta 38 min walk from Loughton station , 3.2km");
   const named = (html) => /<i class="walk-badge"[^>]*>|<span class="long">[^<]*<\/span>/g[Symbol.match](html);
   assert.deepEqual(named(panel), named(stop("trees")));
   const { metres, from } = story.buildRound(ROOT).way;
@@ -341,17 +335,13 @@ test("the homepage's visit stamp is the app's own, what it says and how it looks
   }
 });
 
-test("the forest is handed the lines that it draws and the places of the stops on them, each with a short name but for a station, a walk's end not again where it is its start, and nothing else of the walks", () => {
-  const names = {
-    "royal-hunting-forest": ["Chingford station", "The Royal Forest", "Hunting Lodge", "Connaught Water"],
-    "loughton-pub-trail": ["Loughton station", "Victoria Tavern", "Gardeners Arms", "Foresters Arms", "Robin Hood", "The Hollybush"],
-    "save-the-forest": ["Lopping Hall", "Willingale plaque", "Loughton Camp"],
-    "turpins-trail": ["King's Oak", "Morris shooting", "Turpin's Cave", "Loughton Camp", "Kate's Cellar"],
-  };
-  const places = (id, stops) => stops.map(([lon, lat]) => [lon, lat]).filter((at, i, all) => !i || i < all.length - 1 || at.join() !== all[0].join()).map((at, i) => (/ station$/.test(names[id][i]) ? at : [...at, names[id][i]]));
+test("the forest is handed the route of the walk that it draws, with the places of its stops and their short names, and of the others only the name, the badge and where each sets out", () => {
+  const names = ["Lopping Hall", "Willingale plaque", "Loughton Camp"];
   const drawn = json("assets/home/story/walks.json");
-  assert.deepEqual(drawn, JSON.parse(JSON.stringify(storyWalks().map(({ id, stops, line }) => ({ id, stops: places(id, stops), line })))));
-  for (const [id, panel] of told()) assert.equal(Number(/data-names="(\d+)"/.exec(panel)[1]), drawn.find((w) => w.id === id).stops.filter(([, , name]) => name).length, `${id}: the page knows how many it has`);
+  assert.deepEqual(drawn, JSON.parse(JSON.stringify(storyWalks().map(({ id, name, stops, line }) => (id === "save-the-forest"
+    ? { id, stops: stops.map(([lon, lat], i) => [lon, lat, names[i]]), line }
+    : { id, name, at: stops[0].slice(0, 2), cell: story.BADGE_CELLS[id] })))));
+  assert.match(told().get("save-the-forest"), / data-names="3"/, "the page knows how many names there are");
 });
 
 test("the build stops where a stop of a walk has no short name for the map, or a name is of a stop that has gone", () => {
@@ -509,10 +499,9 @@ test("the story's files stay small", () => {
 });
 
 test("the homepage asks once, for the beta waiting list, in the words the endpoint records", () => {
-  const { CONSENT_WORDING } = require("../netlify/functions/subscribe.js");
+  const { BETA_CONSENT_WORDING } = require("../netlify/functions/subscribe.js");
   const html = page();
   assert.equal(html.match(/<form /g).length, 1);
-  assert.ok(html.includes(`<p class="signup-intro" id="signupConsent">${CONSENT_WORDING}</p>`));
-  assert.match(CONSENT_WORDING, /beta waiting list.*news about the app.*weekly Epping Forest Ledger/);
+  assert.ok(html.includes(`<p class="form-small" id="signupConsent">${BETA_CONSENT_WORDING}</p>`));
   assert.match(read("terms.html"), /“Join the waiting list” button/);
 });

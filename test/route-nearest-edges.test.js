@@ -5,7 +5,10 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 // js/routing.js as the page loads it: plain functions, no modules.
-const context = vm.createContext({ setTimeout });
+// Its clock moves a whole slice on (ROUTING_SLICE_MS, 24) at every reading: each piece of work is then long enough for
+// the build to hand the page a turn after it, however fast this machine is.
+let clock = 0;
+const context = vm.createContext({ setTimeout, performance: { now: () => (clock += 25) } });
 vm.runInContext(`${fs.readFileSync(path.join(__dirname, "..", "js", "routing.js"), "utf8")}
 this.routing = { buildRoutingGraph, buildRoutingGraphAsync, nearestRoutingEdges };`, context);
 const { buildRoutingGraph, buildRoutingGraphAsync, nearestRoutingEdges } = context.routing;
@@ -64,9 +67,14 @@ test("the app finds its network a piece at a time, so that the page can draw in 
   let turns = 0;
   let building = true;
   const page = (async () => { for (; building; turns += 1) await new Promise((next) => setTimeout(next, 0)); })();
-  const inPieces = await buildRoutingGraphAsync(...args);
-  building = false;
-  await page;
+  let inPieces;
+  // A build that fails ends the page's turns too: left running, they would hold the test run open for ever.
+  try {
+    inPieces = await buildRoutingGraphAsync(...args);
+  } finally {
+    building = false;
+    await page;
+  }
   assert.ok(turns >= 16, `the page had ${turns} turns`);
   const inOneGo = buildRoutingGraph(...args);
   assert.deepEqual(inPieces, inOneGo);

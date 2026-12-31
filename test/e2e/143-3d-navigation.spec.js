@@ -71,6 +71,14 @@ async function loaded(page) {
   await page.addStyleTag({ content: "#consentBanner, #locationInviteBanner, #compassCalibrationBanner { display: none !important; }" });
 }
 const look = (page) => page.evaluate(() => { window.__unseen = false; });
+// One frame of a map that has come to rest unseen, on the screen.
+const lookNow = async (page) => {
+  await look(page);
+  const frames = () => page.evaluate(() => placesMap3d.map.state.frames);
+  const before = await frames();
+  await page.evaluate(() => placesMap3d.map.resize());
+  await expect.poll(frames).toBeGreaterThan(before);
+};
 // The route to what is open, along the paths.
 const routed = (page) => page.waitForFunction(() => { ensureRoutingGraph(); const target = selectedCompassTarget(); return Boolean(target) && state.routingGraphReady && !selectedRouteIsFallback(target); }, null, { timeout: 30_000, polling: 100 });
 // A place that is opened is looked at close up in 3D. Its walking time chip sets off, on the flat map.
@@ -654,9 +662,11 @@ test.describe("3D navigation screens", () => {
     await expect(page).toHaveScreenshot("3d-nav-failed.png");
   });
   const drawnPlace = async (page) => {
+    // Nothing is put on the screen while the way is set out: then one frame of where that has come to.
     await openPub(page, { engine: "real", drawn: true, unseen: true, early: true });
-    await look(page);
     await offer(page).click();
+    await painted(page);
+    await lookNow(page);
     await painted(page);
     await waitForUiToSettle(page);
   };
@@ -700,7 +710,11 @@ test.describe("3D navigation screens", () => {
     await expect(page).toHaveScreenshot("3d-nav-place.png");
   });
   test("snapshot: navigating in 3D, moved away from the route", async ({ page, isMobile }) => {
-    await drawnPlace(page);
+    // Nothing is put on the screen until the hand takes the map: what is looked at is where it is left.
+    await openPub(page, { engine: "real", drawn: true, unseen: true, early: true });
+    await offer(page).click();
+    await painted(page);
+    await look(page);
     await drag(page, isMobile);
     await expect(page.getByRole("button", { name: "Back to route" })).toBeVisible();
     // A map that a hand has moved is no longer led.
@@ -710,19 +724,23 @@ test.describe("3D navigation screens", () => {
   test("snapshot: navigating in 3D to a walk stop", async ({ page, context }) => {
     await context.setGeolocation(WALK_START);
     await open(page, "/walks/save-the-forest", { engine: "real", drawn: true, unseen: true });
-    await look(page);
     await page.locator("[data-walk-start]").first().click();
     await painted(page);
     await routed(page);
+    // Nothing is put on the screen while the town is made and the way is set out: then one frame of where that has come to.
+    await lookNow(page);
+    await painted(page);
     await waitForUiToSettle(page);
     await expect(flat(page)).toBeVisible();
     await expect(page).toHaveScreenshot("3d-nav-walk-stop.png");
   });
   test("snapshot: navigating in 3D, a walk stop reached", async ({ page, context }) => {
     await context.setGeolocation(WALK_START);
-    await open(page, "/walks/save-the-forest", { engine: "real", drawn: true });
+    await open(page, "/walks/save-the-forest", { engine: "real", drawn: true, unseen: true });
     await page.locator("[data-walk-start]").first().click();
+    // Unseen while the town is made. The walk to the stop is drawn: where the camera comes to rest goes by the frames it was led in.
     await rested(page);
+    await lookNow(page);
     await walkTo(page, context, LOPPING_HALL);
     await page.locator("[data-walk-reach]").click();
     await glided(page);

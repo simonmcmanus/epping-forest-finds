@@ -61,6 +61,7 @@
 | accessibility-reviewer | not selected | | |
 | apple-reviewer | not selected | | |
 | design-reviewer | not selected | | |
+| design-system-reviewer | not selected | | |
 | history-reviewer | not selected | | |
 | offline-reviewer | not selected | | |
 | performance-reviewer | not selected | | |
