@@ -1293,7 +1293,8 @@ test.describe("The 3D Places map, real engine", () => {
         const { at } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-gunmakers-arms"));
         await page.mouse.move(at[0], at[1] - 5);
         await page.mouse.wheel(0, by);
-        await waitForFrames(page, 20);
+        // With reduced motion a notch is taken at once, so two frames draw it: every further one costs a slow machine dear.
+        await waitForFrames(page, 2);
       }
       await still();
     };
