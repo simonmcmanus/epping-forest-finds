@@ -6,6 +6,7 @@ const auth = require("./lib/auth-session");
 const adminAuth = require("./lib/admin-auth");
 const { openStore } = require("./lib/community-store");
 const { accountKey, accountOf, mergeAccounts } = require("./lib/community-account");
+const { betaList, addContact } = require("./lib/mailing-lists");
 
 const NATIVE_REDIRECT = "eppingforestfinds://auth";
 const NATIVE_CODE_MS = 2 * 60 * 1000;
@@ -19,7 +20,25 @@ function back(event, query, cookies) {
   return { statusCode: 302, headers: { Location: `${query}`, "Cache-Control": "no-store" }, multiValueHeaders: { "Set-Cookie": cookies }, body: "" };
 }
 
-exports.handler = async (event) => {
+// The invite page's ticked box: the sign-in's own verified address joins the beta waiting list. It is used here and not
+// kept, and nothing that goes wrong with it stops the sign-in. Logs never carry the address.
+async function joinBetaList(user, context) {
+  const tag = `auth-callback [${(context && context.awsRequestId) || "unknown"}]`;
+  const log = (message) => console.info(`${tag}: ${message}`);
+  if (typeof user.email !== "string" || !user.email || String(user.email_verified) !== "true") {
+    log("no verified email, beta list not joined");
+    return;
+  }
+  const { BREVO_API_KEY: apiKey, BREVO_BETA_LIST_ID: listId } = process.env;
+  if (!apiKey || !listId || !Number.isInteger(Number(listId))) {
+    console.error(`${tag}: beta list configuration unavailable`);
+    return;
+  }
+  // One time limit for all of Brevo's requests, well inside the function's own.
+  await addContact({ apiKey, email: user.email, lists: [betaList(listId)], tag, log, signal: AbortSignal.timeout(3000) });
+}
+
+exports.handler = async (event, context) => {
   const config = auth.authConfig();
   if (!config) return { statusCode: 503, body: "Sign-in isn't set up yet." };
   const params = event.queryStringParameters || {};
@@ -93,6 +112,7 @@ exports.handler = async (event) => {
     const session = { sub: String(user.sub), name: auth.displayName(user), exp: Date.now() + auth.SESSION_MS };
     const picture = auth.safePicture(user.picture);
     if (picture) session.picture = picture;
+    if (pending.betaList) await joinBetaList(user, context);
     return back(event, pending.ret, [auth.sessionCookie(session, secure), cleared]);
   } catch {
     return fail();

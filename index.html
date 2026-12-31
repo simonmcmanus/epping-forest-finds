@@ -432,34 +432,42 @@
             <div class="join-art" aria-hidden="true"><i class="walk-badge" style="--col:3"></i><img src="assets/home/cow.png" width="76" height="76" loading="lazy" alt=""><img class="mid" src="assets/home/ledger.png" width="104" height="104" loading="lazy" alt=""><img src="assets/home/story/coin-front.webp" width="62" height="62" loading="lazy" alt=""><i class="walk-badge" style="--col:0;--row:1"></i></div>
             <div id="signupStage">
               <div id="signupEntry">
-                <h2 id="join-heading">Be one of the first in</h2>
-                <p>Join the beta waiting list. We’ll email you when there’s a place, and send you the forest’s news every week.</p>
-                <ul class="perks"><li><span data-fig="walks">56</span> walks to explore</li><li>Coins for verifying trees</li><li>The weekly Ledger <a class="ledger-sample-link" href="/reports/">See a sample</a></li></ul>
+                <h2 id="join-heading">Join the beta waiting list</h2>
+                <ul class="perks"><li><span data-fig="walks">56</span> walks to explore</li><li>Coins for verifying trees</li></ul>
                 <form id="signupForm" class="signup-form" method="post" action="/api/subscribe" novalidate>
-            <label class="field-label" for="email">Email address</label>
-            <div class="signup-row">
-              <input class="field" id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
-              <button class="cta-btn" type="submit" name="consent" value="yes" aria-describedby="signupConsent"><svg class="cta-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 11 20 4l-4.5 16-4-6-6-3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M11.5 14 20 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Join the waiting list</button>
-            </div>
+                  <label class="field-label" for="email">Email address</label>
+                  <div class="signup-row">
+                    <input class="field" id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
+                    <button class="cta-btn" type="submit" name="consent" value="yes" aria-describedby="signupConsent"><svg class="cta-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 11 20 4l-4.5 16-4-6-6-3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M11.5 14 20 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Join the waiting list</button>
+                  </div>
+                  <p class="form-small" id="signupConsent">We’ll email you about the beta. Unsubscribe from any email.</p>
+                  <div class="signup-ledger">
+                    <input id="ledger" name="ledger" type="checkbox" value="yes" autocomplete="off">
+                    <label for="ledger">I’d also like to receive weekly ledger updates about the forest</label>
+                    <p class="form-small"><a id="ledgerExampleLink" href="/reports/">See an example Ledger</a></p>
+                  </div>
 
-            <!-- Honeypot: hidden from people, irresistible to bots. -->
-            <div class="hp" aria-hidden="true">
-              <label for="website">Website</label>
-              <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
-            </div>
+                  <!-- Honeypot: hidden from people, irresistible to bots. -->
+                  <div class="hp" aria-hidden="true">
+                    <label for="website">Website</label>
+                    <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
+                  </div>
 
-            <p class="form-msg" id="formMsg" role="status" aria-live="polite"></p>
-            <p class="signup-intro" id="signupConsent">By choosing “Join the waiting list”, you join the Epping Forest Finds beta waiting list and agree to receive emails from us: news about the app, and the weekly Epping Forest Ledger.</p>
-              <p class="form-small">We’ll only use your address for this. Unsubscribe from any message. See the <a href="/terms.html">privacy notice</a>.</p>
-          </form>
+                  <p class="form-msg" id="formMsg" role="status" aria-live="polite"></p>
+                  <p class="form-small">
+                    We’ll only use your address for this.
+                    See the <a href="/terms.html">privacy notice</a>.
+                  </p>
+                </form>
               </div>
               <div class="signup-confirmation" id="signupConfirmation" hidden>
                 <div class="inbox-emblem" aria-hidden="true">
                   <img src="assets/home/mail.png" width="72" height="72" alt="">
                 </div>
                 <div class="inbox-copy">
-                  <h2 id="confirmationHeading" tabindex="-1" aria-describedby="confirmationInstructions">You’re on the waiting list</h2>
-                  <p id="confirmationInstructions">Thanks. We’ll email you when there’s a place in the beta. You’ll get the weekly Epping Forest Ledger from <strong>Epping Forest Finds</strong>, and news about the app. You can unsubscribe from any email.</p>
+                  <h2 id="confirmationHeading" tabindex="-1" aria-describedby="confirmationInstructions">You’re signed up</h2>
+                  <p id="confirmationInstructions">You’re on the list, and you’ll get the weekly Epping Forest Ledger too.</p>
+                  <p id="confirmationBeta" hidden>You’re on the list. We’ll be in touch soon.</p>
                 </div>
               </div>
             </div>
@@ -477,7 +485,7 @@
     </div>
 
     <div class="home-rest">
-    <section class="rest-card rest-ledger" id="ledger" aria-labelledby="ledger-heading">
+    <section class="rest-card rest-ledger" id="latest-ledger" aria-labelledby="ledger-heading">
       <img class="rest-stand" loading="lazy" src="assets/home/ledger.png" width="256" height="256" alt="">
       <h2 id="ledger-heading">The Epping Forest Ledger</h2>
       <p>Local discoveries, road closures, events and cattle updates, every week.</p>

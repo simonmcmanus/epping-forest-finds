@@ -57,7 +57,8 @@
       var editionUrl = new URL(edition.getAttribute("href"), window.location.origin + "/reports/").pathname;
       var date = edition.querySelector(".report-name");
       latestLink.href = editionUrl;
-      document.querySelectorAll(".ledger-sample-link").forEach(function (link) { link.href = editionUrl; });
+      var exampleLink = document.getElementById("ledgerExampleLink");
+      if (exampleLink) exampleLink.href = editionUrl;
       return fetch(editionUrl).then(function (response) {
         if (!response.ok) throw new Error("Latest edition unavailable");
         return response.text();
@@ -154,6 +155,7 @@
   var confirmation = document.getElementById("signupConfirmation");
   var pending = false;
   var honeypot = document.getElementById("website");
+  var ledgerBox = document.getElementById("ledger");
   var submitButton = form.querySelector("button[type=submit]");
 
   function say(text, kind) {
@@ -168,7 +170,13 @@
     if (submitButton) submitButton.disabled = false;
   }
 
-  async function showConfirmation() {
+  async function showConfirmation(ledger) {
+    // Each answer has its own paragraph; the heading is described by the one shown.
+    var ledgerText = document.getElementById("confirmationInstructions");
+    var betaText = document.getElementById("confirmationBeta");
+    ledgerText.hidden = !ledger;
+    betaText.hidden = ledger;
+    document.getElementById("confirmationHeading").setAttribute("aria-describedby", (ledger ? ledgerText : betaText).id);
     var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var animate = !reduceMotion && typeof stage.animate === "function";
     var oldHeight = stage.getBoundingClientRect().height;
@@ -212,6 +220,7 @@
       return;
     }
 
+    var ledger = Boolean(ledgerBox && ledgerBox.checked);
     pending = true;
     form.setAttribute("aria-busy", "true");
     if (submitButton) submitButton.disabled = true;
@@ -224,6 +233,8 @@
         email: email,
         consent: true,
         website: honeypot ? honeypot.value : "",
+        // Left out altogether when unticked.
+        ledger: ledger || undefined,
       }),
     })
       .then(function (response) {
@@ -239,7 +250,7 @@
         }
         // The endpoint answers a new and an existing contact with the same neutral 200, so this
         // panel is shown for both: distinguishing them would reveal whether an address is on the list.
-        return showConfirmation();
+        return showConfirmation(ledger);
       })
       .catch(function () {
         say("Couldn't reach the server. Please try again.", "error");

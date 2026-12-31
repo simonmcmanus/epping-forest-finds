@@ -499,10 +499,9 @@ test("the story's files stay small", () => {
 });
 
 test("the homepage asks once, for the beta waiting list, in the words the endpoint records", () => {
-  const { CONSENT_WORDING } = require("../netlify/functions/subscribe.js");
+  const { BETA_CONSENT_WORDING } = require("../netlify/functions/subscribe.js");
   const html = page();
   assert.equal(html.match(/<form /g).length, 1);
-  assert.ok(html.includes(`<p class="signup-intro" id="signupConsent">${CONSENT_WORDING}</p>`));
-  assert.match(CONSENT_WORDING, /beta waiting list.*news about the app.*weekly Epping Forest Ledger/);
+  assert.ok(html.includes(`<p class="form-small" id="signupConsent">${BETA_CONSENT_WORDING}</p>`));
   assert.match(read("terms.html"), /“Join the waiting list” button/);
 });
