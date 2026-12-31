@@ -8991,6 +8991,14 @@ function headingUpFitMarginPx(focusRect) {
 // js/renderer.js), plus a little air.
 const SELECTED_PIN_TOP_ROOM_CSS_PX = 58;
 const SELECTED_PIN_HEIGHT_CSS_PX = 50;
+// And the room beside its point: half the head's width (26px at full size) and the same little air. The plain margin
+// comes from the map's short side and is barely half a pin above the open sheet.
+const SELECTED_PIN_SIDE_ROOM_CSS_PX = 34;
+
+// The room a selected place's fit leaves at each side of its points.
+function selectedFitSideRoomPx(focusRect) {
+  return Math.max(headingUpFitMarginPx(focusRect), SELECTED_PIN_SIDE_ROOM_CSS_PX * pixelRatio());
+}
 
 // The room a selected place's fit leaves above its points: the pin's height, below whatever of the status bar and notch
 // reaches into the map (aheadSafeTopPx, js/nearby-ahead.js). A short strip of map gives up no more than a quarter.
@@ -9060,6 +9068,7 @@ function balancedNavigationAnchorX(focusRect, anchorY) {
   const offsets = selectedWalkOffsets();
   const frame = headingUpFitFrame({ x: centre, y: anchorY }, focusRect, {
     projectTilt: true, excludeBehindDuringTilt: false, topRoomPx: selectedFitTopRoomPx(focusRect),
+    sideRoomPx: selectedFitSideRoomPx(focusRect),
   });
   const room = frame.right - frame.left;
   // The largest scale the walk's height allows, then no wider than the room.
@@ -9086,7 +9095,10 @@ function selectedWalkCutOffAt({ x, y }, scale, focusRect) {
   if (!state.userLocation || !(scale > 0)) return false;
   const margin = headingUpFitMarginPx(focusRect);
   const extent = projectedWalkExtent(selectedWalkOffsets(), scale, headingUpFitTiltCamera());
-  if (x != null) return x + extent.minX < focusRect.x + margin * 0.95 || x + extent.maxX > focusRect.x + focusRect.width - margin * 0.95;
+  if (x != null) {
+    const side = selectedFitSideRoomPx(focusRect) * 0.95;
+    return x + extent.minX < focusRect.x + side || x + extent.maxX > focusRect.x + focusRect.width - side;
+  }
   const head = selectedFitTopRoomPx(focusRect) - (SELECTED_PIN_TOP_ROOM_CSS_PX - SELECTED_PIN_HEIGHT_CSS_PX) * pixelRatio();
   return y + extent.minY < focusRect.y + head || y + extent.maxY > focusRect.y + focusRect.height - margin / 2;
 }
@@ -9591,7 +9603,7 @@ function headingUpFitTiltCamera(useFinalBrowseState = false) {
 // there pinned the ring at the ceiling instead (see WALKING_RADIUS_TIGHT_MIN_MINUTES).
 
 // The edges and the tilt camera one fit is solved against, worked out once however many points are tested against it
-// (headingUpOffsetMaxScale). options: projectTilt, useFinalBrowseState, excludeBehindDuringTilt, topRoomPx, and
+// (headingUpOffsetMaxScale). options: projectTilt, useFinalBrowseState, excludeBehindDuringTilt, topRoomPx, sideRoomPx, and
 // minRoomPx, and rotationDegrees (the map's own rotation by default).
 function headingUpFitFrame(focus, focusRect, options = {}) {
   // Nearby mode's item cluster is genuinely hidden behind the user during full tilt
@@ -9606,8 +9618,10 @@ function headingUpFitFrame(focus, focusRect, options = {}) {
   // minRoomPx: the least room each side of the focus is taken to have. A focus on (or past) an edge of the rect would
   // otherwise leave a point on that side none, and the scale would collapse towards zero to give it some.
   const minRoom = options.minRoomPx || 0;
-  const left = Math.min(focusRect.x + margin, minRoom ? focus.x - minRoom : Infinity);
-  const right = Math.max(focusRect.x + focusRect.width - margin, minRoom ? focus.x + minRoom : -Infinity);
+  // sideRoomPx: likewise at each side, for a pin's width.
+  const side = Math.max(margin, options.sideRoomPx || 0);
+  const left = Math.min(focusRect.x + side, minRoom ? focus.x - minRoom : Infinity);
+  const right = Math.max(focusRect.x + focusRect.width - side, minRoom ? focus.x + minRoom : -Infinity);
   // topRoomPx: more room above than the plain margin (pin heads stand above their points).
   const top = focusRect.y + Math.max(margin, options.topRoomPx || 0);
   const bottom = Math.max(focusRect.y + focusRect.height - margin, minRoom ? focus.y + minRoom : -Infinity);
@@ -9752,6 +9766,7 @@ function maxHeadingUpNavigationScale(focus, focusRect) {
     excludeBehindDuringTilt: false,
     projectTilt: true,
     topRoomPx: selectedFitTopRoomPx(focusRect),
+    sideRoomPx: selectedFitSideRoomPx(focusRect),
     minRoomPx: headingUpFitMarginPx(focusRect),
   });
   if (maxScale == null) return state.viewport.scale;

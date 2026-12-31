@@ -737,6 +737,8 @@ globalThis.__forestFindsTest = {
   maxHeadingUpNavigationScale,
   headingUpFitMarginPx,
   selectedFitTopRoomPx,
+  balancedNavigationAnchorX,
+  selectedWalkCutOffAt,
   headingUpFitTiltCamera,
   resolveHeadingUpTargetScale,
   advanceHeadingUpScaleEase,
@@ -16127,6 +16129,45 @@ test("heading-up navigation frames the route where the tilt camera draws it, not
       fill > 0.99 && fill <= 1.001,
       `beta=${beta}: destination should occupy the band the fit aimed at, filled ${(fill * 100).toFixed(1)}%`
     );
+  }
+});
+
+test("a walk going off to one side keeps the destination's whole pin clear of the map's edge, at the closest the zoom is held", () => {
+  // The pin's head reaches 1.2 of its radius, about 26px at full size, each side of its point.
+  const pinHalfWidth = 26;
+  try {
+  for (const degreesEast of [0.004, -0.004]) {
+    selectTreeAheadForTilt(app, 0.001);
+    // A phone's map above the open sheet: the edge margin comes from its short side, and the sides are what bind.
+    app.els.mapStage.clientWidth = 390;
+    app.els.mapStage.clientHeight = 326;
+    app.resizeCanvas();
+    const destination = makePoint(app, 0.001, degreesEast);
+    app.state.trees = [{ id: "side-dest", commonName: "Side destination", ...destination }];
+    app.state.selected = { type: "tree", item: app.state.trees[0] };
+    for (const beta of [0, 55]) {
+      app.state.tiltBetaSmoothed = beta;
+      app.state.tiltBetaTarget = beta;
+      const rect = app.bestVisibleCanvasRect();
+      const focus = app.navigationFocusPoint(rect);
+      focus.x = app.balancedNavigationAnchorX(rect, focus.y);
+      // The fit's own limit, without the 4% buffer: a held zoom may sit anywhere up to it.
+      const scale = app.maxHeadingUpNavigationScale(focus, rect);
+      const point = app.state.userLocation.point;
+      app.state.viewport = { scale, tx: focus.x - point.x * scale, ty: focus.y - point.y * scale };
+      app.resizeCanvas();
+      const x = app.worldToScreen(destination.point).x;
+      const clear = Math.min(x - rect.x, rect.x + rect.width - x) / app.pixelRatio() - pinHalfWidth;
+      assert.ok(clear >= 7.5, `beta=${beta}, east=${degreesEast}: pin ${clear.toFixed(1)}px from the edge`);
+      // Nor is the walker held anywhere that would take the pin nearer than 6px.
+      const nudge = (clear - 5) * app.pixelRatio() * Math.sign(degreesEast);
+      assert.equal(app.selectedWalkCutOffAt({ x: focus.x + nudge }, scale, rect), true, `beta=${beta}: a hold 5px from the edge is let go`);
+    }
+  }
+  } finally {
+    app.els.mapStage.clientWidth = 1000;
+    app.els.mapStage.clientHeight = 800;
+    app.resizeCanvas();
   }
 });
 
