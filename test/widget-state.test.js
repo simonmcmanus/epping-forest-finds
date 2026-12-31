@@ -44,10 +44,10 @@ test("without a way to ask for the destination the widget is told there is none"
 
 test("a member is told their coins and level; signed out there is none", () => {
   const score = { points: 30.4, keptRank: 0 };
-  const rank = () => ({ name: "Sapling" });
+  const rank = () => ({ name: "Sapling", coin: "sapling" });
   const progress = { readWalkProgress: () => ({}), walkLockStored: () => ({ ended: {} }) };
   const member = load({ ...progress, walksEnabled: () => true, communityReadScore: () => score, communityRank: rank });
-  assert.deepEqual({ ...member.sent.at(-1).wallet }, { coins: 30, level: "Sapling" });
+  assert.deepEqual({ ...member.sent.at(-1).wallet }, { coins: 30, level: "Sapling", levelCoin: "sapling" });
   const signedOut = load({ ...progress, walksEnabled: () => false, communityReadScore: () => score, communityRank: rank });
   assert.equal(signedOut.sent.at(-1).wallet, null);
 });

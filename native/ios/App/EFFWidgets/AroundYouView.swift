@@ -106,16 +106,25 @@ struct LargeView: View {
     /// Header, card (when first), rows, card, walk, badges. One-line rows put the walk at the foot.
     private func layout(gap: CGFloat, stops: Bool = false, rows: Int = 6, badges: Bool = true, extras: Bool, card: Bool) -> some View {
         VStack(spacing: gap) {
-            if let wallet = wallet {
-                HStack { Spacer(minLength: 0); WalletLabel(wallet: wallet) }
-            }
-            HStack(spacing: Space.s1) {
-                HeaderView(header: large.header, compact: large.compact)
-                FiltersLink(height: 44)
+            // The wallet sits level with the town badges; without a badges row it goes at the end of the header.
+            let badgeWallet = badges && large.badges != nil
+            // The filters icon sits on the list's heading when there is one to show, else at the end of the header.
+            if large.listHeading == nil || large.rows.isEmpty || rows == 0 {
+                HStack(spacing: Space.s1) {
+                    HeaderView(header: large.header, compact: large.compact)
+                    if let wallet = wallet, !badgeWallet { WalletLabel(wallet: wallet, levelSize: 36) }
+                    FiltersLink(height: 44)
+                }
+            } else {
+                HStack(spacing: Space.s1) {
+                    HeaderView(header: large.header, compact: large.compact)
+                    if let wallet = wallet, !badgeWallet { WalletLabel(wallet: wallet, levelSize: 36) }
+                }
             }
             if large.cardFirst, card, let dashed = large.card { CardView(card: dashed) }
             if !large.rows.isEmpty && rows > 0 {
                 Hairline()
+                if let heading = large.listHeading { NearbyListHeading(title: heading) }
                 if large.compact {
                     LineRows(rows: Array(large.rows.prefix(rows)), gap: gap)
                 } else {
@@ -126,8 +135,9 @@ struct LargeView: View {
             if extras {
                 if large.compact { Spacer(minLength: 0) }
                 if let walk = large.walk { WalkCardView(walk: walk, showStops: stops) }
-                if badges, let towns = large.badges { BadgesView(badges: towns) }
+                if badges, let towns = large.badges { BadgesView(badges: towns, wallet: wallet) }
             }
+            if let updated = large.header.asOf { UpdatedLine(text: updated) }
         }
     }
 }
@@ -162,6 +172,7 @@ struct MediumView: View {
                         Hairline()
                         RowView(row: row)
                     }
+                    if let updated = medium.header.asOf { UpdatedLine(text: updated) }
                 }
             }
         }
@@ -203,13 +214,15 @@ struct SmallView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
                 Picture(path: small.icon)
-                    .frame(width: small.caption == nil ? 80 : 36, height: small.caption == nil ? 80 : 36, alignment: .topLeading)
+                    .frame(width: small.caption == nil ? 72 : 36, height: small.caption == nil ? 72 : 36, alignment: .topLeading)
                 Spacer(minLength: 0)
-                if let wallet = wallet { WalletLabel(wallet: wallet, stacked: true) }
+                // A visit stamp or coin chip takes this corner; the wallet is shown where neither is (the width is 138 pt).
                 if let stamp = small.stamp {
                     VisitStamp(stamp: stamp, diameter: 48)
                 } else if small.coin {
                     CoinChip()
+                } else if let wallet = wallet {
+                    WalletLabel(wallet: wallet, levelSize: 48, stacked: true, withCount: false)
                 }
             }
             Spacer(minLength: Space.s1)
@@ -231,6 +244,7 @@ struct SmallView: View {
                     if small.walker { Walker() }
                 }
             }
+            if let wallet = wallet { WalletCount(wallet: wallet) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(Space.s4)

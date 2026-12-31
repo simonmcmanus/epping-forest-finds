@@ -29,7 +29,7 @@ const MINUTE = 60000;
 const TUESDAY = Date.UTC(2026, 11, 22, 14, 0);
 
 const visit = (count, lastAt = NOW - MINUTE) => ({ count, lastAt });
-const member = (extra = {}) => ({ schema: 1, updatedAt: NOW, filters: ["trees", "pubs", "ponds_streams", "cafes"], walksMember: true, visits: {}, activeWalk: null, wallet: { coins: 12, level: "Woodward" }, ...extra });
+const member = (extra = {}) => ({ schema: 1, updatedAt: NOW, filters: ["trees", "pubs", "ponds_streams", "cafes"], walksMember: true, visits: {}, activeWalk: null, wallet: { coins: 12, level: "Woodward", levelCoin: "woodward" }, ...extra });
 const fix = (point, extra = {}) => ({ ...point, accuracy: 5, timestamp: NOW, ...extra });
 
 const cases = {};
@@ -216,16 +216,22 @@ const open = (p) => `eppingforestfinds://open${p}`;
 
 check("a member's coins and level show in every state; signed out, nothing", () => {
   for (const [name, m] of Object.entries(models)) {
-    if (m.signedIn) assert.deepEqual(m.wallet, { coins: 12, level: "Woodward" }, name);
+    if (m.signedIn) assert.deepEqual(m.wallet, { coins: 12, level: "Woodward", levelIcon: "icons/level-woodward.png" }, name);
     else assert.equal(m.wallet ?? null, null, name);
   }
+});
+
+check("the nearby list is headed Nearby; other lists are not", () => {
+  assert.equal(models.hallPrecise.large.listHeading, "Nearby");
+  assert.equal(models.forest.large.listHeading, "Nearby");
+  assert.equal(models.away.large.listHeading ?? null, null);
 });
 
 check("in town, checked in: title, check-in, stamp, rows and the walk", () => {
   const m = models.checkedIn;
   assert.equal(m.kind, "inTownCheckedIn");
   const { header, rows, walk, card } = m.large;
-  assert.deepEqual([header.title, header.subtitle, header.asOf, header.subtitleStrong], ["You're in Loughton", "✓ Checked in at Lopping Hall", "as of 10:42", true]);
+  assert.deepEqual([header.title, header.subtitle, header.asOf, header.subtitleStrong], ["Loughton", "✓ Checked in at Lopping Hall", "Last updated 10:42", true]);
   assert.deepEqual(header.stamp, { count: "3", label: "VISITS" });
   assert.equal(header.icon, "icons/town-loughton-badge.png");
   assert.deepEqual(texts(rows), [["The Hobo Club", "15 m · < 1 min", false], ["English Oak, tag 15606", "470 m · 6 min", true], ["Lost Pond", "1.5 km · 18 min", false], ["Kings Oak Cafe", "2.6 km · 31 min", false], ["Loughton station", "502 m · 6 min", false]]);
@@ -235,7 +241,7 @@ check("in town, checked in: title, check-in, stamp, rows and the walk", () => {
   assert.deepEqual([walk.title, walk.detail, walk.coins, walk.button.title, walk.url], ["Save the forest walk", "3.1 km · 37 min", 2, "Start", open("/walks/save-the-forest")]);
   // The offer is one line: no stops drawn under it.
   assert.deepEqual(walk.stops, []);
-  assert.deepEqual([m.small.title, m.small.subtitle, m.small.stamp.count], ["You're in Loughton", "✓ Checked in", "3"]);
+  assert.deepEqual([m.small.title, m.small.subtitle, m.small.stamp.count], ["Loughton", "✓ Checked in", "3"]);
   assert.deepEqual(m.lockScreen, { caption: "Loughton", headline: "Checked in at Lopping Hall", detail: "3 visits" });
   assert.equal(m.nextRefresh, NOW + 30 * MINUTE);
 });
@@ -249,15 +255,16 @@ check("a small widget showing a tree to verify, or a check-in, opens that tree o
 check("in town, not at a place: names the place and its distance", () => {
   const m = models.secondPlaque;
   assert.equal(m.kind, "inTown");
-  assert.deepEqual([m.large.header.title, m.large.header.subtitle, m.large.header.chevron], ["You're in Loughton", "Where the Forest fight was won", true]);
+  assert.deepEqual([m.large.header.title, m.large.header.subtitle, m.large.header.chevron], ["Loughton", "Where the Forest fight was won", true]);
+  // The town line is the place's name, and a tap opens the town page.
   assert.equal(m.large.header.stamp ?? null, null);
-  assert.equal(m.large.header.url, open("/nearby#place=id:hall"));
+  assert.equal(m.large.header.url, "eppingforestfinds://open/places/loughton/");
 });
 
 check("at a tree: Verify, a coin with no number and 'Verify this beech' on every size", () => {
   const m = models.atTree;
   assert.equal(m.kind, "forestAtTree");
-  assert.deepEqual([m.large.header.title, m.large.header.subtitle], ["You're in Loughton", "✓ Checked in at Loughton Camp"]);
+  assert.deepEqual([m.large.header.title, m.large.header.subtitle], ["Loughton", "✓ Checked in at Loughton Camp"]);
   assert.deepEqual(m.large.header.stamp, { count: "1", label: "VISIT" });
   const tree = m.large.rows[0];
   assert.deepEqual([tree.title, tree.detail, tree.coin, tree.button.title], ["Beech, tag 9931", "Here", true, "Verify"]);
@@ -273,7 +280,7 @@ check("at a tree: Verify, a coin with no number and 'Verify this beech' on every
 check("in the Forest between places", () => {
   const m = models.forest;
   assert.equal(m.kind, "forestBetween");
-  assert.deepEqual([m.large.header.title, m.large.header.subtitle, m.large.header.icon], ["You're in the Forest", "Lost Pond is 340 m away", "icons/tree.png"]);
+  assert.deepEqual([m.large.header.title, m.large.header.subtitle, m.large.header.icon], ["Epping Forest", "Lost Pond is 340 m away", "icons/tree.png"]);
   assert.deepEqual(texts(m.large.rows).slice(0, 2), [["Beech, tag 9930", "40 m · < 1 min", true], ["Blackweir Pond", "250 m · 3 min", false]]);
   assert.equal(m.large.rows[0].button ?? null, null);
 });
@@ -345,7 +352,7 @@ check("nearby lists up to eight places on the large size, seven or more when the
 check("nothing matches the filters: the nearest beyond and Change filters", () => {
   const m = models.nothing;
   assert.equal(m.kind, "nothingMatches");
-  assert.deepEqual([m.large.header.title, m.large.header.subtitle, m.large.header.asOf], ["You're at High Beach", "No pubs or cafés within 500 m", "as of 10:42 · showing your filters"]);
+  assert.deepEqual([m.large.header.title, m.large.header.subtitle, m.large.header.asOf], ["High Beach", "No pubs or cafés within 500 m", "Last updated 10:42 · showing your filters"]);
   assert.deepEqual(texts(m.large.rows), [["Nearest café: Kings Oak Cafe", "840 m · 10 min", false]]);
   assert.deepEqual(m.large.card, { title: "Nothing else matches", text: "Listing pubs and cafés.", button: { title: "Change filters", url: open("/nearby/filter") } });
   assert.equal(m.large.walk.title, "Boudica and the hillforts walk");
@@ -359,7 +366,7 @@ check("away: distance, Central line, station, last visit, View and the towns", (
   const m = models.away;
   assert.equal(m.kind, "away");
   // No area name: naming one would mean sending the position off the device.
-  assert.deepEqual([m.large.header.title, m.large.header.asOf], ["Epping Forest is 8 km away", "as of 10:42"]);
+  assert.deepEqual([m.large.header.title, m.large.header.asOf], ["Epping Forest is 8 km away", "Last updated 10:42"]);
   // No Central line station anywhere near this person, so no claim of a direct train.
   assert.equal(m.large.header.subtitle ?? null, null);
   assert.deepEqual(m.large.rows.map((r) => [r.title, r.detail]), [["Loughton station", "A walk starts 6 min from here"], ["Lopping Hall", "Your last visit · Tuesday"]]);
@@ -442,7 +449,7 @@ check("an old location says so, and offers no Verify or walk", () => {
   assert.equal(m.kind, "locationOld");
   const h = m.large.header;
   // A time of day, which stays true however long iOS leaves the widget drawn.
-  assert.deepEqual([h.title, h.subtitle, h.asOf], ["Last seen in Loughton", "Lopping Hall", "as of 08:37 · opening the app refreshes it"]);
+  assert.deepEqual([h.title, h.subtitle, h.asOf], ["Last seen in Loughton", "Lopping Hall", "Last updated 08:37 · opening the app refreshes it"]);
   assert.deepEqual([m.small.subtitle, m.lockScreen.detail], ["as of 08:37", "as of 08:37"]);
   assert.equal(models.oldYesterday.small.subtitle, "as of yesterday, 14:42");
   assert.equal(h.stamp.count, "3");
@@ -591,7 +598,7 @@ check("the walk offer stays on the large size whatever the filters, and only for
 check("the generator's real output decodes and draws", () => {
   const { item, town } = real;
   assert.equal(models.realData.kind, "inTown");
-  assert.equal(models.realData.large.header.title, `You're in ${town}`);
+  assert.equal(models.realData.large.header.title, `${town}`);
   assert.ok(models.realData.large.rows.length > 0 && models.realData.large.walk);
   assert.ok(loaded.realData.includes(item), "a tree tile was read");
 });
