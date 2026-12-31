@@ -899,6 +899,7 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 /* what is to be done at Loughton is the button, and the way into the town is beside it, so that the card with the search is no higher for it */
 .story-3d [data-stop="cows"] .two { justify-content: space-between; gap: 0 var(--space-1); margin-top: var(--space-2); font-size: .92rem; letter-spacing: -.01em; }
 .story-3d [data-stop="cows"] .two .go { width: auto; max-width: 100%; min-height: var(--press); padding-inline: var(--space-2); font-size: inherit; }
+.story-3d [data-stop="cows"] .two .go::after { margin-left: var(--space-2); }
 .story-3d [data-stop="cows"] .two .more { margin: 0; white-space: nowrap; }
 /* on the narrowest phones they are under each other, and so they are wherever the reader's letters are too large for one line */
 @media (max-width: 359px) { .story-3d [data-stop="cows"] .two { justify-content: center; } }
