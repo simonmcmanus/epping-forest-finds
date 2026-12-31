@@ -1012,7 +1012,6 @@ test.describe("The 3D Places map, real engine", () => {
 
   test("where the land of a raised town cuts a line it is whole up to the edge and gone just past it @desktop", async ({ page }) => {
     await seeAllRound(page);
-    page.on("console", (m) => { if (m.text().startsWith("DBGR")) console.log(m.text()); });
     await openReal(page, "/places/epping/", { drawn: true });
     // At Epping's own station, where the line begins, it stops as it is: it leaves the land once.
     for (const [slug, cuts] of [["epping", 1], ["theydon-bois", 2]]) {
@@ -1021,7 +1020,6 @@ test.describe("The 3D Places map, real engine", () => {
       await page.waitForFunction(() => { const { detailed, moving } = placesMap3d.map.state; return detailed && !moving; });
       const { ends } = await page.evaluate(() => placesMap3d.map.state);
       expect(ends, slug).toHaveLength(cuts);
-      console.log("MARK", slug);
       for (const { clear, over } of await overTheEdge(page, { straightOn: true })) { expect(clear, slug).toBeGreaterThan(200); expect(over, slug).toBe(0); }
       // A little way inside the edge, and as far past it as the line takes to go three times over.
       const along = (share) => ends.map(([gone, edge]) => [0, 1].map((k) => edge[k] + (gone[k] - edge[k]) * share));
