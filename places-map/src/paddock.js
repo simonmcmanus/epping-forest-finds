@@ -15,6 +15,14 @@ export const PADDOCK = [
 export const CENTRE = PADDOCK.reduce((p, q) => p.map((v, i) => v + q[i] / PADDOCK.length), [0, 0]);
 const between = (a, b, f) => a.map((v, i) => v + (b[i] - v) * f);
 const inside = (along, across) => between(between(PADDOCK[0], PADDOCK[1], along), between(PADDOCK[3], PADDOCK[2], along), across);
+/* The blue box in the owner's close aerial sits about 52% along and
+   68% across their outlined fence. Its roof ridge is parallel to the long rail. */
+export const SHELTER = {
+  at: inside(0.524, 0.678),
+  length: 6.8,
+  depth: 5.7,
+  heading: -Math.atan2(PADDOCK[1][1]-PADDOCK[0][1],PADDOCK[1][0]-PADDOCK[0][0]),
+};
 export const SHEEP = [
   { at: inside(0.34, 0.24), turn: -0.6, grazing: true },
   { at: inside(0.69, 0.28), turn: 2.1, grazing: false },
@@ -64,6 +72,9 @@ export function makePaddock() {
     dark: new T.MeshLambertMaterial({color:'#342d2a'}),
     horn: new T.MeshLambertMaterial({color:'#b9ac91'}),
     cream: new T.MeshLambertMaterial({color:'#ebe2cd'}),
+    shelterWood:new T.MeshLambertMaterial({color:'#70533d'}),
+    shelterRoof:new T.MeshLambertMaterial({color:'#45534e'}),
+    shelterFloor:new T.MeshLambertMaterial({color:'#bfaa74'}),
   };
   const batches = Object.fromEntries(Object.keys(materials).map(k=>[k,[]]));
   const add = (kind, g) => {
@@ -84,6 +95,37 @@ export function makePaddock() {
       add('timber',new T.BoxGeometry(length,.16,.115).rotateY(-Math.atan2(dz,dx)).translate((a[0]+b[0])/2,h,(a[1]+b[1])/2));
     }
   }
+  // A three-sided, weathered timber field shelter in the marked blue box.
+  // The open front faces into the pen; all four edges follow the drawn fence.
+  const [hx,hz]=local(SHELTER.at), [w,d]=[SHELTER.length,SHELTER.depth];
+  const eave=2.30, ridge=3.05, rise=ridge-eave;
+  const hut=(kind,g)=>add(kind,g.rotateY(SHELTER.heading).translate(hx,0,hz));
+  const box=(kind,x,y,z,l,h,b)=>hut(kind,new T.BoxGeometry(l,h,b).translate(x,y,z));
+  box('shelterFloor',0,.035,0,w,.07,d);
+  box('shelterWood',0,eave/2,d/2,w,eave,.16);
+  for(const side of [-1,1]){
+    box('shelterWood',side*w/2,eave/2,0,.16,eave,d);
+    // Short front returns frame a generous opening for both sheep.
+    box('shelterWood',side*(w/2-.52),eave/2,-d/2,1.04,eave,.16);
+    box('shelterWood',side*(w/2-1.04),eave/2,-d/2,.20,eave,.20);
+    const x=side*w/2;
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute([x,eave,-d/2,x,ridge,0,x,eave,d/2],3));
+    g.setAttribute('uv',new T.Float32BufferAttribute([0,0,.5,1,1,0],2));
+    g.setIndex(side>0?[0,1,2]:[0,2,1]);g.computeVertexNormals();
+    hut('shelterWood',g);
+    // A long ridge and two slightly overhanging roof slopes.
+    const half=d/2+.25,angle=Math.atan2(rise,d/2);
+    const length=Math.hypot(half,half*Math.tan(angle));
+    hut('shelterRoof',new T.BoxGeometry(w+.50,.12,length)
+      .rotateX(side*angle).translate(0,ridge-half*Math.tan(angle)/2,side*half/2));
+    // Small vertical battens pick out the field shelter's timber cladding.
+    for(let z=-d/2+.35;z<d/2;z+=.55)
+      box('shelterWood',side*(w/2+.095),eave/2,z,.055,eave,.055);
+  }
+  box('shelterWood',0,eave-.12,-d/2,w,.24,.21);
+  for(let x=-w/2+.3;x<w/2;x+=.55)
+    box('shelterWood',x,eave/2,d/2+.095,.055,eave,.055);
   for (const [index, sheep] of SHEEP.entries()) {
     const [tx,tz]=local(sheep.at);
     const put=(kind,g)=>add(kind,g.scale(1.65,1.65,1.65).rotateY(sheep.turn).translate(tx,0,tz));
@@ -117,6 +159,7 @@ export function makePaddock() {
     const geometry=mergeGeometries(parts);
     for(const part of parts) part.dispose();
     const mesh=new T.Mesh(geometry,materials[kind]);
+    mesh.name=`paddock-${kind}`;
     mesh.castShadow=true;
     mesh.receiveShadow=true;
     group.add(mesh);

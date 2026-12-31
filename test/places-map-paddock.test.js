@@ -2,8 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { engine } = require('../scripts/build-places-map.js');
 
-test('the outlined Loughton paddock has two modest horned sheep and a complete timber pen', async () => {
-  const [{PADDOCK,CENTRE,SHEEP,makePaddock,paddockVisible},{inPoly},{buildWorld}] =
+test('the outlined Loughton paddock has two horned sheep, a complete timber pen and an aligned field shelter', async () => {
+  const [{PADDOCK,CENTRE,SHEEP,SHELTER,makePaddock,paddockVisible},{inPoly},{buildWorld}] =
     await Promise.all(['paddock.js','util.js','world.js'].map(engine));
   const W=buildWorld();
   assert.equal(W.townOf(CENTRE)?.slug,'loughton');
@@ -12,12 +12,23 @@ test('the outlined Loughton paddock has two modest horned sheep and a complete t
   assert.ok(Math.hypot(...SHEEP[0].at.map((v,i)=>v-SHEEP[1].at[i]))*111.2>5);
   const group=makePaddock();
   assert.equal(group.visible,false);
-  assert.equal(group.children.length,5,'five merged material batches rather than dozens of individual meshes');
+  assert.equal(group.children.length,8,'merged fence, sheep and shelter material batches');
   for(const mesh of group.children) {
     assert.ok(mesh.geometry.attributes.position.count>0);
     assert.ok(mesh.geometry.index.count>0);
     mesh.geometry.computeBoundingBox();
   }
+  // Roof footprint fits inside the fence and its ridge follows the long edge.
+  assert.ok(inPoly(...SHELTER.at,PADDOCK));
+  const [a,b]=[PADDOCK[0],PADDOCK[1]];
+  assert.ok(Math.abs(SHELTER.heading+Math.atan2(b[1]-a[1],b[0]-a[0]))<1e-9);
+  const c=Math.cos(SHELTER.heading),s=Math.sin(SHELTER.heading);
+  for(const x of [-SHELTER.length/2-.25,SHELTER.length/2+.25])for(const z of [-SHELTER.depth/2-.25,SHELTER.depth/2+.25]){
+    assert.ok(inPoly(SHELTER.at[0]+(x*c+z*s)/111.2,SHELTER.at[1]+(-x*s+z*c)/111.2,PADDOCK),'overhanging roof inside fence');
+  }
+  for(const sheep of SHEEP)assert.ok(Math.hypot(...sheep.at.map((v,i)=>v-SHELTER.at[i]))*111.2>6,'the sheep have space in front of their hut');
+  const roof=group.children.find(o=>o.name==='paddock-shelterRoof').geometry.boundingBox;
+  assert.ok(roof.max.y>3 && roof.max.y<3.3,'low field shelter with pitched roof');
   const bounds=group.children[0].geometry.boundingBox;
   assert.ok(bounds.max.x-bounds.min.x>44 && bounds.max.x-bounds.min.x<52);
   assert.ok(bounds.max.y-bounds.min.y>1.65 && bounds.max.y-bounds.min.y<1.9);
