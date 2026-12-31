@@ -77,6 +77,20 @@ test("with 3D view off, /places/ is the flat map and loads its files as before @
   await expectAllLoaded(page, asked);
 });
 
+test("where the 3D engine fails to load on /places/, the flat map comes up with its files @desktop", async ({ page }) => {
+  const asked = await open(page, "/places/", { broken: true });
+  await expectAllLoaded(page, asked);
+});
+
+test("turning 3D view off from the 3D forest loads the flat map's files @desktop", async ({ page }) => {
+  const asked = await open(page, "/places/");
+  await settledForest(page);
+  expect(asked).toEqual([]);
+  await page.locator("#inspector").getByRole("button", { name: "Settings" }).or(page.locator("#settingsToggle")).first().click();
+  await page.getByRole("checkbox", { name: /3D view/ }).uncheck();
+  await expectAllLoaded(page, asked);
+});
+
 test("files asked for with no signal come in once the signal is back, water and areas with them @desktop", async ({ page, context }) => {
   const asked = await open(page, "/places/");
   await settledForest(page);
