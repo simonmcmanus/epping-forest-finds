@@ -1254,9 +1254,9 @@ which addresses are on the list is an enumeration oracle.
 - The dedicated email signup uses an explicit **“Join the waiting list”** button for the beta waiting list. The
   nearby consent statement explains the sender and mailing scope, and is associated with the button via
   aria-describedby. Only submitting the form sends the affirmative consent flag to the endpoint.
-- The Ledger list is a separate choice: a checkbox labelled “Receive weekly forest updates in the meantime”, unchecked by
-  default. The Ledger consent statement always shows beneath it, ticked or not, because it says what ticking does; its
-  wording is recorded only for a ticked sign-up.
+- The Ledger list is a separate choice: a checkbox labelled “I’d also like to receive weekly ledger updates about the forest”, unchecked by
+  default. It is a single row under the email field, the button and the consent line, with no help text: the label is
+  the whole ask. The Ledger consent wording is recorded only for a ticked sign-up.
 - Single opt-in. A visitor who submits the form is added straight away; no confirmation email is sent. The endpoint
   makes one Brevo create-contact call with `listIds` (the beta list, plus the Ledger list when ticked), each list's
   consent attributes and `updateEnabled: false`, so the create call never overwrites an existing contact's consent
@@ -1303,7 +1303,8 @@ which addresses are on the list is an enumeration oracle.
 - Every message carries a working unsubscribe link from the first one.
 - Consent wording in the form and server-side record must match exactly.
   Beta waiting list: “We’ll email you about the beta. Unsubscribe from any email.”
-  Ledger list: “Optional. Tick to also get the weekly Epping Forest Ledger by email.”
+  Ledger list: “I’d also like to receive weekly ledger updates about the forest. We’ll email you about the beta. Unsubscribe from any email.” (the box’s label, then the
+  consent line, as the form shows them).
   Nothing else is sent to either list without fresh consent.
 
 ### 9.4 Privacy policy changes (blocking)

@@ -208,17 +208,16 @@
             <h2>Join the beta waiting list</h2>
           </div>
           <form id="signupForm" class="signup-form" method="post" action="/api/subscribe" novalidate>
-            <div class="signup-ledger">
-              <input id="ledger" name="ledger" type="checkbox" value="yes" autocomplete="off" aria-describedby="ledgerConsent">
-              <label for="ledger">Receive weekly forest updates in the meantime</label>
-              <p class="form-small" id="ledgerConsent">Optional. Tick to also get the weekly Epping Forest Ledger by email.</p>
-            </div>
             <label class="field-label" for="email">Email address</label>
             <div class="signup-row">
               <input class="field" id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
               <button class="cta-btn" type="submit" name="consent" value="yes" aria-describedby="signupConsent"><svg class="cta-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 11 20 4l-4.5 16-4-6-6-3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M11.5 14 20 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Join the waiting list</button>
             </div>
             <p class="form-small" id="signupConsent">We’ll email you about the beta. Unsubscribe from any email.</p>
+            <div class="signup-ledger">
+              <input id="ledger" name="ledger" type="checkbox" value="yes" autocomplete="off">
+              <label for="ledger">I’d also like to receive weekly ledger updates about the forest</label>
+            </div>
 
             <!-- Honeypot: hidden from people, irresistible to bots. -->
             <div class="hp" aria-hidden="true">

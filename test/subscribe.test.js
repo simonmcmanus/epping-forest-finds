@@ -63,13 +63,15 @@ test("a silently accepted honeypot submission is visible in privacy-safe functio
 
 test("the consent wording is recorded so it survives later copy changes, and is what the form shows", () => {
   assert.match(subscribe.BETA_CONSENT_WORDING, /^We’ll email you about the beta\. Unsubscribe from any email\.$/);
-  assert.strictEqual(subscribe.CONSENT_WORDING, "Optional. Tick to also get the weekly Epping Forest Ledger by email.");
+  assert.strictEqual(subscribe.CONSENT_WORDING, "I’d also like to receive weekly ledger updates about the forest. We’ll email you about the beta. Unsubscribe from any email.");
   for (const wording of [subscribe.BETA_CONSENT_WORDING, subscribe.CONSENT_WORDING]) {
     assert.doesNotMatch(wording, /waitlist|launch news|early tester|when they launch/i);
   }
   const html = require("node:fs").readFileSync(require("node:path").join(__dirname, "../index.html"), "utf8");
   assert.ok(html.includes(`<p class="form-small" id="signupConsent">${subscribe.BETA_CONSENT_WORDING}</p>`));
-  assert.ok(html.includes(`<p class="form-small" id="ledgerConsent">${subscribe.CONSENT_WORDING}</p>`));
+  // The Ledger record is what the person saw when they agreed: the box label, then the consent line.
+  const label = /<label for="ledger">([^<]*)<\/label>/.exec(html)[1];
+  assert.strictEqual(subscribe.CONSENT_WORDING, `${label}. ${subscribe.BETA_CONSENT_WORDING}`);
 });
 
 test("the endpoint still requires affirmative consent from the signup action", async () => {
