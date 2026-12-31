@@ -154,10 +154,11 @@ test.describe("3D navigation", () => {
     await expect(flat(page)).toBeVisible();
   });
 
-  test("on a connection that saves data there is no switch and no 3D, and the map stays flat", async ({ page }) => {
+  test("on a connection that saves data there is no 3D and the map stays flat, with the switch there to save it for later", async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(navigator, "connection", { configurable: true, value: { saveData: true, effectiveType: "4g" } }));
     await open(page, "/settings", { on: null });
-    await expect(toggle(page)).toHaveCount(0);
+    await expect(toggle(page)).toBeChecked();
+    await expect(page.getByRole("button", { name: "Save now" })).toBeVisible();
     await goTo(page, PUB.page);
     await routed(page);
     await expect(offer(page)).toHaveCount(0);
