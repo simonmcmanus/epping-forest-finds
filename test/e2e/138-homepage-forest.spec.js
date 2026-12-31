@@ -1167,32 +1167,67 @@ for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
   });
 }
 
-// And for the same reader, all of the forest with a sign on each herd and the way to the nearest.
+// The page at the train's stop for the cows, with nothing known of where the collars are: the made-up herd is there, and the two pastures.
+async function atCows(page, media, clock = false) {
+  await page.emulateMedia(media);
+  await page.addInitScript(() => {
+    const w = /** @type {any} */ (window);
+    w.__homeForest3dForce = true;
+    localStorage.setItem("ff-location-v1", "declined");
+    let own;
+    Object.defineProperty(w, "HomeForest3d", { get: () => own && { ...own, create: async (host) => (w.api = await own.create(host)) }, set: (v) => { own = v; } });
+  });
+  await page.route("**/api/cows**", (route) => route.abort());
+  if (clock) await page.clock.install();
+  await page.goto("/#cows");
+  await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
+}
+const cowCard = (page) => page.locator('[data-stop="cows"] .stop-card');
+// until the streets and houses of Loughton stand there, and what is in view is as fine as it is going to be
+const streetsThere = (page) => expect.poll(async () => {
+  const [detailed, streets] = await state(page, "detailed", "streets");
+  return detailed && (streets.find(({ slug }) => slug === "loughton")?.there ?? 0) >= 1;
+}, { timeout: 60_000 }).toBe(true);
+const signTexts = async (page) => (await state(page, "signs"))[0].map(({ text }) => text);
+
+// For a reader who wants no movement the search is whole: the camera is at the made-up herd by the tagged tree, whose one sign says what its row does.
 for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
-  test(`snapshot: homepage story, the herds with their signs over all of the 3D forest, ${colorScheme} colour scheme`, async ({ page }) => {
+  test(`snapshot: homepage story, the nearest herd by its tagged tree on the 3D forest with the search whole and reduced motion, ${colorScheme} colour scheme`, async ({ page }) => {
     test.setTimeout(180_000);
-    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-    await page.addInitScript(() => {
-      const w = /** @type {any} */ (window);
-      w.__homeForest3dForce = true;
-      localStorage.setItem("ff-location-v1", "declined");
-      let own;
-      Object.defineProperty(w, "HomeForest3d", { get: () => own && { ...own, create: async (host) => (w.api = await own.create(host)) }, set: (v) => { own = v; } });
-    });
-    await page.route("**/api/cows**", (route) => route.abort());
-    await page.goto("/");
-    await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
-    await page.evaluate(() => scrollTo({ top: document.querySelector('.stop[data-stop="cows"]').getBoundingClientRect().top + scrollY + 2, behavior: "instant" }));
-    await expect(page.locator('.stop[data-stop="cows"]')).toHaveClass(/\bhere\b/);
-    // Each says what its row in the search does.
-    const rows = page.locator('.stop[data-stop="cows"] .far span');
-    await expect(rows).toHaveCount(2, { timeout: 30_000 });
-    await expect(rows.first()).toHaveText(/^[\d.]+km · \d+ min$/);
-    await expect.poll(async () => (await state(page, "signs"))[0].map(({ text }) => text), { timeout: 45_000 }).toEqual(await rows.allTextContents());
+    await atCows(page, { colorScheme, reducedMotion: "reduce" });
+    const rows = cowCard(page).locator(".find:visible");
+    await expect(rows).toHaveCount(await page.evaluate(() => (innerWidth < 640 || innerHeight < 700 ? 3 : 4)), { timeout: 30_000 });
+    await expect(rows.first()).toContainText("Cow 1");
+    const far = rows.first().locator(".far");
+    await expect(far).toHaveText(/^[\d.]+km · \d+ min$/);
+    await expect(cowCard(page)).toHaveClass(/\bfound\b/);
+    await expect.poll(() => signTexts(page), { timeout: 45_000 }).toEqual([await far.textContent()]);
+    await streetsThere(page);
     await atRest(page);
-    await expect(page).toHaveScreenshot(`homepage-story-herds-signs-${colorScheme}.png`, { caret: "hide" });
+    await expect(page).toHaveScreenshot(`homepage-story-herd-nearest-${colorScheme}.png`, { caret: "hide" });
   });
 }
+
+// And while it is still searched for: the herds have come up over all of the forest, each with its sign, and the reader has stopped it before the nearest is picked.
+test("snapshot: homepage story, the herds with their signs over all of the 3D forest while the search runs, stopped before the nearest is picked", async ({ page }) => {
+  test.setTimeout(180_000);
+  await atCows(page, { colorScheme: "light", reducedMotion: "no-preference" }, true);
+  /* on a clock that stands, up to where the herds are known */
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  const known = () => cowCard(page).evaluate((el) => el.matches(".known"));
+  for (let i = 0; i < 300 && !(await known()); i++) await page.clock.runFor(50);
+  await page.getByRole("button", { name: "Pause", exact: true }).evaluate((el) => /** @type {HTMLElement} */ (el).click());
+  await page.clock.resume();
+  await expect.poll(async () => (await signTexts(page)).length, { timeout: 45_000 }).toBe(2);
+  await atRest(page);
+  await expect(cowCard(page)).toHaveClass(/\bknown\b/);
+  await expect(cowCard(page), "none is picked yet").not.toHaveClass(/\b(picked|found)\b/);
+  const [near, further] = await signTexts(page);
+  expect(near, "the made-up herd's says what the first row does").toBe(await cowCard(page).locator(".find .far").first().textContent());
+  expect(further, "and the other herd is further").toMatch(/^[\d.]+km · (\d+h )?\d+ ?min$/);
+  expect(parseFloat(further)).toBeGreaterThan(parseFloat(near));
+  await expect(page).toHaveScreenshot("homepage-story-herds-searched.png", { caret: "hide" });
+});
 
 /* a browser that does not say how much memory there is has good enough a device */
 for (const [on, network, memory, asked] of /** @type {const} */ ([
