@@ -539,12 +539,15 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   };
   /* Where in the mix of two stops the tagged tree, London and the veteran trees are: each time the page comes nearer to them, what is still missing is asked for */
   let comes = [-1, -1, -1];
+  /* the camera is aimed by how tall the tagged tree is: at its own stop, and at the end of the walk to the herd beside it */
+  let byTree = false;
   function fetchFor(o) {
     /* the oak is asked for as the train sets out for the station that it is near */
     const there = (v, key) => key in v || !!v.ride?.some((stop) => key in stop);
     const at = [['tagged', 'found'], ['london'], ['veterans']].map((keys) => (o ? o.mix.slice(0, 2).findIndex(([v]) => keys.some((key) => there(v, key))) : -1));
     [plant, london.load, others.plant].forEach((ask, i) => at[i] >= 0 && at[i] !== comes[i] && ask());
     comes = at;
+    byTree = !!o && o.mix.slice(0, 2).some(([v]) => ['tagged', 'found', 'along'].some((key) => there(v, key)));
   }
   /* ---------- London, which the train comes out from behind where its line comes onto the land. It comes up as the camera is on its way there, goes down once the
      train is clear of it, and wherever else the camera goes ---------- */
@@ -861,7 +864,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       restKey = '';
     },
     aim(to) {
-      aimedAt = view.oakTall();
+      aimedAt = view.stood();
       const seen = view.aim(to, looking.mix);
       part = seen.part;
       glade.value = part.glade;
@@ -1051,7 +1054,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       awake(dt);
       if (later && !runs(later, dt, LATER)) later = null;
       visits();
-      if (comes[0] >= 0 && view.oakTall() !== aimedAt) {
+      if (byTree && view.stood() !== aimedAt) {
         reframe();
         changed();
       }

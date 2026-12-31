@@ -1459,6 +1459,37 @@ test("the reader walks from Loughton station to the homepage's own herd by the t
   }
 });
 
+// The tagged tree comes down to its size as the streets of its town do, and that takes no move of the page: nor may the camera wait for one.
+for (const [stop, look] of [["beside the nearest herd", { herd: true, along: 1 }], ["at the tagged tree", { tagged: true, yaw: -0.3, pitch: 0.36, dist: 8, tall: 0.6 }]]) {
+  for (const [who, given, moves] of [["wants no movement", { calm: true }, false], ["has stopped it", { halted: () => true }, false], ["wants it", {}, true]]) test(`the camera ends in the same place ${stop} whether the streets there come before it or after it, for a reader who ${who}`, async (t) => {
+    const { madeHerd } = await engine("story/hunt.js");
+    for (const screen of [SCREENS[2], SCREENS[3]]) {
+      const page = await cast(t, screen, given);
+      const home = page.W.townOf(madeHerd(page.W).spots[0].at);
+      const [arrive, herds] = [home.arrive, page.W.herds];
+      t.after(() => Object.assign(page.W, { herds }) && Object.assign(home, { arrive }));
+      page.W.herds = [madeHerd(page.W)];
+      const comesTo = (there) => {
+        home.arrive = there;
+        page.at(ALL);
+        page.at(look, look, 0, 200);
+        return { ...page.view };
+      };
+      const [early, late] = [comesTo(1), comesTo(0)];
+      assert.ok(late.dist > early.dist * 1.02 || late.dist < early.dist * 0.98, "the tree is of another size until then");
+      /* and now they come, over 0.75 seconds, or at once where nothing moves */
+      let was = late.dist;
+      for (let i = 1; i <= 200; i++) {
+        home.arrive = given.calm ? 1 : Math.min(1, i / 15);
+        page.on();
+        if (moves) assert.ok(Math.abs(page.view.dist - was) < Math.abs(late.dist - early.dist) / 4, `it goes from ${was} to ${page.view.dist} in one frame, of ${late.dist} to ${early.dist}`);
+        was = page.view.dist;
+      }
+      for (const key of ["x", "z", "dist", "yaw", "pitch"]) assert.ok(Math.abs(page.view[key] - early[key]) < 1e-3, `${screen.slice(0, 2)}: ${key} is ${page.view[key]}, and with the streets there first ${early[key]}`);
+    }
+  });
+}
+
 test("there is a way on the land to every herd that the homepage's forest shows, to where its cows stand", async () => {
   for (const [name, seen] of [["no collars", []], ["loughton", collars("loughton", 3)], ["north", collars("north", 9)]]) {
     const { ways, W } = await hunting(SCREENS[2], seen);
@@ -2273,7 +2304,9 @@ async function cast(t, screen, { late = false, calm = false, fleet: plain, host 
     return told();
   };
   const told = () => calls.map(({ on }) => on);
-  return { W, tale, at, step, calls, told, view, cam, ready: () => tale.ready({ fleet }) };
+  /* a frame in which the page has not moved */
+  const on = () => step(calm ? 1 : 0.12);
+  return { W, tale, at, on, step, calls, told, view, cam, ready: () => tale.ready({ fleet }) };
 }
 const ALL = { yaw: -0.62, pitch: 0.7, share: [0.98, 0.88, -0.02] };
 

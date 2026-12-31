@@ -1219,7 +1219,10 @@ test("in the opening every town has its name up on a wide screen, and on a phone
       const at = `${width}x${height}, ${colorScheme}`;
       const up = async () => (await state(page, "names"))[0];
       await expect.poll(async () => (await up()).length, { timeout: 30_000, message: at }).toBeGreaterThan(phone ? 6 : 11);
+      /* they are laid out again as the last of the towns comes, and some are away for that long */
+      await atRest(page);
       const names = await up();
+      expect(names.length, at).toBeGreaterThan(phone ? 6 : 11);
       expect(names.map(({ slug }) => slug), at).toContain("epping");
       const over = await page.evaluate((names) => {
         const lines = ["h1", ".hero-intro"].flatMap((of) => {
@@ -1369,6 +1372,7 @@ const signTexts = async (page) => (await state(page, "signs"))[0].map(({ text })
 for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
   test(`snapshot: homepage story, the nearest herd by its tagged tree on the 3D forest with the search whole and reduced motion, ${colorScheme} colour scheme`, async ({ page }) => {
     test.setTimeout(180_000);
+    await keepsUp(page);
     await atCows(page, { colorScheme, reducedMotion: "reduce" });
     const rows = cowCard(page).locator(".find:visible");
     await expect(rows).toHaveCount(await page.evaluate(() => (innerWidth < 640 || innerHeight < 700 ? 3 : 4)), { timeout: 30_000 });
