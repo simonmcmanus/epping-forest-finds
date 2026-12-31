@@ -1760,8 +1760,15 @@ function unfoldPanel() {
 
 // To Nearby: the permanent primary Nearby destination, and the forest panel's own Nearby tab.
 function goToNearby({ folds = false } = {}) {
-  // Leave the whole forest via its own address: the router opens Nearby's list and fits it once.
-  if (onTownsPage()) { navigateInApp(NEARBY_PATH); return; }
+  // Search or Settings opened over Explore may have their own URL while the forest picker is still
+  // underneath. Leave that picker as well as the screen, so the route opens the real Nearby list.
+  if (onTownsPage() || state.townChoosing) {
+    if (window.location.pathname !== NEARBY_PATH || window.location.hash || window.location.search) {
+      navigateInApp(NEARBY_PATH);
+      return;
+    }
+    dismissTownPicker({ refit: false, render: false, keepUrl: true });
+  }
   // Nearby is always /nearby: from a town (its page or a category of it) the button leaves the town, never returns to it.
   if (leaveTownForNearby({ folds })) return;
   // While Nearby is the screen, a tap is a refit that keeps what the reader set up, on any plain
