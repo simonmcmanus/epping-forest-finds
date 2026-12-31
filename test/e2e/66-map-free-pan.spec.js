@@ -3064,8 +3064,8 @@ test.describe("Free pan, limits", () => {
     expect(first.scanned, "the scan was made for the visible map as it stands").toBe(first.rect);
     const size = page.viewportSize();
     await page.setViewportSize({ width: size.width - 120, height: size.height });
-    await expect.poll(() => page.evaluate(() => ({ same: state.panReachRectKey === panVisibleRectKey() })), { message: "the scan follows the window resize" }).toEqual({ same: true });
-    expect(await page.evaluate(() => panVisibleRectKey()), "the resize changed the visible map").not.toBe(first.rect);
+    // Both at once: until the page has been told of its new size, the scan is still right for the old one.
+    await expect.poll(() => page.evaluate((before) => ({ resized: panVisibleRectKey() !== before, same: state.panReachRectKey === panVisibleRectKey() }), first.rect), { message: "the scan follows the window resize" }).toEqual({ resized: true, same: true });
   });
 
   test("the pan limit reads the sheet as the app's own writers leave it, in the same task", async ({ page }, info) => {
