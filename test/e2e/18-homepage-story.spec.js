@@ -145,7 +145,7 @@ const bringCard = async (page, n) => {
 };
 const seenOf = (part) => part.evaluate((el) => { let all = 1; for (let e = el; e; e = e.parentElement) all *= Number(getComputedStyle(e).opacity); return all; });
 /* what a walk earns, as the page writes it, with the words for a screen reader */
-const paysOf = ({ trees = [] }) => (trees.length ? `+${trees.length}${trees.length === 1 ? "1 coin" : `${trees.length} coins`}` : "");
+const paysOf = ({ trees = [] }) => (trees.length ? `+${trees.length}${trees.length === 1 ? "1 coin for its tree" : `${trees.length} coins for its trees`}` : "");
 const [PUB, ROYAL] = ["loughton-pub-trail", "royal-hunting-forest"].map((id) => WALKS.findIndex((w) => w.id === id));
 /* the order in which the page has them */
 const VETERANS = WALKS.length - 1;
@@ -4906,6 +4906,15 @@ test.describe("the homepage story", () => {
   test("with reduced motion a page that is opened at the tagged tree has the whole record from the start", async ({ page }) => {
     await openedEarly(page, "tag", "reduce");
     expect(await recordAt(page)).toMatchObject({ typed: TAG, whole: true });
+  });
+
+  test("with reduced motion a page that is opened at the veteran trees says what its check is for all of them until the forest is there, and then that all are verified", async ({ page }) => {
+    const come = await openedEarly(page, "trees", "reduce", WITH_TAGS);
+    await expect(page.locator("html")).toHaveClass(/\bstory-js\b/);
+    await expect(treeCheck(page).locator(".said")).toHaveText("Verify them, a coin for each");
+    come();
+    await covered(page);
+    await expect(treeCheck(page).locator(".said")).toHaveText("All 8 verified. 8 coins for you");
   });
 
   test("a page that is opened at the cows or at the veteran trees has nothing found or checked before the forest is there", async ({ page }) => {

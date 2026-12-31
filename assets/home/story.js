@@ -1252,8 +1252,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
      the record is whole then, and its check stays as it is printed until the camera does come to the tree (`unchecked`) */
   const LATE_MS = 6000;
   function await3d() {
-    /* one of the trees is on the card at a time, from here on */
-    marks(treeCheck, 0);
+    /* the trees are told of one at a time from here on, but where nothing moves by itself, and the check is of all of them */
+    if (!calm.matches) marks(treeCheck, 0);
     if (step < 1 || calm.matches) return;
     treeCard.classList.add("is-met");
     if (now() === STOPS.cows) hunt(0);

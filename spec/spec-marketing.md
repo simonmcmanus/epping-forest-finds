@@ -703,14 +703,14 @@ explore” nods three times and rests.
 walker has checked it, and nothing for its stops or its end: the app's own rule
 (`checkpointEarnsCoin` in `js/walks.js`, over `data/walk-checkpoints.json`), by which
 `scripts/build-home-story.js` has the trees of each walk. The `coins` in `data/walks.json` are not paid and never shown. Each
-panel has the coin with “+N” beside the walk's length, for a screen reader “N coins”
-(the app's own label for an amount, without its “earn”), and “Beta” after it. The whole list of the trees is in the page under the stops: to be
+panel has the coin with “+N” beside the walk's length, for a screen reader “N coins for its trees”
+(the app's own label for an amount without its “earn”, and what the coins are for), and “Beta” after it. The whole list of the trees is in the page under the stops: to be
 seen on paper, and on the screen for a screen reader only.
 
 **Checking a tree** (owner, 26 Dec 2026: each veteran tree that is visited is verified and pays a coin, and that is worth celebrating).
 The tagged tree and the veteran trees have the same row at the foot of the card: the check and what is said of it
 (`.check`), and “Beta” at the tagged tree (the veteran trees have that beside the walk's name). It says “Verify it”, and “Verified. 1 coin for you” once it is done. “Verified” is the app's own word. Once all eight are done it says “All 8 verified. 8 coins for you”. The row is as high all the time. Without the forest
-the veteran trees' card has one row for all of them: “Verify them, a coin for each”. There is one celebration (`cheer()`, `story.js`), at the tagged tree about
+the veteran trees' card has one row for all of them: “Verify them, a coin for each”, which a reader with reduced motion has until the forest is there. There is one celebration (`cheer()`, `story.js`), at the tagged tree about
 2.1 seconds from the press until the coin is in the score:
 
 - the check gives as it is pressed, and its tick is drawn from the left (in the coin's place, where it is small on the coin's edge once that is won);

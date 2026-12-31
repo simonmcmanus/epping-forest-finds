@@ -562,7 +562,7 @@ const badge = (w) => `<i class="walk-badge" style="--col:${BADGE_CELLS[w.id]}"><
 const stopItem = ([, , name, { pub, tells } = {}]) => `<li${pub ? ' class="pub"' : ""}><span class="stop-name">${escapeHtml(name)}</span>${tells ? `<span class="tells">. ${escapeHtml(tells)}</span>` : ""}</li>`;
 
 /** What a walk earns: a coin for each of its trees that is checked, in signs and, for a screen reader, in words. */
-const pays = ({ trees = [] }) => (trees.length ? ` <span class="pays"><img src="${DIR}/coin-front.webp" width="20" height="20" loading="lazy" alt=""><b aria-hidden="true">+${trees.length}</b><span class="visually-hidden">${trees.length === 1 ? "1 coin" : `${trees.length} coins`}</span></span>` : "");
+const pays = ({ trees = [] }) => (trees.length ? ` <span class="pays"><img src="${DIR}/coin-front.webp" width="20" height="20" loading="lazy" alt=""><b aria-hidden="true">+${trees.length}</b><span class="visually-hidden">${trees.length === 1 ? "1 coin for its tree" : `${trees.length} coins for its trees`}</span></span>` : "");
 
 /** The trees that pay, after a walk's stops. */
 function treeList(w) {
