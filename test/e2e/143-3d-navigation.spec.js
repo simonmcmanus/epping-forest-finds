@@ -29,7 +29,7 @@ const toggle = (page) => page.getByRole("checkbox", { name: /3D navigation/ });
 const mode = (page) => page.evaluate(() => placesMap3d.mode);
 const goTo = (page, path) => page.evaluate((href) => navigateInApp(href), path);
 
-async function open(page, path, { engine = "fake", on = true, hold = false, community = true, drawn = false, arrival = null } = {}) {
+async function open(page, path, { engine = "fake", on = true, hold = false, community = true, drawn = false, unseen = false, arrival = null } = {}) {
   await skipOnboarding(page);
   await mockCowApi(page);
   await page.route("**/api/features*", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community }) }));
@@ -51,6 +51,17 @@ async function open(page, path, { engine = "fake", on = true, hold = false, comm
   if (engine === "real" && !drawn) await page.addInitScript(() => {
     for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"]) WebGL2RenderingContext.prototype[name] = () => {};
   });
+  // The way to what a snapshot looks at is not looked at: until `look` nothing is put on the screen, which is where nearly all of a
+  // frame's time goes. What the engine draws aside, to use in later frames, is drawn as ever.
+  if (unseen) await page.addInitScript(() => {
+    window.__unseen = true;
+    for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"]) {
+      const draw = WebGL2RenderingContext.prototype[name];
+      WebGL2RenderingContext.prototype[name] = function (...args) {
+        if (!window.__unseen || this.getParameter(this.DRAW_FRAMEBUFFER_BINDING)) draw.apply(this, args);
+      };
+    }
+  });
   // An engine kept on its way holds up the page's load event.
   await page.goto(path, { waitUntil: arrival ? "domcontentloaded" : "load" });
   await loaded(page);
@@ -59,6 +70,7 @@ async function loaded(page) {
   await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false);
   await page.addStyleTag({ content: "#consentBanner, #locationInviteBanner, #compassCalibrationBanner { display: none !important; }" });
 }
+const look = (page) => page.evaluate(() => { window.__unseen = false; });
 // The route to what is open, along the paths.
 const routed = (page) => page.waitForFunction(() => { ensureRoutingGraph(); const target = selectedCompassTarget(); return Boolean(target) && state.routingGraphReady && !selectedRouteIsFallback(target); }, null, { timeout: 30_000, polling: 100 });
 // A place that is opened is looked at close up in 3D. Its walking time chip sets off, on the flat map.
@@ -78,7 +90,8 @@ const openPub = async (page, options = {}) => {
   // Set off from the close view where there is one; otherwise once the engine is asked for, or is in and still making it.
   if (refused) await asked;
   else if (options.hold) await page.waitForFunction(() => Boolean(window.__fake3d));
-  else if (options.engine !== "broken") await closeUp(page);
+  // `early`: sets off without waiting for the close view, for a test of what comes after it.
+  else if (options.engine !== "broken" && !options.early) await closeUp(page);
   await setOff(page);
   await routed(page);
   return arrive;
@@ -641,7 +654,8 @@ test.describe("3D navigation screens", () => {
     await expect(page).toHaveScreenshot("3d-nav-failed.png");
   });
   const drawnPlace = async (page) => {
-    await openPub(page, { engine: "real", drawn: true });
+    await openPub(page, { engine: "real", drawn: true, unseen: true, early: true });
+    await look(page);
     await offer(page).click();
     await painted(page);
     await waitForUiToSettle(page);
@@ -695,7 +709,8 @@ test.describe("3D navigation screens", () => {
   });
   test("snapshot: navigating in 3D to a walk stop", async ({ page, context }) => {
     await context.setGeolocation(WALK_START);
-    await open(page, "/walks/save-the-forest", { engine: "real", drawn: true });
+    await open(page, "/walks/save-the-forest", { engine: "real", drawn: true, unseen: true });
+    await look(page);
     await page.locator("[data-walk-start]").first().click();
     await painted(page);
     await routed(page);
