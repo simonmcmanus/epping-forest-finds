@@ -1256,7 +1256,8 @@ which addresses are on the list is an enumeration oracle.
   aria-describedby. Only submitting the form sends the affirmative consent flag to the endpoint.
 - The Ledger list is a separate choice: a checkbox labelled “I’d also like to receive weekly ledger updates about the forest”, unchecked by
   default. It is a single row under the email field, the button and the consent line, with no help text: the label is
-  the whole ask. The Ledger consent wording is recorded only for a ticked sign-up.
+  the whole ask. Directly under the label, a “See an example Ledger” link opens the newest edition in the same tab
+  (the editions index `/reports/` without JavaScript or if the index cannot be loaded). The Ledger consent wording is recorded only for a ticked sign-up.
 - Single opt-in. A visitor who submits the form is added straight away; no confirmation email is sent. The endpoint
   makes one Brevo create-contact call with `listIds` (the beta list, plus the Ledger list when ticked), each list's
   consent attributes and `updateEnabled: false`, so the create call never overwrites an existing contact's consent

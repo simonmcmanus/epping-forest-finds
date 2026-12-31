@@ -239,6 +239,8 @@ test.describe("the marketing homepage", () => {
     await expect(preview.locator(".ledger-latest-summary")).toContainText("Two new places this week.");
     await expect(preview.getByRole("link", { name: "The Test Arms" })).toHaveAttribute("href", "/reports/epping-forest-ledger-2026-10-24.html#businesses");
     await expect(page.locator("#latestLedgerLink")).toHaveAttribute("href", "/reports/epping-forest-ledger-2026-10-24.html");
+    await expect(page.getByRole("link", { name: "See an example Ledger", exact: true }))
+      .toHaveAttribute("href", "/reports/epping-forest-ledger-2026-10-24.html");
   });
 
   test("hides the Ledger preview rather than showing a broken one when the latest edition cannot be loaded", async ({ page }) => {
@@ -623,6 +625,13 @@ test.describe("the marketing homepage", () => {
     expect((await ledger.boundingBox()).y).toBeGreaterThanOrEqual(bottom);
     await page.getByText("I’d also like to receive weekly ledger updates about the forest").click();
     await expect(ledger).toBeChecked();
+    // An example to read sits under the box's label, and opens in the same tab.
+    const example = page.locator("#signup").getByRole("link", { name: "See an example Ledger", exact: true });
+    await expect(example).toBeVisible();
+    await expect(example).toHaveAttribute("href", /^\/reports\//);
+    await expect(example).not.toHaveAttribute("target", /.*/);
+    const label = await page.locator('label[for="ledger"]').boundingBox();
+    expect((await example.boundingBox()).y).toBeGreaterThanOrEqual(label.y + label.height - 1);
   });
 
   test("highlights the map inventory then the Ledger before signup", async ({ page }) => {

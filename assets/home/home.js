@@ -67,6 +67,8 @@
       var editionUrl = new URL(edition.getAttribute("href"), window.location.origin + "/reports/").pathname;
       var date = edition.querySelector(".report-name");
       latestLink.href = editionUrl;
+      var exampleLink = document.getElementById("ledgerExampleLink");
+      if (exampleLink) exampleLink.href = editionUrl;
       var heroLink = document.querySelector(".hero-ledger-link");
       if (heroLink) heroLink.href = editionUrl;
       return fetch(editionUrl).then(function (response) {
