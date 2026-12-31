@@ -77,6 +77,14 @@ const nothingOnScreen = () => {
   }
 };
 const putOnScreen = (page) => page.evaluate(() => { window.__unseen = false; });
+// And one frame of a map that has come to rest so: nothing else would draw it again.
+const showNow = async (page) => {
+  await putOnScreen(page);
+  const frames = () => page.evaluate(() => placesMap3d.map.state.frames);
+  const before = await frames();
+  await page.evaluate(() => placesMap3d.map.resize());
+  await expect.poll(frames).toBeGreaterThan(before);
+};
 
 // One that says 4G. Left alone, Chromium guesses from how long requests take, and on a busy machine guesses lower, when buses are not asked for.
 const fastConnection = () => { Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ saveData: false, effectiveType: "4g", addEventListener: () => {} }) }); };
@@ -1315,7 +1323,8 @@ test.describe("The 3D Places map, real engine", () => {
   });
 
   test("a raised town's houses come back to the plots its pubs and churches no longer cover from close to, and clear again from further off", async ({ page }) => {
-    await openReal(page, "/places/loughton/", { drawn: true });
+    // Nothing here looks at the picture: it is never put on the screen.
+    await openReal(page, "/places/loughton/", { drawn: true, unseen: true });
     const own = locals("loughton").map((place) => place.id).sort();
     await expect.poll(() => missing(page, "loughton")).toEqual([]);
     const still = () => expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving)).toBe(false);
@@ -2397,11 +2406,14 @@ test.describe("The 3D Places map in the reader's hands", () => {
   const panelBox = (page) => page.evaluate(() => { const { left, top, right, bottom } = els.inspector.getBoundingClientRect(); return { left, top, right, bottom }; });
   const frames = async (page, n) => { for (let i = 0; i < n; i += 1) await page.clock.fastForward(17); };
   // Zoomed well into Loughton, and at rest.
-  async function inLoughton(page) {
+  async function inLoughton(page, { unseen = false } = {}) {
     await page.addInitScript(keepPicture);
+    // `unseen`, for a test that looks at the picture only once it has taken hold of the map: the way there is not put on the screen.
+    if (unseen) await page.addInitScript(nothingOnScreen);
     await openMoving(page, "/places/loughton/", { drawn: true });
     await comeIn(page, [196, 220], 4);
     await film(page, (at) => !at.moving, 200);
+    if (unseen) await putOnScreen(page);
   }
 
   test("while a phone's map is panned nothing is painted behind the panel, the rest of the picture is as ever, and at rest it is all there", async ({ page, isMobile }) => {
@@ -2447,7 +2459,7 @@ test.describe("The 3D Places map in the reader's hands", () => {
 
   test("a panel pulled down while the map still glides shows no hole", async ({ page, isMobile }) => {
     test.skip(!isMobile, "only a phone's panel is pulled");
-    await inLoughton(page);
+    await inLoughton(page, { unseen: true });
     const panel = await panelBox(page);
     await page.mouse.move(280, 180);
     await page.mouse.down();
@@ -2472,7 +2484,7 @@ test.describe("The 3D Places map in the reader's hands", () => {
   // A slow phone's next frame can be a long while off, and the last one has a hole where the panel was.
   test("a panel that moves while the map still glides has the map painted where it was at once, without waiting for a frame", async ({ page, isMobile }) => {
     test.skip(!isMobile, "only a phone's panel lies over the foot of the map");
-    await inLoughton(page);
+    await inLoughton(page, { unseen: true });
     const panel = await panelBox(page);
     await page.mouse.move(280, 180);
     await page.mouse.down();
@@ -5076,7 +5088,8 @@ for (const theme of ["light", "dark"]) {
     });
 
     test(`snapshot: the 3D forest seen from close to, ${theme}`, async ({ page }) => {
-      await openStill(page, "/places/");
+      // The way in is not put on the screen: then one frame of where it has come to.
+      await openStill(page, "/places/", { unseen: true });
       // Near enough for the ground to be painted finer than all of the forest is. A turn of the wheel at a time, each from
       // where the last one came to rest: how many of them share a frame would shift the picture by part of a pixel.
       await page.mouse.move(...(await spotsOf(page))["church-buckhurst-hill"].at);
@@ -5091,6 +5104,7 @@ for (const theme of ["light", "dark"]) {
       // Off the map, where it points at nothing.
       const title = await page.locator("#inspectorTitle").boundingBox();
       await page.mouse.move(title.x + 20, title.y + 10);
+      await showNow(page);
       await waitForUiToSettle(page);
       await expect(page).toHaveScreenshot(`places-3d-forest-close${suffix}.png`);
     });
@@ -7322,7 +7336,7 @@ for (const theme of ["light", "dark"]) {
         test.use({ permissions: ["geolocation"], geolocation: name === "you" ? { latitude: 51.655241, longitude: 0.0628, accuracy: 5 } : { latitude: 51.6417, longitude: 0.0555, accuracy: 5 } });
         async function guided(page) {
           // Far from a town that was opened by its own address, the rest of the forest is still to be made.
-          await show(page, sees.from, { unseen: !sees.up });
+          await show(page, sees.from, { unseen: true });
           await expect.poll(() => page.evaluate(() => { ensureRoutingGraph(); return hasRealLocation() && state.routingGraphReady && Boolean(state.buildingsLoaded); }), { timeout: 30000 }).toBe(true);
           await goTo(page, sees.to);
           if (!sees.up) {
@@ -7332,8 +7346,15 @@ for (const theme of ["light", "dark"]) {
           await expect.poll(() => page.evaluate(() => { const { up, you, guide } = placesMap3d.map.state; return { up, you: Boolean(you), guide: Boolean(guide), routed: !selectedRouteIsFallback(selectedCompassTarget()) }; })).toEqual({ up: sees.up, you: true, guide: true, routed: true });
           await finished(page);
         }
+        // A way in the reader's own town is put on the screen only once all is set out. A far one is there already.
+        async function shown(page) {
+          if (!sees.up) return;
+          await showNow(page);
+          await finished(page);
+        }
         test(`snapshot: ${what}, ${theme}`, async ({ page }) => {
           await guided(page);
+          await shown(page);
           await expect(page).toHaveScreenshot(png(`way-${name}`));
         });
         if (name === "you") {
@@ -7342,6 +7363,7 @@ for (const theme of ["light", "dark"]) {
             await goIn(page);
             await expect(pill(page)).toHaveText(/^\s*Back to route\s*$/);
             await finished(page);
+            await shown(page);
             await expect(page).toHaveScreenshot(png("back-route"));
           });
         }
@@ -11492,6 +11514,8 @@ test.describe("The 3D Places map after a first visit", () => {
   test.use({ serviceWorkers: "allow" });
 
   test("the 3D town seen on a first visit is there again with no signal", async ({ page, context }) => {
+    // Nothing here looks at the picture: it is never put on the screen.
+    await page.addInitScript(nothingOnScreen);
     await page.addInitScript(() => {
       localStorage.setItem("forest-finds-onboarding-v1", "done");
       localStorage.setItem("ff-cookie-consent", "granted");
@@ -12085,8 +12109,8 @@ test.describe("The 3D Places map, searching and looking at a place", () => {
   });
 
   test.describe("snapshots", () => {
-    const real = async (page, path) => {
-      await open(page, path, { engine: "real", drawn: true });
+    const real = async (page, path, { unseen = false } = {}) => {
+      await open(page, path, { engine: "real", drawn: true, unseen });
       await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
     };
     const drawnOut = async (page) => {
@@ -12097,9 +12121,12 @@ test.describe("The 3D Places map, searching and looking at a place", () => {
     test("snapshot: a place looked at in 3D, with its walking chip", async ({ page, context }) => {
       test.slow();
       await located(context);
-      await real(page, PUB.page);
+      // Nothing is put on the screen while the close view is made: then one frame of where it has come to.
+      await real(page, PUB.page, { unseen: true });
       await looking(page);
       await expect(chip(page)).toBeVisible({ timeout: 40000 });
+      await drawnOut(page);
+      await showNow(page);
       await drawnOut(page);
       await expect(page).toHaveScreenshot("places-3d-place-look.png");
     });
