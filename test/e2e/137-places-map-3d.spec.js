@@ -12177,11 +12177,28 @@ test.describe("The 3D Places map's way on to the next town", () => {
     await settled(page, "/places/loughton/");
   });
 
-  test("a neighbour's name stays where it is while the reader moves the map about @desktop", async ({ page, isMobile }) => {
+  // The Trees tile, and then all of it at rest with the trees' groups painted and the names placed by them.
+  const treesRaised = async (page) => {
     await openReal(page, "/places/loughton/");
     await page.locator('#inspectorBody a[data-town-chip="trees"]').evaluate((link) => link.click());
+    await expect.poll(async () => (await pinsOf(page)).filter((pin) => pin.count > 1).length).toBeGreaterThan(0);
+    await page.waitForFunction(() => { const { map } = placesMap3d; return map.state.up === "loughton" && !map.state.moving && !state.viewportAnimationTo; });
     await expect(markers(page).first()).toBeVisible();
-    await page.waitForTimeout(3000);
+    await waitForUiToSettle(page);
+  };
+
+  test("no neighbour's name lies on a group of pins, or within a finger's room of its face @desktop", async ({ page }) => {
+    await treesRaised(page);
+    const under = () => page.evaluate((groups) => groups.filter(({ face: [x, y] }) => [[0, 0], [24, 0], [-24, 0], [0, 24], [0, -24]].some(([dx, dy]) => document.elementFromPoint(x + dx, y + dy)?.closest(".places-next-town"))).map((pin) => pin.count), all);
+    let all;
+    await expect.poll(async () => {
+      all = (await pinsOf(page)).filter((pin) => pin.seen && pin.count > 1);
+      return under();
+    }).toEqual([]);
+  });
+
+  test("a neighbour's name stays where it is while the reader moves the map about @desktop", async ({ page, isMobile }) => {
+    await treesRaised(page);
     const where = () => markers(page).evaluateAll((all) => Object.fromEntries(all.map((el) => [el.dataset.town, el.style.transform])));
     const touch = isMobile ? await page.context().newCDPSession(page) : null;
     const [x, y] = isMobile ? [200, 200] : [500, 400];
