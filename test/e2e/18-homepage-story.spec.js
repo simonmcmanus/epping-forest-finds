@@ -6564,6 +6564,20 @@ test.describe("the homepage story", () => {
     await expect(page).toHaveScreenshot("homepage-story-woodford-way-pressed.png", { caret: "hide" });
   });
   // On a low screen the cards and their badges are smaller.
+  test("with reduced motion each line of a walk on the walks card is a whole number of pixels down its row, so that the browser always paints it in the same place @desktop", async ({ page }, { project }) => {
+    await withForest(page);
+    const off = {};
+    for (const [width, height] of project.name === "mobile" ? [[320, 568], [360, 640], [375, 667], [390, 844]] : [[1280, 720], [1280, 900]]) {
+      await page.setViewportSize({ width, height });
+      await scrollToStop(page, "walks");
+      const parts = await stop(page, "walks").evaluate((el) => [...el.querySelectorAll(".walk-named")].flatMap((row) => [...row.querySelectorAll("h3, .walk-about, .long, .pays, .beta")]
+        .map((part) => [part.textContent, getComputedStyle(part).position === "absolute" ? 0 : part.getBoundingClientRect().top - row.getBoundingClientRect().top])));
+      expect(parts.length, "five walks").toBeGreaterThan(20);
+      off[`${width}x${height}`] = parts.filter(([, down]) => Math.abs(down - Math.round(down)) > 0.02);
+    }
+    for (const [size, parts] of Object.entries(off)) expect(parts, size).toEqual([]);
+  });
+
   test("snapshot: homepage story, the walks card as the veteran tree walk has been picked", async ({ page }) => {
     await railAt(page, 4);
     await windUntil(page, () => picked(page));
