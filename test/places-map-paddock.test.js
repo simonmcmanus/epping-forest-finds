@@ -20,7 +20,7 @@ test('the outlined Loughton paddock has two modest horned sheep and a complete t
   }
   const bounds=group.children[0].geometry.boundingBox;
   assert.ok(bounds.max.x-bounds.min.x>44 && bounds.max.x-bounds.min.x<52);
-  assert.ok(bounds.max.y-bounds.min.y>1 && bounds.max.y-bounds.min.y<1.3);
+  assert.ok(bounds.max.y-bounds.min.y>1.65 && bounds.max.y-bounds.min.y<1.9);
   assert.equal(paddockVisible(8.5,1,false,true),false);
   assert.equal(paddockVisible(400,1,false,true),true);
   assert.equal(paddockVisible(400,1,true,true),false);
@@ -30,7 +30,7 @@ test('the outlined Loughton paddock has two modest horned sheep and a complete t
 });
 
 test('only interior scenery trees make way for the paddock; the source plan, homes and roads survive', async () => {
-  const {CENTRE,paddockTrees}=await engine('paddock.js');
+  const {CENTRE,PADDOCK,paddockTrees}=await engine('paddock.js');
   const [x,y]=CENTRE;
   const plan={trees:{n:5,x:Float32Array.from([x,x,x,x+1,x+1]),y:Float32Array.from([y,y,y,y+1,y+1]),own:Float32Array.from([0,1,0,0,0]),row:Uint8Array.from([0,0,1,0,0]),first:4,near:5},homes:{n:1},ways:[{}],shapes:[{}]};
   const result=paddockTrees('loughton',plan);
@@ -44,4 +44,9 @@ test('only interior scenery trees make way for the paddock; the source plan, hom
   assert.equal(result.ways,plan.ways);
   assert.equal(result.shapes,plan.shapes);
   assert.equal(paddockTrees('epping',plan),plan);
+  const vertex=PADDOCK[0],d=Math.hypot(...vertex.map((v,i)=>v-CENTRE[i]));
+  const exterior=metres=>vertex.map((v,i)=>v+(v-CENTRE[i])/d*metres/111.2);
+  const [near,far]=[exterior(3),exterior(12)];
+  const buffer={trees:{n:2,x:Float32Array.from([near[0],far[0]]),y:Float32Array.from([near[1],far[1]]),own:Float32Array.from([1,1]),row:Uint8Array.from([0,0])}};
+  assert.equal(paddockTrees('loughton',buffer).trees.n,1,'only the close crown-obstructing buffer is cleared');
 });

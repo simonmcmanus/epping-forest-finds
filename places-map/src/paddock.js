@@ -4,7 +4,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { METRE } from './plan.js';
-import { inPoly, xy } from './util.js';
+import { distLine, inPoly, xy } from './util.js';
 
 export const PADDOCK = [
   [0.0627857, 51.6556380],
@@ -19,12 +19,14 @@ export const SHEEP = [
   { at: inside(0.34, 0.24), turn: -0.6, grazing: true },
   { at: inside(0.69, 0.28), turn: 2.1, grazing: false },
 ];
-/* The marked field is open in the supplied aerial view. Only its 3D tree models
-   make way; tree records, paths, houses, rows and scenery outside are intact. */
+/* The marked field is open in the supplied aerial view. A narrow visual buffer
+   also keeps crowns from hiding the sheep. Tree records, houses, roads, roadside
+   rows and the scenery farther away remain intact. */
+const TREE_CLEARANCE = 6.5 * METRE;
 export function paddockTrees(slug, plan) {
   if (slug !== 'loughton' || !plan?.trees) return plan;
   const t = plan.trees;
-  const kept = Array.from({ length: t.n }, (_, i) => i).filter(i => t.row?.[i] || !inPoly(t.x[i], t.y[i], PADDOCK));
+  const kept = Array.from({ length: t.n }, (_, i) => i).filter(i => t.row?.[i] || (!inPoly(t.x[i], t.y[i], PADDOCK) && distLine(t.x[i], t.y[i], PADDOCK, true) > TREE_CLEARANCE));
   const trees = Object.fromEntries(Object.entries(t).map(([key, value]) => [key, value?.length === t.n ? (ArrayBuffer.isView(value) ? value.constructor.from(kept, i => value[i]) : kept.map(i => value[i])) : value]));
   trees.n = kept.length;
   trees.near = kept.filter(i => i < (t.near ?? t.n)).length;
@@ -69,17 +71,17 @@ export function makePaddock() {
     batches[kind].push(g);
   };
   const local = q => q.map((v,i)=>(v-CENTRE[i])/METRE);
-  // Quiet, weathered two-rail timber fencing. Every edge has its end post.
+  // Readable, weathered three-rail timber fencing. Every edge has its end post.
   for (let i=0;i<PADDOCK.length;i++) {
     const a = local(PADDOCK[i]), b = local(PADDOCK[(i+1)%PADDOCK.length]);
     const dx=b[0]-a[0], dz=b[1]-a[1], length=Math.hypot(dx,dz);
     const n=Math.ceil(length/2.6);
     for (let j=0;j<n;j++) {
       const [x,z]=between(a,b,j/n);
-      add('timber',new T.BoxGeometry(.13,1.14,.13).translate(x,.57,z));
+      add('timber',new T.BoxGeometry(.22,1.76,.22).translate(x,.88,z));
     }
-    for (const h of [.40,.81]) {
-      add('timber',new T.BoxGeometry(length,.10,.075).rotateY(-Math.atan2(dz,dx)).translate((a[0]+b[0])/2,h,(a[1]+b[1])/2));
+    for (const h of [.48,.96,1.44]) {
+      add('timber',new T.BoxGeometry(length,.16,.115).rotateY(-Math.atan2(dz,dx)).translate((a[0]+b[0])/2,h,(a[1]+b[1])/2));
     }
   }
   for (const [index, sheep] of SHEEP.entries()) {
