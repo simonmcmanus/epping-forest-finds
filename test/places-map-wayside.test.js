@@ -61,4 +61,12 @@ test("low woodland groves keep only sparse short decorative trees, clear paths a
     total++;
   }
   assert.ok(kept / total > 0.2 && kept / total < 0.28, "roughly a quarter of decorative woods remain visibly raised");
+  // Choose a grove that would actually be visible, then introduce a path or pond.
+  const visible = Array.from({ length: 100 }, (_, i) => [i * 0.7, 4]).find(([x, y]) => groveAt(openWoods, () => false, x, y) > 0);
+  assert.ok(visible);
+  const [x, y] = visible;
+  const path = { ways: [{ kind: 5, p: [[x - 1, y], [x + 1, y]] }] };
+  assert.equal(groveAt(path, () => false, x, y), 0, "an otherwise visible grove gives way to the path");
+  assert.equal(groveAt(openWoods, (a, b, pad) => a === x && b === y && pad >= 0.2, x, y), 0, "an otherwise visible grove gives way to water");
+
 });
