@@ -1303,7 +1303,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     const [one, next] = herds.filter(({ metres }) => Number.isFinite(metres)).map((herd) => [herd, ...onFoot(herd.metres).split(" · ")]);
     const further = next && (next[0].seen ? "Others are" : "The longhorns’ own pasture is");
     herdSaid.textContent = (one ? ` In this example the nearest are ${one[1]} from ${one[0].from}, ${one[2]} on foot.` : "") + (next ? ` ${further} ${next[1]} from there, ${next[2]} on foot.` : "");
-    return (result = { herds, cows, rows, spare: ROWS[ROWS.length - (made.length && rest.length ? 2 : 1)], tally: many === 1 ? "1 match" : `${many} matches` });
+    return (result = { herds, cows, rows, spare: ROWS[ROWS.length - (made.length && rest.length ? 2 : 1)], tally: `${made.length ? "Example: " : ""}${many === 1 ? "1 match" : `${many} matches`}` });
   }
   /* a row as the app has it: the distance and the time on foot with the walker beside them, and an arrow the way that it lies on the map */
   function row(el, { start, at, name, far, says }) {
