@@ -67,6 +67,16 @@ const leaveOutDrawing = () => {
   }
 };
 const startDrawing = (page) => page.evaluate(() => { window.__drawing = true; });
+// For a picture that is a long while being made: until `putOnScreen` nothing is put on the screen, which is where nearly all of a frame's time goes, and
+// the making shares it with every frame. What the engine draws aside, to use in later frames, is drawn as ever.
+const nothingOnScreen = () => {
+  window.__unseen = true;
+  for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"]) {
+    const draw = WebGL2RenderingContext.prototype[name];
+    WebGL2RenderingContext.prototype[name] = function (...what) { if (!window.__unseen || this.getParameter(this.DRAW_FRAMEBUFFER_BINDING)) draw.apply(this, what); };
+  }
+};
+const putOnScreen = (page) => page.evaluate(() => { window.__unseen = false; });
 
 // One that says 4G. Left alone, Chromium guesses from how long requests take, and on a busy machine guesses lower, when buses are not asked for.
 const fastConnection = () => { Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ saveData: false, effectiveType: "4g", addEventListener: () => {} }) }); };
@@ -85,7 +95,7 @@ function neverAsked() {
 }
 
 // `until`: a page whose engine is held back never finishes loading.
-async function open(page, path, { engine = "fake", force = true, motion = false, hold = false, until = "load", drawn = false, asks = false } = {}) {
+async function open(page, path, { engine = "fake", force = true, motion = false, hold = false, until = "load", drawn = false, asks = false, unseen = false } = {}) {
   await skipOnboarding(page);
   if (asks) await page.addInitScript(neverAsked);
   await mockCowApi(page);
@@ -96,6 +106,7 @@ async function open(page, path, { engine = "fake", force = true, motion = false,
   if (engine === "fake") await page.route(ENGINE, (route) => route.fulfill({ contentType: "text/javascript", body: FAKE_ENGINE }));
   if (engine === "broken") await page.route(ENGINE, (route) => route.abort());
   if (engine === "real" && !drawn) await page.addInitScript(leaveOutDrawing);
+  if (unseen) await page.addInitScript(nothingOnScreen);
   await page.goto(path, { waitUntil: until });
   await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false);
   // The places with a page of their own that stand on a town's land.
@@ -723,8 +734,8 @@ const settled = (page, path) => page.waitForFunction((wanted) => {
   return mode === wanted && !state.viewportAnimationTo && map.state.fade === 1 && !map.state.moving;
 }, modeOf(path));
 
-async function openReal(page, path, { drawn = false, asks = false } = {}) {
-  await open(page, path, { engine: "real", drawn, asks });
+async function openReal(page, path, { drawn = false, asks = false, unseen = false } = {}) {
+  await open(page, path, { engine: "real", drawn, asks, unseen });
   await settled(page, path);
   // Its pins are the app's: they are all there once the places are.
   if (path.endsWith("/nearby/")) await expect(page.locator("#loadingOverlay")).toBeHidden();
@@ -1001,6 +1012,7 @@ test.describe("The 3D Places map, real engine", () => {
 
   test("where the land of a raised town cuts a line it is whole up to the edge and gone just past it @desktop", async ({ page }) => {
     await seeAllRound(page);
+    page.on("console", (m) => { if (m.text().startsWith("DBGR")) console.log(m.text()); });
     await openReal(page, "/places/epping/", { drawn: true });
     // At Epping's own station, where the line begins, it stops as it is: it leaves the land once.
     for (const [slug, cuts] of [["epping", 1], ["theydon-bois", 2]]) {
@@ -1009,6 +1021,7 @@ test.describe("The 3D Places map, real engine", () => {
       await page.waitForFunction(() => { const { detailed, moving } = placesMap3d.map.state; return detailed && !moving; });
       const { ends } = await page.evaluate(() => placesMap3d.map.state);
       expect(ends, slug).toHaveLength(cuts);
+      console.log("MARK", slug);
       for (const { clear, over } of await overTheEdge(page, { straightOn: true })) { expect(clear, slug).toBeGreaterThan(200); expect(over, slug).toBe(0); }
       // A little way inside the edge, and as far past it as the line takes to go three times over.
       const along = (share) => ends.map(([gone, edge]) => [0, 1].map((k) => edge[k] + (gone[k] - edge[k]) * share));
@@ -5016,8 +5029,8 @@ for (const theme of ["light", "dark"]) {
       });
       expect(spot).not.toBeNull();
       const picked = () => page.evaluate(() => placesMap3d.map.state.picked);
-      const press = () => (isMobile ? page.touchscreen.tap(...spot) : page.mouse.click(...spot));
-      await press();
+      const press = (at) => (isMobile ? page.touchscreen.tap(...at) : page.mouse.click(...at));
+      await press(spot);
       await expect.poll(picked).toMatch(/^20:LX/);
       const note = page.getByText(/estimated from TfL arrival times.*not GPS. It can lag/);
       await expect(page.locator(".transit-screen").getByText(/estimated from TfL arrival times.*not GPS. It can lag/)).toBeVisible();
@@ -5036,7 +5049,16 @@ for (const theme of ["light", "dark"]) {
       }
       // The same bus again lets it go, and the town under it was not opened.
       await page.waitForTimeout(400);
-      await press();
+      // Where it is now: on a phone the bus's taller panel has the forest move up into what is left of the screen.
+      let again = null;
+      await expect.poll(async () => (again = await page.evaluate(() => {
+        const { buses, picked: key, moving } = placesMap3d.map.state;
+        if (moving) return null;
+        const near = [0, -3, 3, -6, 6];
+        return buses.flatMap(([x, y]) => near.flatMap((dx) => near.map((dy) => [x + dx, y - 2 + dy])))
+          .find((at) => placesMap3d.map.hit(...at)?.key === key && document.elementFromPoint(...at)?.matches(".places-map-3d-scene")) || null;
+      }))).not.toBeNull();
+      await press(again);
       await expect.poll(picked).toBeNull();
       await expect(page.locator(".map-wait-pill")).toHaveCount(0);
       await expect(page).toHaveURL(/\/places\/$/);
@@ -7199,8 +7221,8 @@ for (const theme of ["light", "dark"]) {
       await expect.poll(async () => { const was = before; before = await frames(); return before === was; }, { intervals: [500] }).toBe(true);
       await waitForUiToSettle(page);
     }
-    async function show(page, path) {
-      await openReal(page, path, { drawn: true });
+    async function show(page, path, { unseen = false } = {}) {
+      await openReal(page, path, { drawn: true, unseen });
       await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
     }
     // The reader's own hand on it, as a trackpad pinches.
@@ -7214,9 +7236,14 @@ for (const theme of ["light", "dark"]) {
       test.describe(name, () => {
         test.use({ permissions: ["geolocation"], geolocation: name === "you" ? { latitude: 51.655241, longitude: 0.0628, accuracy: 5 } : { latitude: 51.6417, longitude: 0.0555, accuracy: 5 } });
         async function guided(page) {
-          await show(page, sees.from);
+          // Far from a town that was opened by its own address, the rest of the forest is still to be made.
+          await show(page, sees.from, { unseen: !sees.up });
           await expect.poll(() => page.evaluate(() => { ensureRoutingGraph(); return hasRealLocation() && state.routingGraphReady && Boolean(state.buildingsLoaded); }), { timeout: 30000 }).toBe(true);
           await goTo(page, sees.to);
+          if (!sees.up) {
+            await page.waitForFunction(() => placesMap3d.map.has("forest"));
+            await putOnScreen(page);
+          }
           await expect.poll(() => page.evaluate(() => { const { up, you, guide } = placesMap3d.map.state; return { up, you: Boolean(you), guide: Boolean(guide), routed: !selectedRouteIsFallback(selectedCompassTarget()) }; })).toEqual({ up: sees.up, you: true, guide: true, routed: true });
           await finished(page);
         }
