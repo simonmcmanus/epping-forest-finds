@@ -126,9 +126,9 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 
 - Reuse an existing shared component/class before writing new CSS.
 - Use tokens only: `--space-1..5` for padding, margin and gap; the colour and radius tokens; `--motion-fast/base/slow` and `--ease-*` for timing. No new hard-coded hex/rgb colours, off-scale px spacing or ad-hoc durations/easings.
-- A genuinely new shared component or token is added to `design-system/index.html` and `design-system/js` in the same change.
+- A genuinely new shared component or token is added to `design-system/index.html` and the relevant catalogue JS in the same change.
 - `test/design-system.test.js` counts hard-coded colours, off-scale spacing and raw durations in `css/*.css` (not `admin.css`) against `test/design-system-baseline.json`. Counts may only go down; after removing violations run `UPDATE_DESIGN_BASELINE=1 node --test test/design-system.test.js` to lock them in.
-- The `implementer` cites the design-system components and tokens it reused. The `design-reviewer` is selected for any CSS or markup change touching shared components and flags new hard-coded values and components missing from the guide.
+- The `implementer` cites the design-system components and tokens it reused. The lead selects the standalone `design-system-reviewer` for any CSS or markup change touching shared components or another concrete shared-system risk. It checks tokens, reuse, component/catalogue parity, shared variants and icon/asset contracts. The separate `design-reviewer` judges visual hierarchy, appearance and brand presentation; select both only if both risks apply.
 
 ## Marketing and app surfaces
 
