@@ -1005,6 +1005,8 @@ test.describe("The 3D Places map, real engine", () => {
     // At Epping's own station, where the line begins, it stops as it is: it leaves the land once.
     for (const [slug, cuts] of [["epping", 1], ["theydon-bois", 2]]) {
       if (slug !== "epping") await chooseReal(page, slug);
+      // The town is at rest before its ground is in full: the lines are read off the finished picture.
+      await page.waitForFunction(() => { const { detailed, moving } = placesMap3d.map.state; return detailed && !moving; });
       const { ends } = await page.evaluate(() => placesMap3d.map.state);
       expect(ends, slug).toHaveLength(cuts);
       for (const { clear, over } of await overTheEdge(page, { straightOn: true })) { expect(clear, slug).toBeGreaterThan(200); expect(over, slug).toBe(0); }
