@@ -358,6 +358,9 @@ export function hands({ view, edges, pitch, ground, size, tan, calm }) {
       pair = null;
       holdTill = 0;
       if (letGo(glides)) return { whole: true };
+      /* A tap that moved nothing, within the edges, leaves nothing to settle. What it opens may move the camera's home before
+         the next frame, which a frame of settling would undo: it takes the camera as it is for where it is to be */
+      if (!f.moved && !cancelled && !stopped && Math.abs(view.x - E.x) + Math.abs(view.z - E.z) < 0.02 && view.dist >= E.near && view.dist <= E.far) outside = false;
       if (f.moved || cancelled || !f.taps || stopped) return null;
       if (f.again) {
         nearer(f.x, f.y, 1 / TWICE, SOFTLY);

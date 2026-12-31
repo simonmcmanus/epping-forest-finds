@@ -4998,6 +4998,25 @@ const pointerAt = (page, name) => page.evaluate((stop) => {
   return painted / (data.length / 4);
 }, name);
 
+// A slow phone: the next frame comes well after the tap, by when the panel it opened has changed what the map has room for.
+test("on a slow phone a tapped bus leaves the forest fitted above its panel, with no way back to offer", async ({ page, isMobile }) => {
+  await answerBuses(page);
+  await openReal(page, "/places/");
+  const far = () => page.evaluate(() => Math.round(placesMap3d.map.state.dist));
+  const before = await far();
+  await page.evaluate(() => {
+    const frame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (draw) => setTimeout(() => frame(draw), 400);
+  });
+  await tapBus(page, isMobile);
+  await expect(page.locator(".transit-screen .transit-title")).toHaveText("Bus 20");
+  // A phone's sheet takes half the screen for the bus, so the whole forest is seen from further off.
+  if (isMobile) await expect.poll(far).toBeGreaterThan(before * 1.3);
+  await page.waitForFunction(() => !placesMap3d.map.state.moving);
+  expect(await page.evaluate(() => placesMap3d.map.state.away)).toBe(false);
+  await expect(page.getByRole("button", { name: "Whole forest" })).toHaveCount(0);
+});
+
 test("a stop tapped in a bus's list is marked with a location pointer, until another stop or the bus is closed", async ({ page, isMobile }) => {
   await answerBuses(page);
   await openReal(page, "/places/loughton/", { drawn: true });
