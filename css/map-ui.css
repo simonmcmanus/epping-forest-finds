@@ -1164,7 +1164,9 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
 }
 .places-map-stage[data-mode="hidden"] { visibility: hidden; }
 /* The raised town with the app's own pins on it: they are on #overlayCanvas, which is over the stage then. */
-.places-map-stage[data-pins] { z-index: 0; }
+.places-map-stage[data-pins] { z-index: auto; }
+/* The neighbours' names stay over those pins: on a phone a town can be full of them, and a name is the way on. */
+.places-map-stage[data-pins] .places-next { z-index: 1; }
 .places-map-stage[data-mode="forest"],
 .places-map-stage[data-mode="still"],
 .places-map-stage[data-mode="town"],
