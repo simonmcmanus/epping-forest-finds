@@ -515,7 +515,7 @@ test.describe("The 3D Places map's sheet on a phone", () => {
       if (prepare) await page.addInitScript(prepare);
       await open(page, "/places/", options);
       await expect(page.locator("[data-forest-panel]")).toBeHidden();
-      await expect(page.locator(".town-tabs").getByRole("link", { name: "Nearby" })).toBeInViewport({ ratio: 1 });
+      await expect(page.locator("#nearbyToggle")).toBeInViewport({ ratio: 1 });
       expect(await sheet(page)).toBeLessThan(PEEK);
     });
   }
@@ -644,7 +644,8 @@ test.describe("Explore and the panel's fold button on a phone", () => {
       for (const name of ["Nearby", "Walks"]) {
         await page.locator("#exploreToggle").click();
         await expectFolded(page, name);
-        await page.locator("#inspectorBody .town-tabs").getByRole("link", { name }).click();
+        if (name === "Nearby") await page.locator("#nearbyToggle").click();
+        else await page.locator("#inspectorBody .town-tabs").getByRole("link", { name }).click();
         await expect(page.locator("#inspector")).not.toHaveClass(/minimized/);
       }
     });

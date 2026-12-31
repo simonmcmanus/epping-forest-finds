@@ -11,7 +11,7 @@ const height = (page) => panel(page).evaluate((el) => el.getBoundingClientRect()
 async function folded(page) {
   await expect(panel(page)).toHaveClass(/\bminimized\b/);
   await expect(page.locator("#inspectorTitle")).toBeInViewport();
-  await expect(tabs(page).getByRole("link", { name: "Nearby" })).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#nearbyToggle")).toBeInViewport({ ratio: 1 });
   await expect(list(page)).toBeHidden();
   await expect(page.locator("#inspectorDragHandle")).toHaveAttribute("aria-expanded", "false");
   await expect.poll(() => height(page)).toBeLessThan(160);
@@ -34,7 +34,7 @@ test("Explore opens folded with the tabs in reach, opens by hand, and folds agai
   await expect(panel(page)).not.toHaveClass(/\bminimized\b/);
   await page.goBack();
   await folded(page);
-  await tabs(page).getByRole("link", { name: "Nearby" }).click();
+  await page.locator("#nearbyToggle").click();
   await expect(page).toHaveURL(/\/nearby$/);
   await expect(panel(page)).not.toHaveClass(/\bminimized\b/);
   await expect.poll(() => height(page)).toBeGreaterThan(300);
@@ -105,3 +105,42 @@ for (const width of [320, 390]) {
     expect(fits).toEqual([true, true, true, true, true]);
   });
 }
+
+for (const beta of [true, false]) {
+  test(`global Nearby is uncluttered and Explore and town sections remain correct with Walks beta ${beta ? "on" : "off"}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route("**/api/features**", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: beta }) }));
+    await gotoAndWaitForMap(page, "/nearby");
+    await expect(page.locator("#inspectorBody .town-tabs")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .filter-rail")).toHaveCount(1);
+    await page.locator("#exploreToggle").click();
+    await expect(page).toHaveURL(/\/places\/$/);
+    await expect(panel(page)).toHaveClass(/minimized/);
+    if (beta) {
+      await expect(tabs(page).getByRole("link")).toHaveText(["Places", "Walks"]);
+      await tabs(page).getByRole("link", { name: "Walks" }).click();
+      await expect(page).toHaveURL(/\/walks$/);
+      await expect(tabs(page).getByRole("link")).toHaveText(["Places", "Walks"]);
+      await expect(tabs(page).locator('[aria-current="page"]')).toHaveText("Walks");
+    } else {
+      await expect(tabs(page)).toHaveCount(0);
+    }
+    await page.evaluate(() => navigateInApp("/places/loughton/"));
+    await expect(tabs(page).getByRole("link")).toHaveText(beta ? ["About", "Nearby", "Walks"] : ["About", "Nearby"]);
+    await page.locator("#nearbyToggle").click();
+    await expect(page).toHaveURL(/\/nearby$/);
+    await expect(tabs(page)).toHaveCount(0);
+    await expect(panel(page)).not.toHaveClass(/minimized/);
+  });
+}
+
+test("a returning beta member has the Places and Walks tabs on the served Explore page before the app starts", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true, v: 2, at: Date.now() })));
+  // The early theme script still runs; the app itself is held back so it cannot create the strip.
+  await page.route("**/js/app.js?*", route => route.abort());
+  await page.goto("/places/");
+  await expect(tabs(page).getByRole("link")).toHaveText(["Places", "Walks"]);
+  await expect(tabs(page).locator('[aria-current="page"]')).toHaveText("Places");
+  await page.goto("/nearby");
+  await expect(tabs(page)).toHaveCount(0);
+});

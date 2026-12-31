@@ -20,11 +20,11 @@ async function open(page, urlPath) {
 }
 
 const PAGES = [
-  { name: "the forest Places page", path: "/places/", current: "Places", hrefs: ["/nearby", "/places/", "/walks"] },
+  { name: "the forest Places page", path: "/places/", current: "Places", hrefs: ["/places/", "/walks"] },
   { name: "a town's About page", path: "/places/loughton/", current: "About", hrefs: ["/places/loughton/", "/places/loughton/nearby/", "/places/loughton/walks/"] },
   { name: "a town's Nearby page", path: "/places/loughton/nearby/", current: "Nearby", hrefs: ["/places/loughton/", "/places/loughton/nearby/", "/places/loughton/walks/"] },
   { name: "a town's Walks page", path: "/places/loughton/walks/", current: "Walks", hrefs: ["/places/loughton/", "/places/loughton/nearby/", "/places/loughton/walks/"] },
-  { name: "the forest Walks page", path: "/walks", current: "Walks", hrefs: ["/nearby", "/places/", "/walks"] },
+  { name: "the forest Walks page", path: "/walks", current: "Walks", hrefs: ["/places/", "/walks"] },
 ];
 
 test.describe("the shared Nearby, Places and Walks tabs", () => {
@@ -38,7 +38,7 @@ test.describe("the shared Nearby, Places and Walks tabs", () => {
           await page.waitForFunction((next) => location.pathname === next, one.path);
           await waitForUiToSettle(page);
         }
-        await expect(strip(page).getByRole("link")).toHaveText(one.path === "/places/" || one.path === "/walks" ? ["Nearby", "Places", "Walks"] : ["About", "Nearby", "Walks"]);
+        await expect(strip(page).getByRole("link")).toHaveText(one.path === "/places/" || one.path === "/walks" ? ["Places", "Walks"] : ["About", "Nearby", "Walks"]);
         await expect(strip(page).locator("[aria-current='page']")).toHaveText(one.current);
         await expect(strip(page).locator(".is-on")).toHaveText(one.current);
         expect(await strip(page).getByRole("link").evaluateAll((links) => links.map((a) => a.getAttribute("href")))).toEqual(one.hrefs);
@@ -66,7 +66,7 @@ test.describe("the shared Nearby, Places and Walks tabs", () => {
         strip: !!el.closest(".town-tabs") || el.classList.contains("town-tabs"),
         header: !!el.closest(".inspector-title-section"),
         screen: el.classList.contains("inspector-screen"),
-        content: !!el.closest("[data-tab-slide-layer]") || !!(el.closest("#inspectorBody") && (document.querySelector("#inspectorBody .town-tabs").compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)),
+        content: !!el.closest("[data-tab-slide-layer]") || !!(el.closest("#inspectorBody") && ((document.querySelector("#inspectorBody .town-tabs")?.compareDocumentPosition(el) || 0) & Node.DOCUMENT_POSITION_FOLLOWING)),
       });
       const original = Element.prototype.animate;
       // The selected bar slides along the strip as the tab's ::before; that is the strip's own marker, not the strip or its content moving.
@@ -82,7 +82,7 @@ test.describe("the shared Nearby, Places and Walks tabs", () => {
       await page.setViewportSize({ width: 390, height: 844 });
       await open(page, "/places/");
       let fromLabel = "Places";
-      for (const toLabel of ["Nearby", "Walks", "Places", "Walks", "Nearby", "Places"]) {
+      for (const toLabel of ["Walks", "Places", "Walks", "Places"]) {
         await test.step(`tapping ${toLabel} on the forest ${fromLabel} page slides only the content: no ghost screen, header and strip stay still`, async () => {
           await waitForUiToSettle(page);
           await expect(strip(page).locator("[aria-current='page']")).toHaveText(fromLabel);
@@ -108,7 +108,7 @@ test.describe("the shared Nearby, Places and Walks tabs", () => {
       await record(page);
       await page.locator("#inspectorBack").click();
       await expect(page).not.toHaveURL(/\/places\/loughton/);
-      await expect(strip(page).getByRole("link")).toHaveText(["Nearby", "Places", "Walks"]);
+      await expect(strip(page)).toHaveCount(0);
       await expect.poll(() => page.evaluate(() => window.__tabRec.ghosts), "a change of place keeps the whole-screen ghost").toBeGreaterThan(0);
     });
   });
@@ -117,8 +117,8 @@ test.describe("the shared Nearby, Places and Walks tabs", () => {
     test(`the selected-state bar ${reduced ? "does not move under reduced motion" : "slides between tab positions"} on a tab change`, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
-      await setup(page, "/nearby");
-      await expect(strip(page).locator("[aria-current='page']")).toHaveText("Nearby");
+      await setup(page, "/places/");
+      await expect(strip(page).locator("[aria-current='page']")).toHaveText("Places");
       await page.evaluate(() => {
         window.__barAnims = [];
         const original = Element.prototype.animate;
@@ -149,11 +149,12 @@ test.describe("the shared Nearby, Places and Walks tabs", () => {
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
     await expect(page.locator("#inspectorHeaderAction")).toBeHidden();
+    await page.locator("#exploreToggle").click();
     await strip(page).getByRole("link", { name: "Walks" }).click();
     await expect(strip(page).locator("[aria-current='page']")).toHaveText("Walks");
     await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
-    await strip(page).getByRole("link", { name: "Nearby" }).click();
-    await expect(strip(page).locator("[aria-current='page']")).toHaveText("Nearby");
+    await page.locator("#nearbyToggle").click();
+    await expect(strip(page)).toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
   });

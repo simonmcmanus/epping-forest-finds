@@ -518,8 +518,8 @@ a.nearest-item {
   }
   /* A panel with no tabs (a place, a walk, Search) is as tall as its title. */
   /* :has(.inspector-body) leaves out the empty copy the camera measures the open sheet with (settledExpandedInspectorRect). */
-  .inspector.minimized:has(.inspector-body):not(:has(.town-tabs)) { height: auto; padding-bottom: var(--space-2); }
-  .inspector.minimized .inspector-body:not(:has(.town-tabs)) { display: none; }
+  .inspector:is(.minimized, html.places-folded-boot *):has(.inspector-body):not(:has(.town-tabs)) { height: auto; padding-bottom: var(--space-2); }
+  .inspector:is(.minimized, html.places-folded-boot *) .inspector-body:not(:has(.town-tabs)) { display: none; }
   /* A card asking over the panel stands above the folded one, so the tabs stay in reach. */
   body.town-choosing:has(.inspector.places-sheet.minimized) .consent-banner:not(#bootFailed) {
     bottom: calc(var(--nav-bar-h) + var(--safe-bottom) + var(--space-5) + var(--folded-h) + var(--space-3));

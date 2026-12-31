@@ -118,7 +118,7 @@ test.describe("screen transitions are seen to move", () => {
     expect(first && first.x, "Back comes in from the left").toBeLessThan(0);
   });
 
-  for (const [from, tabHref, label] of [["/places/", "/nearby", "Nearby"], ["/nearby", "/walks", "Walks"]]) {
+  for (const [from, tabHref, label] of [["/places/", "/walks", "Walks"], ["/walks", "/places/", "Places"]]) {
     test(`tapping ${label} on the forest tabs slides only the content: no ghost, the header and strip stay still`, async ({ page }) => {
       await open(page, from);
       await arm(page);
@@ -160,7 +160,8 @@ test.describe("screen transitions are seen to move", () => {
     expect(seen, "the forward slide was still running when Back was pressed").toBe(true);
     await expect(page).toHaveURL(/\/nearby$/);
     await waitForSlidesDone(page);
-    await expect(page.locator("#inspectorBody .town-tabs [aria-current='page']")).toHaveText("Nearby");
+    await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("#inspectorBody .town-tabs")).toHaveCount(0);
     await expect(page.locator("#inspectorBody")).not.toContainText("Tag number");
   });
 

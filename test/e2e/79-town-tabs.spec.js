@@ -1752,7 +1752,7 @@ test.describe("the places page (/places/)", () => {
   test("moving Nearby to Places to Walks keeps one Epping Forest Finds heading and never shows a Cancel button", async ({ page }) => {
     await open(page, "/nearby");
     await expect(page.locator(TITLE)).toHaveText("Epping Forest Finds");
-    await tabs(page).getByRole("link", { name: "Places" }).click();
+    await page.locator("#exploreToggle").click();
     await expect(page).toHaveURL(/\/places\/$/);
     await expect(page.locator("#inspectorBody .town-tab.is-on")).toHaveText("Places");
     await expect(page.locator(TITLE)).toHaveText("Epping Forest Finds");
@@ -1769,7 +1769,7 @@ test.describe("the places page (/places/)", () => {
     await expect(page.locator("#inspectorType")).toHaveText("Explore the forest and its history");
     await expect(page.locator("#inspectorBody")).not.toContainText("veteran trees");
     await expect(page.locator("#inspectorBody")).not.toContainText("free offline map");
-    await expect(page.locator("#inspectorBody .town-tab")).toHaveText(["Nearby", "Places", "Walks"]);
+    await expect(page.locator("#inspectorBody .town-tab")).toHaveText(["Places", "Walks"]);
     await expect(page.locator("#inspectorBody .town-tab.is-on")).toHaveText("Places");
     await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(0);
     expect(await page.locator("[data-forest-town]").count()).toBeGreaterThan(3);

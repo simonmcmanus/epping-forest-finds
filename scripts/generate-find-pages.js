@@ -39,7 +39,6 @@ const { listBusinessesForFilterKey, loadEvents, entryPagePath } = require("./gen
 const { slugFor } = require("./lib/category-slug.js");
 const { loadTowns, placesByTown } = require("./lib/towns.js");
 const { townCategories, townCategoryLinks } = require("./lib/town-categories.js");
-const { sectionTabsMarkup } = require("../js/section-tabs.js");
 const {
   townCategoryPlaces, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
   townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, forestCrumbMarkup, fitCrumbPill, townTabsMarkup, townAboutMarkup, townStatEntries, townNeighbours, townTagline, townSheetLineMarkup, forestSheetLineMarkup, FOREST_TOP_LEVEL_TITLE,
@@ -369,17 +368,11 @@ function staticFilterRailOnlyHtml(rules, { activeKeys = [], displayedGroup = nul
 }
 
 /**
- * The forest-wide Nearby pages (/nearby and its category pages) open with the shared Nearby | Places | Walks strip, as the live
- * screen does (js/section-tabs.js); the Walks tab is a live-only beta feature, so the static page leaves it out.
+ * The forest-wide Nearby pages (/nearby and its category pages) open directly with filters, as the live
+ * screen does. Places and beta Walks are available from the permanent Explore navigation.
  */
 function staticFilterRailHtml(rules, options) {
-  return sectionTabsMarkup({
-    current: "nearby",
-    hrefs: { places: "/places/", nearby: "/nearby", walks: "/walks" },
-    label: "Epping Forest sections",
-    walks: false,
-    escape: escapeHtml,
-  }) + staticFilterRailOnlyHtml(rules, options);
+  return staticFilterRailOnlyHtml(rules, options);
 }
 
 function categoryResultsHtml(label, content) {
@@ -1126,9 +1119,9 @@ function renderTownsIndexPage(appHtml, context) {
   const titleTag = `Places around Epping Forest | ${SITE_NAME}`;
   const description = fitDescription(`${towns.length} places around Epping Forest: ${towns.map((town) => town.name).join(", ")}. Pick one to see its places and history.`, `${towns.length} places around Epping Forest. Pick one to see its places and history.`);
   const jsonLd = { "@context": "https://schema.org", "@type": "CollectionPage", name: titleTag, description, url: canonical, isPartOf: { "@type": "WebSite", name: SITE_NAME, url: `${SITE_ORIGIN}/` } };
-  // The section tabs the app's Places panel has (forestSectionTabsHtml, js/app.js), so the folded sheet holds them from the
-  // first paint and keeps its height when the app takes over. Walks is a live-only beta feature.
-  const tabs = sectionTabsMarkup({ current: "places", hrefs: { places: "/places/", nearby: "/nearby", walks: "/walks" }, label: "Epping Forest sections", scope: "forest", walks: false, escape: escapeHtml });
+  // No strip off beta. The inert template lets the early theme script show the real two-tab
+  // strip before paint when a prior feature answer already says the reader is in the beta.
+  const tabs = `<template id="explore-beta-tabs">${require("../js/section-tabs.js").sectionTabsMarkup({ current: "places", hrefs: { places: "/places/", walks: "/walks" }, label: "Epping Forest sections", scope: "forest", walksAttrs: "data-all-walks", placesAttrs: "data-explore-forest", escape: escapeHtml })}</template>`;
   const list = `<nav class="towns-index" aria-labelledby="townsIndexHeading"><h2 id="townsIndexHeading">Pick a place</h2><ul class="towns-index-list">${towns.map((town) =>
     `<li><a class="town-link" href="${escapeHtml(townPagePathFor(town.slug))}">${town.signpost ? `<span class="town-link-icon" aria-hidden="true">${rules.appIconHtml(town.signpost).replace("<img ", '<img width="28" height="28" ')}</span>` : ""}<span>${escapeHtml(town.name)}</span></a></li>`).join("")}</ul></nav>`;
   let html = withoutShellNoscript(appHtml);

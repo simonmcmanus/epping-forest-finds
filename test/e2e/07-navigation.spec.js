@@ -280,7 +280,7 @@ test.describe("Main navigation screen-reader semantics", () => {
     await expect(current).toHaveText("Explore");
     await expect(current).toHaveAccessibleName("Explore");
     await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Nearby" })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Epping Forest sections" }).getByRole("link", { name: "Nearby" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Epping Forest sections" }).getByRole("link", { name: "Nearby" })).toHaveCount(0);
   });
 
   test("the inspector is not a live region; screen changes are announced through a short status", async ({ page }) => {
