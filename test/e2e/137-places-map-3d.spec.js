@@ -1704,7 +1704,11 @@ test.describe("The 3D Places map, real engine", () => {
       const paper = els.overlayCanvas.getContext("2d");
       const boxes = placesMapPinBoxes().filter((box) => box.x > 0 && box.y > placesMap3d.insets.top && box.x + box.w < innerWidth - placesMap3d.insets.right && box.y + box.h < innerHeight - placesMap3d.insets.bottom);
       const faces = boxes.map(({ x, y, w, h }) => [0.3, 0.5].every((k) => paper.getImageData(Math.round((x + w * k) * pixelRatio()), Math.round((y + h * 0.5) * pixelRatio()), 1, 1).data[3] > 200));
-      return { over: Number(over.zIndex) > Number(getComputedStyle(placesMapStage()).zIndex) && over.visibility === "visible" && over.opacity === "1", some: faces.length > 3, whole: faces.every(Boolean) };
+      // Given a pointer for a moment, the pins' layer is what is on top of the picture: only a neighbour's name is over it.
+      els.overlayCanvas.style.pointerEvents = "auto";
+      const onTop = boxes.every(({ x, y, w, h }) => { const top = document.elementFromPoint(x + w * 0.5, y + h * 0.5); return top === els.overlayCanvas || Boolean(top?.closest(".places-next-town")); });
+      els.overlayCanvas.style.pointerEvents = "";
+      return { over: onTop && over.visibility === "visible" && over.opacity === "1", some: faces.length > 3, whole: faces.every(Boolean) };
     });
     await expect.poll(pins).toEqual({ over: true, some: true, whole: true });
     await page.evaluate(() => { const [first] = placesMap3d.painted; placesMap3d.map.nearer(first.items.map(({ longitude, latitude }) => [longitude, latitude])); });
