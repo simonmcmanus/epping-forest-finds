@@ -1407,13 +1407,41 @@ test.describe("The 3D Places map, real engine", () => {
     }
     await expect.poll(()=>page.evaluate(()=>!!placesMap3d.map.state.localCab)).toBe(true);
     const initial=await page.evaluate(()=>placesMap3d.map.state.localCab.at);
-    await waitForFrames(page,6);
+    // Nothing is drawn by itself at rest then: each touch of the map has it draw again, and the cab is where it was.
+    const frames=()=>page.evaluate(()=>placesMap3d.map.state.frames);
+    for(let i=0;i<6;i++){
+      const before=await frames();
+      await page.evaluate(()=>placesMap3d.map.choose(null));
+      await expect.poll(frames).toBeGreaterThan(before);
+    }
     expect(await page.evaluate(()=>placesMap3d.map.state.localCab.at)).toEqual(initial);
     await page.emulateMedia({reducedMotion:"no-preference"});
     await page.mouse.move(30,30);
-    await expect.poll(()=>page.evaluate(at=>Math.hypot(...placesMap3d.map.state.localCab.at.map((v,i)=>v-at[i])),initial)).toBeGreaterThan(.001);
+    await expect.poll(()=>page.evaluate(at=>{placesMap3d.map.choose(null);return Math.hypot(...placesMap3d.map.state.localCab.at.map((v,i)=>v-at[i]));},initial)).toBeGreaterThan(.001);
     await expect.poll(()=>page.evaluate(()=>Boolean(placesMap3d.map.state.localCab?.cleaning)), {timeout:20000}).toBe(true);
     expect(await page.evaluate(()=>placesMap3d.map.spots().some(s=>/local-black-cab/.test(s.id)))).toBe(false);
+  });
+
+  test("the sheep paddock's shadows are there as soon as it is", async ({ page }) => {
+    // Shadows are drawn on a square picture of their own, and only when something on the land has changed: was that done with the paddock there?
+    await page.addInitScript(() => {
+      for (const name of ["drawElements", "drawArrays"]) {
+        const draw = WebGL2RenderingContext.prototype[name];
+        WebGL2RenderingContext.prototype[name] = function (...what) {
+          const [, , wide, high] = this.getParameter(this.VIEWPORT);
+          if (!window.__shadowed && wide === high && wide >= 2048 && typeof placesMap3d === "object" && placesMap3d.map?.state.paddock) window.__shadowed = true;
+          draw.apply(this, what);
+        };
+      }
+    });
+    await openReal(page, "/places/loughton/", { drawn: true });
+    const paddock = () => page.evaluate(() => placesMap3d.map.state.paddock);
+    for (let i = 0; i < 10 && !(await paddock()); i++) {
+      await page.evaluate(() => placesMap3d.map.nearer([[0.06300, 51.65547]]));
+      await expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving)).toBe(false);
+    }
+    await expect.poll(paddock).toBe(true);
+    await expect.poll(() => page.evaluate(() => Boolean(window.__shadowed))).toBe(true);
   });
 
   test("Loughton station stands as its shape over the whole forest without any town's shapes being asked for", async ({ page }) => {

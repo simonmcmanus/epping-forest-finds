@@ -3563,6 +3563,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         if (visible && !paddock) {
           paddock = makePaddock();
           groups[t.i].add(paddock);
+          land.stale = true;
         }
         if (paddock) show(paddock, visible);
         const closeCab = ppu >= 95 && there1 > 0.9 && !dive.on && !tale.on && !plain && !clear;

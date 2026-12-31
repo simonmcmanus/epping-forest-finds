@@ -50,3 +50,10 @@ test('the miniature cleaner only appears parked, and the cab hides for distant o
   assert.equal(cabVisible(200,1,false,false),false);
   cab.group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
 });
+
+test('the moving cab throws no shadow, as one would be left behind on the road',async()=>{
+  const {makeLocalCab}=await engine('local-cab.js');
+  const cab=makeLocalCab();
+  cab.group.traverse(o=>{if(o.isMesh)assert.equal(o.castShadow,false);});
+  cab.group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
+});
