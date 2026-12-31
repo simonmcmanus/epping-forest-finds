@@ -2,7 +2,7 @@
 // What the ahead view leaves out: the pill beside the dot for something close behind or beside the reader, and the line at the
 // top of the list when the filters hide something a lot closer. js/ahead-hint.js.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw, dragMapFrom } = require("./helpers");
 
 const FOREST = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 test.use({ geolocation: FOREST, permissions: ["geolocation"] });
@@ -195,10 +195,8 @@ test("the pill goes while the map is panned or another screen is open, and Recen
   await openAhead(page, 180, 40, { near: treeBehind(180) });
   await expect(pill(page)).toBeVisible();
   const box = await page.locator("#mapCanvas").boundingBox();
-  await page.mouse.move(box.x + 60, box.y + 60);
-  await page.mouse.down();
-  await page.mouse.move(box.x + 100, box.y + 110, { steps: 4 });
-  await page.mouse.up();
+  await dragMapFrom(page, { x: box.x + 60, y: box.y + 60 }, { x: box.x + 100, y: box.y + 110 }, { steps: 4 });
+  await page.mouse.move(box.x + 100, box.y + 110);
   await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
   await expect(pill(page)).toBeHidden();
   await page.getByRole("button", { name: "Recentre map" }).click();

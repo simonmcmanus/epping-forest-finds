@@ -1,7 +1,7 @@
 // A place picked on a phone: the walking route from You is drawn where it can be seen, however late the permission
 // or the first fix, and whatever card floats over the map.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, waitForUiToSettle, dragMapFrom } = require("./helpers");
 
 const LOUGHTON = { latitude: 51.6417, longitude: 0.0555 };
 const PUB = "carpenters-arms";
@@ -181,10 +181,8 @@ test("a first fix does not take back a map the reader has moved while waiting fo
   await phone(page, { choice: "granted", whileBooting: true });
   await openPlace(page);
   await waitForUiToSettle(page);
-  await page.mouse.move(250, 80);
-  await page.mouse.down();
-  for (let i = 1; i <= 8; i += 1) await page.mouse.move(250 - i * 12, 80 + i * 8);
-  await page.mouse.up();
+  await dragMapFrom(page, { x: 250, y: 80 }, { x: 250 - 8 * 12, y: 80 + 8 * 8 }, { steps: 8 });
+  await page.mouse.move(250 - 8 * 12, 80 + 8 * 8);
   await waitForUiToSettle(page);
   const where = () => page.evaluate(() => [state.viewport.scale, state.viewport.tx, state.viewport.ty].map(Math.round));
   const left = await where();

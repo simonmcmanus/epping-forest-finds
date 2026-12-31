@@ -4,7 +4,7 @@
 // baseline on both projects, so a visible change to any of them shows up as a diff in the PR. The
 // functional behaviour of each screen is covered by its journey spec; these only guard what it looks like.
 const { test, expect } = require("@playwright/test");
-const { useSourcePlaces, expectDimmedPinHeads, setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, openMapSetup, expandCategoryGroup } = require("./helpers");
+const { useSourcePlaces, expectDimmedPinHeads, setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, openMapSetup, expandCategoryGroup, dragMapFrom } = require("./helpers");
 
 // These specs serve their own fixtures for the place source files, so the loader reads those, not the boot file.
 test.beforeEach(async ({ page }) => { await useSourcePlaces(page); });
@@ -513,10 +513,8 @@ test.describe("Free-panned map snapshot", () => {
     await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0);
     await waitForUiToSettle(page);
     const box = await page.locator("#mapCanvas").boundingBox();
-    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.25);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.3, { steps: 6 });
-    await page.mouse.up();
+    await dragMapFrom(page, { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 }, { x: box.x + box.width * 0.2, y: box.y + box.height * 0.3 }, { steps: 6 });
+    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.3);
     await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
     // Pins are drawn for the area the map settled on, past the walking radius.
     await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null);
@@ -540,10 +538,8 @@ test.describe("Free-panned map snapshot", () => {
       await page.waitForFunction(`(${panel.ready})()`);
       await waitForUiToSettle(page);
       const box = await page.locator("#mapCanvas").boundingBox();
-      await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.2);
-      await page.mouse.down();
-      await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.25, { steps: 6 });
-      await page.mouse.up();
+      await dragMapFrom(page, { x: box.x + box.width * 0.5, y: box.y + box.height * 0.2 }, { x: box.x + box.width * 0.2, y: box.y + box.height * 0.25 }, { steps: 6 });
+      await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.25);
       await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
       await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null);
       await settle(page);
@@ -590,10 +586,8 @@ test.describe("Free-panned map snapshot", () => {
     await page.waitForFunction(() => state.compassAnimationFrame == null);
     await waitForUiToSettle(page);
     const box = await page.locator("#mapCanvas").boundingBox();
-    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.25);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.3, { steps: 6 });
-    await page.mouse.up();
+    await dragMapFrom(page, { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 }, { x: box.x + box.width * 0.25, y: box.y + box.height * 0.3 }, { steps: 6 });
+    await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.3);
     await expect(page.getByRole("button", { name: "Back to route" })).toBeVisible();
     await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1);
     await expect(page.locator("#inspector")).toBeVisible();
@@ -624,10 +618,8 @@ test.describe("Free-panned map snapshot", () => {
     await page.waitForFunction(() => tiltActive() && state.compassAnimationFrame == null);
     await waitForUiToSettle(page);
     const box = await page.locator("#mapCanvas").boundingBox();
-    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.25);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.4, { steps: 6 });
-    await page.mouse.up();
+    await dragMapFrom(page, { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 }, { x: box.x + box.width * 0.4, y: box.y + box.height * 0.4 }, { steps: 6 });
+    await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.4);
     await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
     // Zoomed out, so the receding ground the pan holds in perspective is in the frame.
     await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.3);

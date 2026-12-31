@@ -6,7 +6,7 @@
 
 const { test, expect } = require("@playwright/test");
 const { contrastOver } = require("./contrast-audit");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, sampleEvery } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, sampleEvery, dragMapFrom } = require("./helpers");
 
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 const FOREST = "save-the-forest";
@@ -1091,10 +1091,16 @@ test.describe("the walk map with a fix and a compass heading", () => {
     for (const sample of during) expect(sample, "the camera stays on the route").toEqual(before);
     // Drag the map and let go: it stays where the reader put it, never easing back to the walking ring.
     const box = await page.locator("#mapCanvas, canvas").first().boundingBox();
-    await page.mouse.move(box.x + box.width / 2, box.y + 120);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2 + 60, box.y + 160, { steps: 6 });
-    await page.mouse.up();
+    const from = await page.evaluate(({ x, y, height }) => {
+      for (let down = 120; down < height; down += 20) {
+        if (document.elementFromPoint(x, y + down) === els.canvas) return { x, y: y + down };
+      }
+      return null;
+    }, { x: box.x + box.width / 2, y: box.y, height: box.height });
+    expect(from, "some bare map to drag").not.toBeNull();
+    await dragMapFrom(page, from, { x: from.x + 60, y: from.y + 40 }, { steps: 6 });
+    await page.mouse.move(from.x + 60, from.y + 40);
+    expect(await page.evaluate(camera), "the drag moved the map").not.toEqual(before);
     const released = await page.evaluate(camera);
     const after = await sampleEvery(page, () => {}, camera, 30, 50);
     for (const sample of after) expect(sample, "the camera stays where it was left").toEqual(released);

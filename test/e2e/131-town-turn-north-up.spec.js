@@ -2,7 +2,7 @@
 // Opening a town, the all-places map or a walk with a live compass: those screens are north-up and flat, so the map turns
 // (and, in 3D, lays down) from the way it faced as part of the camera move, never in one frame. Back is one move too.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, dragMapFrom } = require("./helpers");
 
 test.use({ geolocation: { latitude: 51.6606, longitude: 0.0498, accuracy: 6 }, permissions: ["geolocation"] });
 
@@ -125,10 +125,8 @@ test("opening the all-places map from a map panned by hand turns it from the way
   await openFacing(page, "/nearby");
   await page.waitForFunction(() => loadedTowns());
   const box = await page.locator("#mapCanvas").boundingBox();
-  await page.mouse.move(box.x + 200, box.y + 100);
-  await page.mouse.down();
-  await page.mouse.move(box.x + 240, box.y + 160, { steps: 4 });
-  await page.mouse.up();
+  await dragMapFrom(page, { x: box.x + 200, y: box.y + 100 }, { x: box.x + 240, y: box.y + 160 }, { steps: 4 });
+  await page.mouse.move(box.x + 240, box.y + 160);
   await page.waitForFunction(() => state.freePan);
   // The reader turns while they look around: a panned map stays as it is.
   await page.evaluate(() => { window.__alpha = 360 - 220; });

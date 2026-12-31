@@ -3,7 +3,7 @@
 // framing, so a reader can step through a group's places one after another. The expanded view has
 // no URL of its own: the history entry carries the member keys (js/router.js) and Back rebuilds it.
 const { test, expect } = require("@playwright/test");
-const { browseBesideReader, setup, tapCanvasPoint, waitForFrames, waitForUiToSettle } = require("./helpers");
+const { browseBesideReader, setup, tapCanvasPoint, waitForFrames, waitForUiToSettle, dragMapFrom } = require("./helpers");
 
 test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
 
@@ -252,10 +252,8 @@ test.describe("Back onto an expanded group from other screens", () => {
     const box = await page.locator("#mapCanvas").boundingBox();
     const cx = box.x + box.width / 2;
     const cy = box.y + box.height / 4;
-    await page.mouse.move(cx, cy);
-    await page.mouse.down();
-    await page.mouse.move(cx + 60, cy + 20, { steps: 6 });
-    await page.mouse.up();
+    await dragMapFrom(page, { x: cx, y: cy }, { x: cx + 60, y: cy + 20 }, { steps: 6 });
+    await page.mouse.move(cx + 60, cy + 20);
     await expect.poll(() => page.evaluate(() => Boolean(state.clusterExpanded))).toBe(false);
     await waitForUiToSettle(page);
     const afterDrag = await page.evaluate(() => state.walkingDistanceMinutes);
@@ -284,10 +282,8 @@ test.describe("A group left in place stays left", () => {
       const box = await page.locator("#mapCanvas").boundingBox();
       const cx = box.x + box.width / 2;
       const cy = box.y + box.height / 4;
-      await page.mouse.move(cx, cy);
-      await page.mouse.down();
-      await page.mouse.move(cx + 60, cy + 20, { steps: 6 });
-      await page.mouse.up();
+      await dragMapFrom(page, { x: cx, y: cy }, { x: cx + 60, y: cy + 20 }, { steps: 6 });
+      await page.mouse.move(cx + 60, cy + 20);
     }
     await expect.poll(() => page.evaluate(() => Boolean(state.clusterExpanded))).toBe(false);
     await page.waitForFunction(() => state.wheelRadiusSettleTimer == null);

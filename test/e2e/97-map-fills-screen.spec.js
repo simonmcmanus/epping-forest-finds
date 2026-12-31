@@ -4,7 +4,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleCamera } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleCamera, dragMapFrom } = require("./helpers");
 
 async function open(page, urlPath) {
   await skipOnboarding(page);
@@ -117,10 +117,8 @@ test.describe("the walks map can be dragged and zoomed", () => {
       return null;
     });
     expect(from, "some bare map to drag").not.toBeNull();
-    await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
-    for (let i = 1; i <= 10; i++) await page.mouse.move(from.x + 8 * i, from.y + 6 * i);
-    await page.mouse.up();
+    await dragMapFrom(page, { x: from.x, y: from.y }, { x: from.x + 8 * 10, y: from.y + 6 * 10 }, { steps: 10 });
+    await page.mouse.move(from.x + 8 * 10, from.y + 6 * 10);
     await settleCamera(page);
     const panned = await view();
     expect(panned.tx, "dragging sideways moves the map").toBeGreaterThan(start.tx);
@@ -176,10 +174,8 @@ test.describe("a town map the reader has moved stays where they left it", () => 
       return null;
     });
     expect(from, "some bare map to drag").not.toBeNull();
-    await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
-    for (let i = 1; i <= 10; i++) await page.mouse.move(from.x + 12 * i, from.y + 9 * i);
-    await page.mouse.up();
+    await dragMapFrom(page, { x: from.x, y: from.y }, { x: from.x + 12 * 10, y: from.y + 9 * 10 }, { steps: 10 });
+    await page.mouse.move(from.x + 12 * 10, from.y + 9 * 10);
     // The baseline is taken once the drag's own aftermath (the sheet and pins settling on a slow runner) is over, so only the fix can move it.
     await waitForUiToSettle(page);
     await settleCamera(page);

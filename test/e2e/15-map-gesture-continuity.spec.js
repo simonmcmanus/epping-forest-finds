@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, waitForFrames, waitForUiToSettle, waitForNearbyListStable } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, waitForFrames, waitForUiToSettle, waitForNearbyListStable, dragMapFrom, liftMap } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
@@ -583,12 +583,9 @@ test.describe("Panning the map pauses the pins until it settles", () => {
     await waitForFrames(page, 3);
 
     const box = await page.locator("#mapCanvas").boundingBox();
-    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.3);
-    await page.mouse.down();
-    for (let i = 1; i <= 12; i += 1) {
-      await page.mouse.move(box.x + box.width * 0.5 - i * 6, box.y + box.height * 0.3 + i * 3);
-      await waitForFrames(page, 1);
-    }
+    const from = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.3 };
+    await dragMapFrom(page, from, { x: from.x - 72, y: from.y + 36 }, { steps: 12, release: false, frames: true });
+    await waitForFrames(page, 1);
     await page.evaluate(() => { window.__markerBuilds = 0; window.__pins.length = 0; requestDraw(); });
     await waitForFrames(page, 4);
     const dragging = await page.evaluate(() => ({
@@ -598,7 +595,7 @@ test.describe("Panning the map pauses the pins until it settles", () => {
       paused: markerGroupingPaused(),
       markers: buildActiveMapMarkers(worldToScreen, false).length,
     }));
-    await page.mouse.up();
+    await liftMap(page);
 
     expect(dragging.live, "a pan is not a zoom gesture").toBe(false);
     expect(dragging.paused, "but the free-panned map's pins are paused while it moves").toBe(true);

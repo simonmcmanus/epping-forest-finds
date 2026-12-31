@@ -3,7 +3,7 @@
 // ended up, not on the frames it drew on the way. The hidden "You" label and the pin groups both
 // keep frame state, so a screenshot has to start from a clean slate.
 const { test, expect } = require("@playwright/test");
-const { setup, settleMapIconsAndDraw, waitForUiToSettle, FIXTURE_TREE } = require("./helpers");
+const { setup, settleMapIconsAndDraw, waitForUiToSettle, FIXTURE_TREE, dragMapFrom } = require("./helpers");
 
 // Chosen so the "You" label has a real choice of side at the desktop and the phone framing alike. The
 // label goes beside the dot on the first of right, left, below, above that no pin covers, and the
@@ -36,10 +36,8 @@ test.describe("Settled map render", () => {
     await waitForUiToSettle(page);
     // The same drag the free-pan snapshots make: the map ends beside the "You" dot, among pins.
     const box = await page.locator("#mapCanvas").boundingBox();
-    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.25);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.3, { steps: 6 });
-    await page.mouse.up();
+    await dragMapFrom(page, { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 }, { x: box.x + box.width * 0.2, y: box.y + box.height * 0.3 }, { steps: 6 });
+    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.3);
     await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
     await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null);
   });

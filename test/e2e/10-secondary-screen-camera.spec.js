@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { goNearbyOpen, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForFrames, setup, openMapSetup, openNearby, sampleEvery } = require("./helpers");
+const { goNearbyOpen, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForFrames, setup, openMapSetup, openNearby, sampleEvery, dragMapFrom } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
@@ -372,10 +372,8 @@ test.describe("Community zoom far from the forest and a new location fix", () =>
 async function dragNearbyMap(page, dx, dy) {
   const box = await page.locator("#mapCanvas").boundingBox();
   const from = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 };
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  for (let i = 1; i <= 8; i += 1) await page.mouse.move(from.x + (dx * i) / 8, from.y + (dy * i) / 8);
-  await page.mouse.up();
+  await dragMapFrom(page, { x: from.x, y: from.y }, { x: from.x + (dx * 8) / 8, y: from.y + (dy * 8) / 8 }, { steps: 8 });
+  await page.mouse.move(from.x + (dx * 8) / 8, from.y + (dy * 8) / 8);
   // Zoomed in on the ground the pan reached, as a walker looking closely at one spot would be.
   await wheelCanvas(page, -300, true);
   await wheelCanvas(page, -300, true);
