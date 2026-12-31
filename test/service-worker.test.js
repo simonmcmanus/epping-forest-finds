@@ -2530,6 +2530,15 @@ test.describe("the homepage with no signal", () => {
     assert.equal(nextScript, "v2 /assets/home/story.js");
   });
 
+  test("the saved homepage outlives the next worker taking over", async () => {
+    const sw = await visited();
+    await (await sw.cacheStorage.open(sw.constant("HOME_CACHE_NAME"))).put("./marker", new Response("kept"));
+    await sw.dispatchLifecycle("activate");
+    sw.setNetwork(offline);
+    assert.match(await body((await sw.request("/", { mode: "navigate" })).response), /Your guide/);
+    assert.equal(await body(await (await sw.cacheStorage.open(sw.constant("HOME_CACHE_NAME"))).match("./marker")), "kept");
+  });
+
   test("a sign-in page that answers for the homepage is not kept in its place", async () => {
     const sw = await visited();
     const portal = () => new Response("<h1>Hotel wifi</h1>", { headers: { "content-type": "text/html" } });
