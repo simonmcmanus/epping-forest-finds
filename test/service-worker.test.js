@@ -2570,6 +2570,23 @@ test.describe("the homepage with no signal", () => {
     assert.equal(await body((await sw.request("/assets/home/home.js")).response), "v2 /assets/home/home.js");
   });
 
+  test("once one file of the next release does not come, no more are asked for", async () => {
+    const sw = await visited();
+    const asked = () => sw.requested.length;
+    sw.setNetwork(site("v2"));
+    let before = asked();
+    await sw.request("/", { mode: "navigate" });
+    await sw.settle();
+    const all = asked() - before;
+    await sw.request("/", { mode: "navigate" });
+    await sw.settle();
+    sw.setNetwork((url) => (new URL(url).pathname === "/" ? site("v3")(url) : offline()));
+    before = asked();
+    await sw.request("/", { mode: "navigate" });
+    await sw.settle();
+    assert.ok(asked() - before < all / 2, `${asked() - before} of ${all}`);
+  });
+
   test("the saved homepage outlives the next worker taking over", async () => {
     const sw = await visited();
     await (await sw.cacheStorage.open(sw.constant("HOME_CACHE_NAME"))).put("./marker", new Response("kept"));

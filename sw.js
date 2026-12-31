@@ -917,7 +917,7 @@ async function fetchNextHome(page) {
   const wanted = [...new Set([...held, ...shell, ...(forest.some((url) => held.has(url)) ? forest : [])])];
   const changed = [];
   const gone = [];
-  await Promise.all(Array.from({ length: PLACES_ASKED_AT_ONCE }, async () => {
+  const each = async () => {
     while (wanted.length) {
       const key = wanted.shift();
       const response = key === homeKey() ? home.clone() : await fetch(key, { cache: "no-cache" });
@@ -927,7 +927,9 @@ async function fetchNextHome(page) {
       const old = await cache.match(key, { ignoreVary: true });
       if (!old || !sameBytes(await old.arrayBuffer(), await response.clone().arrayBuffer())) changed.push([key, response]);
     }
-  }));
+  };
+  // One that does not come ends it: there is no set without it, so no more are asked for.
+  await Promise.all(Array.from({ length: PLACES_ASKED_AT_ONCE }, () => each().catch((error) => { wanted.length = 0; throw error; })));
   await writeHome(async () => {
     // A swap that is still being copied over is not thrown away.
     const old = await homeNext();
