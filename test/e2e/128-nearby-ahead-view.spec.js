@@ -24,7 +24,9 @@ const aim = (page, heading, beta = 40) => page.evaluate(([h, b]) => {
 /** The camera and the map's heading have been still for twenty frames, and no pin is mid-fade. */
 const settled = (page) => page.waitForFunction(() => {
   const v = state.viewport;
-  const key = [v.scale, v.tx, v.ty, state.compassHeading].map((n) => Number(n).toPrecision(9)).join("|");
+  // The heading is compared to a millionth of a degree: turning to north it closes on 0, where nine significant figures
+  // go on changing long after anything on screen has stopped.
+  const key = [v.scale, v.tx, v.ty].map((n) => Number(n).toPrecision(9)).concat(Number(state.compassHeading).toFixed(6)).join("|");
   const busy = state.viewportAnimationTo != null || state.headingUpEntryAnim != null || markerGroupingPaused()
     || filterPinTransitionActive() || mapPinFadeInProgress();
   window.__still = key === window.__stillKey && !busy ? (window.__still || 0) + 1 : 0;
@@ -1214,13 +1216,14 @@ for (const sheet of ["default", "minimised", "raised"]) {
   });
 }
 
-test("with large text on a narrow phone the pill for what is aside never covers the pointer or north buttons", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 640 });
-  await openAhead(page);
-  await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
-  await page.evaluate(() => window.dispatchEvent(new Event("resize")));
-  let judged = 0;
-  for (const heading of [90, 180, 270, 0]) {
+// One test for each heading, so that each has the whole of its time for one turn. Facing east the finds are ahead and
+// there is nothing aside to point to.
+for (const [heading, aside] of [[90, false], [180, true], [270, true], [0, true]]) {
+  test(`with large text on a narrow phone the pill for what is aside never covers the pointer or north buttons, heading ${heading}`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openAhead(page);
+    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+    await page.evaluate(() => window.dispatchEvent(new Event("resize")));
     await aim(page, heading);
     await settled(page);
     // The pill looks back for a clear spot, then fades across to it: wait until it has judged this pose and landed.
@@ -1235,9 +1238,7 @@ test("with large text on a narrow phone the pill for what is aside never covers 
         return { id: b.id, over: hint.left < r.right && r.left < hint.right && hint.top < r.bottom && r.top < hint.bottom };
       });
     });
-    if (!found) continue;
-    judged++;
-    expect(found.filter((b) => b.over), `heading ${heading}`).toEqual([]);
-  }
-  expect(judged, "the pill showed").toBeGreaterThan(0);
-});
+    expect(found !== null, "the pill showed").toBe(aside);
+    expect((found || []).filter((b) => b.over)).toEqual([]);
+  });
+}
