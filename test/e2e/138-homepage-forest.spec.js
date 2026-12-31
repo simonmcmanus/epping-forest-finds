@@ -1219,7 +1219,10 @@ test("in the opening every town has its name up on a wide screen, and on a phone
       const at = `${width}x${height}, ${colorScheme}`;
       const up = async () => (await state(page, "names"))[0];
       await expect.poll(async () => (await up()).length, { timeout: 30_000, message: at }).toBeGreaterThan(phone ? 6 : 11);
+      /* they are laid out again as the last of the towns comes, and some are away for that long */
+      await atRest(page);
       const names = await up();
+      expect(names.length, at).toBeGreaterThan(phone ? 6 : 11);
       expect(names.map(({ slug }) => slug), at).toContain("epping");
       const over = await page.evaluate((names) => {
         const lines = ["h1", ".hero-intro"].flatMap((of) => {
