@@ -12201,6 +12201,31 @@ test.describe("The 3D Places map's way on to the next town", () => {
     }).toEqual([]);
   });
 
+  test("in a town full of pins each neighbour's name is over them, and takes the tap", async ({ page, isMobile }) => {
+    await openReal(page, "/places/loughton/nearby/");
+    await expect.poll(async () => (await pinsOf(page)).length).toBeGreaterThan(8);
+    await expect(markers(page).first()).toBeVisible();
+    await waitForUiToSettle(page);
+    // The pins' canvas takes no pointer: given one for a moment, what is found at a point is what is painted on top there.
+    const under = () => markers(page).evaluateAll((all) => {
+      const canvas = document.getElementById("overlayCanvas");
+      canvas.style.pointerEvents = "auto";
+      const hidden = all.flatMap((el) => {
+        const r = el.getBoundingClientRect();
+        return [0.15, 0.5, 0.85].filter((part) => !el.contains(document.elementFromPoint(r.x + r.width * part, r.y + r.height / 2))).map((part) => `${el.dataset.town} at ${part}`);
+      });
+      canvas.style.pointerEvents = "";
+      return hidden;
+    });
+    expect(await under()).toEqual([]);
+    const name = markers(page).first();
+    const town = await name.getAttribute("data-town");
+    const box = await name.boundingBox();
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await (isMobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+    await expect(page).toHaveURL(new RegExp(`/places/${town}/`));
+  });
+
   test("a neighbour's name stays where it is while the reader moves the map about @desktop", async ({ page, isMobile }) => {
     await treesRaised(page);
     const where = () => markers(page).evaluateAll((all) => Object.fromEntries(all.map((el) => [el.dataset.town, el.style.transform])));
