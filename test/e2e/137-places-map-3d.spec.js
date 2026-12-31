@@ -123,6 +123,15 @@ async function open(page, path, { engine = "fake", force = true, motion = false,
   if (!asks) await page.addStyleTag({ content: "#consentBanner, #locationInviteBanner, #compassCalibrationBanner { display: none !important; }" });
 }
 
+// The engine makes the map after the page has loaded, and on a slow machine well after: waited for before anything is read off it.
+const mapThere = (page) => page.waitForFunction(() => Boolean(placesMap3d.map));
+
+// The stand-in engine can be as late, and is waited for before it is told that all is ready.
+const finishEngine = async (page) => {
+  await page.waitForFunction(() => window.__fake3d);
+  await page.evaluate(() => window.__fake3d.finish());
+};
+
 const townName = (page, slug) => page.evaluate((wanted) => loadedTownBySlug(wanted).name, slug);
 
 async function expectTownPage(page, slug) {
@@ -280,7 +289,7 @@ test.describe("The 3D Places map", () => {
       await waitForFrames(page, 20);
       await standsThere();
       await expect(page).toHaveURL(/\/places\/loughton\/$/);
-      await page.evaluate(() => window.__fake3d.finish());
+      await finishEngine(page);
       await expectTownPage(page, "loughton");
       await expect(picture).toHaveCount(0);
       await tab(page, "Nearby").click();
@@ -6621,7 +6630,7 @@ test.describe("A town comes up at once", () => {
     expect(await page.evaluate(() => placesMapCovering())).toBe(false);
     await goTo(page, "/places/epping/");
     await expect.poll(still).toBe("epping");
-    await page.evaluate(() => window.__fake3d.finish());
+    await finishEngine(page);
     await expectTownPage(page, "epping");
     await expect(page.locator(".places-map-still")).toHaveCount(0);
   });
@@ -7287,7 +7296,7 @@ test.describe("The 3D Places map, straight from the homepage's forest", () => {
     await page.evaluate(() => sessionStorage.setItem("ff-from-forest", "loughton"));
     await open(page, "/places/loughton/", { force: false, motion: true, hold: true });
     await expect(page.locator(".places-map-still.is-up img")).toHaveAttribute("src", /\/town-loughton-/);
-    await page.evaluate(() => window.__fake3d.finish());
+    await finishEngine(page);
     await expectTownPage(page, "loughton");
     await expect(page.locator(".places-map-still")).toHaveCount(0);
     expect((await calls(page)).filter((call) => /^(open|enter)/.test(call))).toEqual(["enter:loughton"]);
@@ -7504,7 +7513,7 @@ test.describe("A town's page from its first paint", () => {
     release();
     await booted(page);
     await expect(page.locator(".map-wait-pill.is-there")).toHaveText("Growing Loughton");
-    await page.evaluate(() => window.__fake3d.finish());
+    await finishEngine(page);
     await expect(page.locator(".places-map-still")).toHaveCount(0);
     // The picture is gone a frame before the note of that frame is written.
     await expect.poll(async () => (await frames(page)).at(-1).live).toBe(true);
@@ -7564,7 +7573,7 @@ test.describe("A town's page from its first paint", () => {
     await expect(page.locator(".map-wait-pill.is-there")).toHaveText("Growing Loughton");
     await expect(card).toBeHidden();
     const { x, y, width, height } = await page.locator(".places-map-still img").boundingBox();
-    await page.evaluate(() => window.__fake3d.finish());
+    await finishEngine(page);
     await expect(page.locator(".places-map-still")).toHaveCount(0);
     await expect(card).toBeVisible();
     const seen = await frames(page);
@@ -9432,7 +9441,7 @@ test.describe("The question about location on /places/", () => {
   test("a first visit to /places/ asks about location once the forest has stood, and asks the phone nothing before a tap @desktop", async ({ page }) => {
     await open(page, "/places/", { asks: true, hold: true, motion: true });
     await expect(card(page)).toBeHidden();
-    await page.evaluate(() => window.__fake3d.finish());
+    await finishEngine(page);
     await expectForest(page);
     await expect(card(page)).toBeVisible();
     await expect(page.locator("#consentBannerTitle")).toHaveText("Allow location & cookies");
@@ -10171,10 +10180,13 @@ test.describe("The panel for a bus or a stop", () => {
   const panel = (page) => page.locator(".transit-screen");
   const unavailable = "Live times are not available right now.";
   // The stop rows of a bus lead somewhere where the map knows the stop: the engine's part, stood in for.
-  const stopsOnLand = (page) => page.evaluate((stops) => {
-    placesMap3d.map.busStops = () => stops.map(([stop, name]) => ({ stop, name, town: "loughton", at: [1, 1] }));
-    placesMap3d.map.toStop = () => Boolean(placesMap3d.mode === "forest");
-  }, BUS_20);
+  const stopsOnLand = async (page) => {
+    await mapThere(page);
+    await page.evaluate((stops) => {
+      placesMap3d.map.busStops = () => stops.map(([stop, name]) => ({ stop, name, town: "loughton", at: [1, 1] }));
+      placesMap3d.map.toStop = () => Boolean(placesMap3d.mode === "forest");
+    }, BUS_20);
+  };
 
   async function shot(page, name) {
     await waitForUiToSettle(page);
@@ -10725,7 +10737,10 @@ test.describe("An engine of another release than the app's script", () => {
 });
 
 test.describe("The 3D Places map's bridges over the railway", () => {
-  const bridge = (page, name) => page.evaluate((wanted) => placesMap3d.map.state.bridges.find((b) => b.name === wanted && b.how === "over") || null, name);
+  const bridge = async (page, name) => {
+    await mapThere(page);
+    return page.evaluate((wanted) => placesMap3d.map.state.bridges.find((b) => b.name === wanted && b.how === "over") || null, name);
+  };
 
   test("Theydon Bois's main road goes over the railway on a deck above the track @desktop", async ({ page }) => {
     await open(page, "/places/theydon-bois/", { engine: "real" });
@@ -12266,6 +12281,7 @@ test.describe("The 3D Places map, the front of an open building", () => {
 // A station's building stands beside its line, not on its pin: opening its place frames the building as it is drawn.
 test("opening a station's place puts its building in the middle of the clear part of the map", async ({ page }) => {
   await open(page, "/nearby#place=id:node/6353329614", { engine: "real" });
+  await mapThere(page);
   await expect.poll(() => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "station-loughton")?.seen), { timeout: 60000 }).toBe(true);
   await expect.poll(() => page.evaluate(() => {
     const { width, height } = placesMapStage().getBoundingClientRect();
