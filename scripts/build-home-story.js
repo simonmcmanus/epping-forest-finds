@@ -6,7 +6,7 @@
  * index.html) and the files its 3D forest reads once it starts, in assets/home/story/:
  *   grid.json   the places, veteran trees (also by type and by estimated age) and water in a compact grid, for the signs
  *   towns.json  each town's places by filter group, and its public and protected trees, for the filters' figures of a town
- *   walks.json  the lines that the forest draws, in the order of STORY_WALKS: { id, stops, line } for each of the walks that go by (to within 3 m, and round the ponds as they are drawn).
+ *   walks.json  the lines that the forest draws, in the order of STORY_WALKS: { id, stops, line } for one whose route is shown (DRAWN; to within 3 m, and round the ponds as they are drawn), and { id, name, at, cell } for the others.
  *               All else of the walks is in index.html
  *   stills.json where the town lies in each of the app's still pictures of one, copied from js/places-town-still.js, so that the
  *               page can end on the very picture that the app begins with
@@ -58,17 +58,14 @@ const ABOUT = {
   "royal-hunting-forest": "Past Henry VIII's hunting lodge to Connaught Water.",
 };
 const STORY_WALKS = Object.keys(ABOUT);
-// What the map calls each stop of these as their lines come there, by its name in the walks data, in no more than so many characters. A station has no sign, only its pin.
+// The walks whose route the map shows, and what it calls each stop of one as its line comes there, by its name in the walks data, in no more than so many characters. A station has no sign, only its pin.
 const SHORT = {
   "save-the-forest": { "Lopping Hall": "Lopping Hall", "St John's churchyard: Willingale plaque": "Willingale plaque", "Loughton Camp": "Loughton Camp" },
-  "turpins-trail": { "King's Oak": "King's Oak", "Thomas Morris shooting spot": "Morris shooting", "Turpin's Cave tradition": "Turpin's Cave", "Loughton Camp": "Loughton Camp", "Kate's Cellar": "Kate's Cellar" },
-  "loughton-pub-trail": { "The Victoria Tavern": "Victoria Tavern", "Gardeners Arms": "Gardeners Arms", "The Foresters Arms": "Foresters Arms", "Robin Hood": "Robin Hood", "The Hollybush": "The Hollybush" },
-  "royal-hunting-forest": { "The Royal Forest": "The Royal Forest", "Queen Elizabeth's Hunting Lodge": "Hunting Lodge", "Connaught Water": "Connaught Water" },
 };
+const DRAWN = Object.keys(SHORT);
 const NAME_LONG = 18;
-// As they go by on the walks card, and after them comes the one that is picked (ROUND): the order with the shortest way for the camera from Loughton to that, which test/home-story.test.js
-// works out from where they lie. It is the only place that has it.
-const FEATURED = ["royal-hunting-forest", "loughton-pub-trail", "save-the-forest", "turpins-trail"];
+// As they go by on the walks card: the one whose route is drawn comes first, and after them comes the one that is picked (ROUND). It is the only place that has the order.
+const FEATURED = ["save-the-forest", "royal-hunting-forest", "loughton-pub-trail", "turpins-trail"];
 // A walk that had a stop of its own is still found by the name of that in an old link.
 const NAMES = { "royal-hunting-forest": "chingford" };
 /* The walk that is picked from them, one of the app's own: the reader is taken round it to meet the veteran trees. What its card says of it */
@@ -417,8 +414,8 @@ function shortNames({ id, stops }) {
   if (left.size) throw new Error(`The walk "${id}" has no stop "${[...left.keys()].join('", "')}" (SHORT, scripts/build-home-story.js)`);
   return names;
 }
-/** What the forest needs of them: the line of each, and the places of its stops, each with its short name. */
-const drawnWalks = (walks) => walks.map((w) => ({ id: w.id, stops: ownStops(w).map(([lon, lat], i) => [lon, lat, ...(shortNames(w)[i] ? [shortNames(w)[i]] : [])]), line: w.line }));
+/** What the forest needs of them. One that it draws: its line, and the places of its stops, each with its short name. Of any other it shows only the name, with its badge, where it sets out. */
+const drawnWalks = (walks) => walks.map((w) => (!DRAWN.includes(w.id) ? { id: w.id, name: w.name, at: w.stops[0].slice(0, 2), cell: BADGE_CELLS[w.id] } : { id: w.id, stops: ownStops(w).map(([lon, lat], i) => [lon, lat, ...(shortNames(w)[i] ? [shortNames(w)[i]] : [])]), line: w.line }));
 
 /** The app's own walking routes to the pastures (js/routing.js over the local paths and roads). */
 function buildCowRoutes(root) {
@@ -565,7 +562,7 @@ const badge = (w) => `<i class="walk-badge" style="--col:${BADGE_CELLS[w.id]}"><
 const stopItem = ([, , name, { pub, tells } = {}]) => `<li${pub ? ' class="pub"' : ""}><span class="stop-name">${escapeHtml(name)}</span>${tells ? `<span class="tells">. ${escapeHtml(tells)}</span>` : ""}</li>`;
 
 /** What a walk earns: a coin for each of its trees that is checked, in signs and, for a screen reader, in words. */
-const pays = ({ trees = [] }) => (trees.length ? ` <span class="pays"><img src="${DIR}/coin-front.webp" width="20" height="20" loading="lazy" alt=""><b aria-hidden="true">+${trees.length}</b><span class="visually-hidden">${trees.length === 1 ? "1 coin" : `${trees.length} coins`} to win</span></span>` : "");
+const pays = ({ trees = [] }) => (trees.length ? ` <span class="pays"><img src="${DIR}/coin-front.webp" width="20" height="20" loading="lazy" alt=""><b aria-hidden="true">+${trees.length}</b><span class="visually-hidden">${trees.length === 1 ? "1 coin" : `${trees.length} coins`} to earn</span></span>` : "");
 
 /** The trees that pay, after a walk's stops. */
 function treeList(w) {
@@ -573,7 +570,7 @@ function treeList(w) {
   if (!trees.length) return [];
   const [these, each] = trees.length === 1 ? ["this tree", "it"] : ["these trees", "each"];
   return [
-    `      <p class="trees-say">Check ${these} by the way and win a coin for ${each}:</p>`,
+    `      <p class="trees-say">Verify ${these} by the way to earn a coin for ${each}:</p>`,
     `      <ul class="coin-trees">${trees.map(([, , kind, tag]) => `<li>${escapeHtml(kind)}, tag ${tag}</li>`).join(" ")}</ul>`,
   ];
 }
@@ -585,14 +582,14 @@ const isRound = (w) => w.stops.length > 2 && w.stops[0].join() === w.stops.at(-1
 const ownStops = (w) => w.stops.slice(0, isRound(w) ? -1 : undefined);
 /**
  * All that the page has of a walk: its badge with its name, what there is to see on it, its length, stops and what it earns, and its stops and trees in a list. All but the list goes by on its card
- * (story.js), and all of it is for a screen reader and on paper. `n` is its place in walks.json.
+ * (story.js), and all of it is for a screen reader and on paper. `n` is its place in walks.json, and `names` how many of its stops have a name on the map, for one whose route is drawn there.
  */
 function wayOf(walks, w) {
   const colours = walkColours();
   const n = walks.indexOf(w);
   const stops = ownStops(w);
   return [
-    `  <div class="walk-way" data-way="${escapeHtml(w.id)}"${NAMES[w.id] ? ` id="${NAMES[w.id]}"` : ""} data-n="${n}" data-names="${shortNames(w).filter(Boolean).length}" style="--walk:${colours[n % colours.length]}">`,
+    `  <div class="walk-way" data-way="${escapeHtml(w.id)}"${NAMES[w.id] ? ` id="${NAMES[w.id]}"` : ""} data-n="${n}"${DRAWN.includes(w.id) ? ` data-names="${shortNames(w).filter(Boolean).length}"` : ""} style="--walk:${colours[n % colours.length]}">`,
     `    <div class="walk-named">${badge(w)}<div><h3 id="way-${escapeHtml(w.id)}">${escapeHtml(w.name)}</h3>${about(ABOUT[w.id])}<p><span class="long">${lengthOf(w)}${isRound(w) ? " round" : ""}, ${stops.length} stops</span>${pays(w)} <span class="beta">Beta</span></p></div></div>`,
     '    <div class="walk-list">',
     ...wayThere(w),
@@ -811,7 +808,7 @@ function sync({ check = false, root = ROOT } = {}) {
   return { stale };
 }
 
-module.exports = { lineOf, sync, updateElements, build, updatePage, simplify, ageEstimator, buildWalks, walkFacts, BADGE_CELLS, FEATURED, STORY_WALKS, ABOUT, meet, MEET, ROUND, buildRound, shortNames };
+module.exports = { lineOf, sync, updateElements, build, updatePage, simplify, ageEstimator, buildWalks, walkFacts, BADGE_CELLS, FEATURED, DRAWN, STORY_WALKS, ABOUT, meet, MEET, ROUND, buildRound, shortNames };
 
 if (require.main === module) {
   const check = process.argv.includes("--check");

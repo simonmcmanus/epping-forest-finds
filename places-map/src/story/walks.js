@@ -155,7 +155,7 @@ export function walks({ W, scene, night, cam, size, phone, roof = () => null }) 
 
   /* The page may look at a walk before it has handed them over. There is nothing to remember of it then */
   function route(id) {
-    if (!routes.has(id) && list[id]) {
+    if (!routes.has(id) && list[id]?.line) {
       const it = laid(W, list[id]);
       /* where each of its buildings stands is known from now on, for the view of it */
       for (const { m } of it?.stops || []) if (m) seat(W, m);
@@ -179,11 +179,12 @@ export function walks({ W, scene, night, cam, size, phone, roof = () => null }) 
     const it = { id, route: route(id), by: passing(route(id)), age: asked - WAIT, on: plain ? 0 : 1, dusk: night.value > 0.5 ? 1 : 0, head: 0, stops: [] };
     it.bare = plain;
     it.off = plain ? 0 : OFF;
-    it.pace = plain ? calling(it.route, how, GOING) : paced(it.route, quick);
+    const sets = how?.begins ?? GOING;
+    it.pace = plain ? calling(it.route, how, sets) : paced(it.route, quick);
     if (plain) {
       it.age = 0;
       const { calls } = it.pace;
-      it.sets = calls[0] ?? GOING;
+      it.sets = calls[0] ?? sets;
       it.stops = it.route.stops.map((stop, i) => ({ ...stop, order: 62 + i / 100, what: `stop ${i + 1}`, draw: () => pinPicture(i + 1, night.value > 0.5 ? 1 : 0), from: calls[i], until: stop.name && (calls[i + 1] !== undefined ? calls[i + 1] - OUT : calls[i] + STAYS), there: 0 }));
       it.ends = Math.max(it.pace.ends, ...it.stops.map(({ until }) => until || 0)) + GROWS;
       for (const stop of it.stops) naming(stop);
@@ -334,7 +335,7 @@ export function walks({ W, scene, night, cam, size, phone, roof = () => null }) 
       if (now?.id === id) end();
       rule();
     },
-    /* The page has gone to that walk, or to none with -1. `as`: { quick }, or { bare: true, from, each, room } for one that goes by with its stops (`calling`), whose names keep between the two edges of `room`, in pixels
+    /* The page has gone to that walk, or to none with -1. `as`: { quick }, or { bare: true, from, each, begins, room } for one that goes by with its stops (`calling`), the line of which sets out after `begins` seconds where none of them has a name, and whose names keep between the two edges of `room`, in pixels
        across the screen. With `again` it goes by once more */
     pick(id, as = {}) {
       bare = !!as.bare;

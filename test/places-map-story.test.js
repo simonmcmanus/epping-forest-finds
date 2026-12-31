@@ -26,7 +26,8 @@ const forest = () => (world ||= engine("world.js").then(({ buildWorld }) => {
 }));
 
 // Walks as the page hands them over: three of its own, all the others, and one that is nowhere near the land; and what the page itself has.
-const PAGE_WALKS = JSON.parse(fs.readFileSync(path.join(ROOT, "assets/home/story/walks.json"), "utf8"));
+/* four real walks with their stops, short ones and long ones: the page itself has the route of the first of them only */
+const PAGE_WALKS = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/homepage-walks.json"), "utf8"));
 const FEATURED = ["turpins-trail", "royal-hunting-forest", "loughton-pub-trail"];
 function handed() {
   const lead = FEATURED.map((id) => real.find((walk) => walk.id === id));
@@ -1785,7 +1786,7 @@ test("the app's stand-in for the story answers everything that the story does fo
   assert.deepEqual([quiet.kerb, typeof real.kerb], [null, "function"]);
   for (const [name, value] of Object.entries(quiet)) if (name !== "kerb") assert.equal(typeof real[name], typeof value, name);
   // And the other way round: all that the stand-in leaves out is what only the homepage asks for. (Object.keys reads no getter.)
-  assert.deepEqual(Object.keys(real).filter((name) => !(name in quiet)), ["wake", "ahead", "look", "rested", "aim", "drop", "few", "light", "walks", "stroll", "ways", "sights", "veterans", "herds", "far", "cheer", "met", "stops", "tag", "point", "streets"]);
+  assert.deepEqual(Object.keys(real).filter((name) => !(name in quiet)), ["wake", "ahead", "look", "rested", "aim", "drop", "few", "first", "light", "walks", "stroll", "ways", "sights", "veterans", "herds", "far", "cheer", "met", "stops", "signed", "tag", "point", "streets"]);
 });
 
 test("every stop of the story has a view to go to, on a phone and on a desktop", async () => {

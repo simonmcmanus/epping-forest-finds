@@ -20,6 +20,7 @@ import { nearby } from './near.js';
 import { PUSHED, drop } from './drop.js';
 import { OVER as MET, plate, veterans } from './veterans.js';
 import { NEVER } from './walk-lines.js';
+import { walkNames } from './walk-names.js';
 import { walks } from './walks.js';
 import { HOLD, LATER, NAME, wave } from './wave.js';
 
@@ -114,6 +115,7 @@ export const storyApi = (tale, touched, drive) => ({
   tag: () => tale.tag(),
   met: (i) => tale.met(i),
   stops: () => tale.stops(),
+  signed: () => tale.signed(),
   /* a tree has been checked: the veteran tree of this number, or the tagged one for 'tag' */
   cheer(which) {
     tale.cheer(which);
@@ -343,6 +345,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   /* the top of a building as it is drawn right now */
   const roof = (m) => (m.mesh?.visible ? [m.q[0], Math.max(0, m.pop) * m.H * m.size * (m.solid?.on ? (m.solid.shape.size ?? SHAPE_SIZE) : 1), m.q[1]] : null);
   const strolls = walks({ W, scene, night, cam, size, phone, roof });
+  const signed = walkNames({ scene, night, cam, size, phone, badges: `${BASE}walk-badges.webp` });
   /* The way to each herd, once the page has handed over the ways: worked out only once, until the herds have been laid out again. The one that is gone to is laid on the land.
      Until the ways have come, or if they never do, the herds are told of all the same, with no distance: the camera goes to the forest's own then too, so it has to be the first of them */
   let ways = null;
@@ -774,7 +777,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     }
   }
 
-  const objects = () => [oak, beat?.ring, beat?.tag, ...others.objects(), ...strolls.objects(), ...[...flags, ...[...marks, ...lots].flatMap((m) => m.cards || [])].flatMap((f) => f.objects())].filter(Boolean);
+  const objects = () => [oak, beat?.ring, beat?.tag, ...others.objects(), ...strolls.objects(), ...signed.objects(), ...[...flags, ...[...marks, ...lots].flatMap((m) => m.cards || [])].flatMap((f) => f.objects())].filter(Boolean);
 
   return {
     get on() {
@@ -889,6 +892,8 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     drop: falls,
     /* a town's name with no place that is clean and near enough for this is left out */
     few: FEW,
+    /* except the largest of the towns at the forest's far end, which nobody is to miss */
+    first: ['epping'],
     /* the trees of a town make way from the first frame, and need no other shader for it later */
     dress: (mesh) => dress(mesh, false, trod, glade, facing, met, falls),
     apart: (h) => apart(h),
@@ -964,12 +969,17 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       list = read = null;
       away();
     },
-    /* `list`: [{ line: [[lon, lat, gap]], stops }]. None is drawn before it is picked: one at a time, or -1 for none */
+    /* `list`: [{ line: [[lon, lat, gap]], stops }], or { name, at, cell } for one that only has its name on the map (walk-names.js). None is drawn before it is picked: one at a time, or -1 for none, and
+       then `how.names` has the names of those there */
     walks(list) {
       strolls.take(list);
+      signed.take(list);
       if (looking) reframe();
     },
-    stroll: strolls.pick,
+    stroll(id, how = {}) {
+      strolls.pick(id, how);
+      signed.call(how.names, how);
+    },
     ways(list) {
       ways = list;
       found = new WeakMap();
@@ -1017,6 +1027,8 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
         return { n, at: [((q.x + 1) / 2) * w, ((1 - q.y) / 2) * h], there };
       });
     },
+    /* the names over walks that are up: those of the stops of the one that is drawn, and of walks themselves. { name, box: [left, top, right, foot] on the stage } */
+    signed: () => [...strolls.names, ...signed.names],
     /* where the tag and the foot of its tree are on the stage, and how wide the tag is there */
     tag() {
       if (!beat?.at || !beat.tag.visible) return null;
@@ -1051,8 +1063,9 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       const told = others.step(dt, round, (town) => woods(town)?.giant.value.y || 0, part.met?.on, part.met?.share || 0, dive.on ? 0 : 1, halted);
       const flagged = [flagging(dt, there), marking(dt, there), finding(dt, there)].some(Boolean);
       const walked = strolls.step(dt, there, dist, calm(), halted, trail);
+      const called = signed.step(dt, there, halted || calm());
       trees(halted || calm());
-      return tagged || told || flagged || walked || !!waking || !!later;
+      return tagged || told || flagged || walked || called || !!waking || !!later;
     },
     /* what only this draws goes back to the graphics card, and is sent again when it is next drawn */
     release() {
@@ -1067,6 +1080,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       dead = true;
       this.release();
       strolls.dispose();
+      signed.dispose();
       for (const f of [...flags, ...[...marks, ...lots].flatMap((m) => m.cards || [])]) f.drop();
       flags = [];
       marks = [];

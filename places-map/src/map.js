@@ -636,6 +636,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       trainNear: fleet.near,
       pointed: () => (dive.on || up ? null : hover || press),
       few: tale.few,
+      first: tale.first,
+      room: () => host.room?.() || null,
       called: tale.called,
     });
     /* onto the graphics card one a frame */
