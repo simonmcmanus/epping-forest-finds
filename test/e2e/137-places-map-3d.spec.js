@@ -603,7 +603,7 @@ const foldButton = (page) => page.getByRole("button", { name: "Show or hide the 
 test.describe("Explore and the panel's fold button on a phone", () => {
   const exploreFrom = async (page, when, get) => {
     await get();
-    await page.locator("#nearbyToggle").click();
+    await page.locator("#exploreToggle").click();
     await expectFolded(page, when);
     await expect(page.locator("#inspectorTitle"), when).toHaveText("Epping Forest Finds");
   };
@@ -642,7 +642,7 @@ test.describe("Explore and the panel's fold button on a phone", () => {
     test(`choosing a section tab on the folded panel opens it, with the ${map} map`, async ({ page }) => {
       await open(page, "/places/", options);
       for (const name of ["Nearby", "Walks"]) {
-        await page.locator("#nearbyToggle").click();
+        await page.locator("#exploreToggle").click();
         await expectFolded(page, name);
         await page.locator("#inspectorBody .town-tabs").getByRole("link", { name }).click();
         await expect(page.locator("#inspector")).not.toHaveClass(/minimized/);
@@ -694,7 +694,7 @@ test.describe("Explore and the panel's fold button on a phone", () => {
     test.skip(isMobile, "a panel beside the map");
     await open(page, "/places/");
     await search(page)();
-    await page.locator("#nearbyToggle").click();
+    await page.locator("#exploreToggle").click();
     await expectForest(page);
     await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     await expect(page.locator("#inspector")).not.toHaveClass(/minimized/);
@@ -2678,7 +2678,7 @@ test.describe("The 3D Places map in the reader's hands", () => {
     expect((await look(page)).dist).toBeLessThan(whole.dist * 0.8);
     await page.mouse.click(near.at[0], (near.at[1] + near.top[1]) / 2);
     await film(page, atPlace("loughton"), 200);
-    await page.locator("#nearbyToggle").click();
+    await page.locator("#exploreToggle").click();
     await film(page, onForest, 200);
     expect((await look(page)).dist).toBeCloseTo(whole.dist, 0);
     await expect(pill(page)).toBeHidden();
@@ -9007,7 +9007,7 @@ test.describe("A town chosen in the homepage's forest", () => {
 
 test.describe("The Explore tab with the 3D map", () => {
   test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
-  const explore = (page) => page.locator("#nearbyToggle");
+  const explore = (page) => page.locator("#exploreToggle");
   const tapExplore = async (page) => {
     await expect(explore(page)).toHaveAttribute("href", "/places/");
     await explore(page).click();

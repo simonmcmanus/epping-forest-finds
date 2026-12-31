@@ -167,7 +167,6 @@ function placesMapShows() { return map3dPreferenceOn() && !placesMap3d.failed &&
 // The Explore tab then leads to the forest (js/nav.js), and its address says where it leads, for a new tab. Not while the
 // engine could not be fetched.
 function placesMapExplores() { return placesMapShows() && !placesMapNoEngine(); }
-function placesMapExploreLink() { els.nearbyToggle?.setAttribute("href", placesMapExplores() ? "/places/" : NEARBY_PATH); }
 
 // Whether the Community screen is open: it is the forest, with the reader's own pins.
 function placesMapMine() { return typeof communityScreenOpen === "function" && communityScreenOpen(); }
@@ -466,7 +465,6 @@ function placesMapSync({ rising = false } = {}) {
   const tap = s.tap;
   s.tap = null;
   if (typeof nav3dSync === "function") nav3dSync();
-  placesMapExploreLink();
   placesMapWantsLayers();
   if (!map3dPreferenceOn()) { placesMapAwake(); placesMapStillOff("forest"); placesMapRemove(); return; }
   const screen = placesMapScreen();
@@ -2153,7 +2151,6 @@ async function placesMapBuild() {
   }
   s.loading = false;
   if (typeof offline3dSignal === "function") offline3dSignal();
-  placesMapExploreLink();
   placesMapWantsLayers();
   if (s.map || s.still) placesMapSync();
   // 3D navigation is waiting for it, and hears of a failure with the next paint.

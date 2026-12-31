@@ -3808,7 +3808,7 @@ function setNavScreenActive(current = null, { preserveHighlight = false } = {}) 
   const keepPressingTarget = previewTarget && (previewTarget === current || (preserveHighlight && !current))
     ? previewTarget
     : null;
-  [els.nearbyToggle, els.searchToggle, els.settingsToggle, els.reportToggle].forEach((el) => {
+  [els.nearbyToggle, els.exploreToggle, els.searchToggle, els.settingsToggle, els.reportToggle].forEach((el) => {
     if (!el) return;
     el.classList.toggle("screen-active", el === current);
     if (el !== keepPressingTarget) el.classList.remove("nav-pressing");

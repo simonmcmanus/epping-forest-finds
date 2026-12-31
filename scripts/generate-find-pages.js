@@ -118,6 +118,11 @@ const APP_INSPECTOR_TYPE = '<p id="inspectorType" class="type"></p>';
 // `typeLine` mirrors overviewHeadingText()'s own default-location phrasing (DEFAULT_LOCATION is
 // always the origin at build time), already folding in the "measuring from High Beach, not you"
 // fact that used to be its own separate sentence further down the page.
+function markExploreNav(html) {
+  html = replaceOnce(html, '<a id="nearbyToggle" href="/nearby" class="close nearby-toggle screen-active" aria-current="page">', '<a id="nearbyToggle" href="/nearby" class="close nearby-toggle">', "Nearby nav idle on Places");
+  return replaceOnce(html, '<a id="exploreToggle" href="/places/" class="close explore-toggle">', '<a id="exploreToggle" href="/places/" class="close explore-toggle screen-active" aria-current="page">', "Explore nav current on Places");
+}
+
 function inspectorHeadingHtml(html, rules, heading, typeLine, titleText = null, typeHtml = null) {
   html = replaceOnce(
     html,
@@ -924,7 +929,7 @@ function renderTownCategoryPage(appHtml, context) {
   }
   html = customizeConsentBannerText(html, `Enable location to see how far each is from you and get walking directions`);
   // The Nearby page is a tab of the town page, so the app keeps it as it does the town page itself, not behind placeholders.
-  return titleAsH1(nearby ? markServerRenderedTown(html, town) : html);
+  return titleAsH1(markExploreNav(nearby ? markServerRenderedTown(html, town) : html));
 }
 
 /**
@@ -1085,7 +1090,7 @@ function renderTownHubPage(appHtml, context) {
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = townSheetHeader(html, town, rules);
   html = customizeConsentBannerText(html, `Enable location to see how far each place is from you`);
-  return titleAsH1(markServerRenderedTown(html, town));
+  return titleAsH1(markExploreNav(markServerRenderedTown(html, town)));
 }
 
 /** Writes places/<town>/index.html for every town. Returns the slugs written. */
@@ -1136,7 +1141,7 @@ function renderTownsIndexPage(appHtml, context) {
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, tabs + list, "initial inspector empty-state paragraph");
   html = forestHeadingHtml(html, rules, "Places");
-  return titleAsH1(html);
+  return titleAsH1(markExploreNav(html));
 }
 
 /** Writes places/index.html. Returns the number of towns listed. */

@@ -421,9 +421,9 @@
   --nav-bar-shadow-small: 0 1px 0 rgba(255, 255, 255, 0.9) inset, var(--inspector-shadow-small);
   --nav-ink: #545b63;
   display: grid;
-  /* Back (.nav-back) is the first cell. Its column is always reserved, enabled or not, so the four tabs
+  /* Back (.nav-back) is the first cell. Its column is always reserved, enabled or not, so the five tabs
      never move when Back appears or goes. */
-  grid-template-columns: 44px repeat(4, minmax(0, 1fr));
+  grid-template-columns: 44px repeat(5, minmax(0, 1fr));
   /* Radii nest: outer 24px less the 1px border less the 7px padding leaves 16px for the tabs and the
      shared highlight (--nav-tab-radius). The padding also feeds --nav-bar-h (css/base.css). */
   --nav-tab-radius: 16px;
@@ -740,6 +740,8 @@ button.search-screen-toggle {
 
 /* The tabs sit edge to edge, so the browser's default outline (2px out, dark blue) spills onto
    the next tab. Keep the keyboard ring inside its own tab instead. */
+a.nearby-toggle:focus-visible,
+a.explore-toggle:focus-visible,
 a.search-screen-toggle:focus-visible,
 a.settings-toggle:focus-visible {
   outline: 2px solid var(--nav);
@@ -899,17 +901,17 @@ button.settings-toggle.has-update::after {
 
 .inspector-actions .nav-label {
   /* Grows with the reader's text size only as far as the narrowest column has room for. */
-  font-size: min(0.6875rem, 3.25vw);
+  font-size: min(0.6875rem, 3vw);
   font-weight: 600;
   line-height: 1.3;
   letter-spacing: -0.05px;
   white-space: nowrap;
 }
 
-/* On the narrowest phones the Back column is narrower (26px) so the four tabs keep their room. */
-@media (max-width: 320px) {
+/* On narrow phones the Back column is narrower (26px) so the five tabs keep their room. */
+@media (max-width: 360px) {
   .inspector-actions {
-    grid-template-columns: 26px repeat(4, minmax(0, 1fr));
+    grid-template-columns: 26px repeat(5, minmax(0, 1fr));
   }
 
   .inspector-actions > .nav-back .nav-icon {
@@ -936,10 +938,16 @@ button.settings-toggle.has-update::after {
 
 }
 
+/* Community is the widest label; keep it within the 52–62px phone tab at enlarged text sizes. */
+@media (max-width: 430px) {
+  .inspector-actions #reportToggle .nav-label { font-size: min(0.65rem, 2.65vw); letter-spacing: -0.2px; }
+}
+
 /* Up to 340px the bold active label (Community) does not fit the roughly 60px tab at 0.6875rem, so the labels tighten. */
 @media (max-width: 340px) {
-  .inspector-actions .nav-label {
-    font-size: min(0.625rem, 3.25vw);
+  .inspector-actions .nav-label,
+  .inspector-actions #reportToggle .nav-label {
+    font-size: min(0.625rem, 3vw);
     letter-spacing: -0.6px;
   }
 }

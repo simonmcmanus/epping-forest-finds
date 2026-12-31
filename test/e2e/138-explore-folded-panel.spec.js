@@ -68,3 +68,38 @@ test("snapshot: Explore with its panel folded", async ({ page }) => {
   await folded(page);
   await expect(page).toHaveScreenshot("explore-folded.png");
 });
+
+for (const width of [320, 390]) {
+  test(`primary Nearby and Explore are distinct and fit a ${width}px phone`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await gotoAndWaitForMap(page, "/places/");
+    await folded(page);
+    if (await page.locator("#consentBannerDecline").isVisible()) await page.locator("#consentBannerDecline").click();
+    const nearby = page.locator("#nearbyToggle"), explore = page.locator("#exploreToggle");
+    await expect(explore).toHaveAttribute("href", "/places/");
+    await expect(nearby).toHaveAttribute("href", "/nearby");
+    await expect(explore).toHaveAttribute("aria-current", "page");
+    await expect(page.locator(".inspector-actions > a")).toHaveCount(5);
+    for (const screen of ["/places/", "/places/loughton/", "/nearby/search", "/settings"]) {
+      await page.evaluate((path) => navigateInApp(path), screen);
+      await expect(page).toHaveURL(new RegExp(screen + "$"), { timeout: 30000 });
+      const sourceTab = screen.endsWith("search") ? "#searchToggle" : screen === "/settings" ? "#settingsToggle" : "#exploreToggle";
+      await expect(page.locator(sourceTab), screen).toHaveAttribute("aria-current", "page");
+      await nearby.click();
+      await expect(page, `Nearby from ${screen}`).toHaveURL(/\/nearby$/, { timeout: 20000 });
+      await expect(panel(page)).not.toHaveClass(/\bminimized\b/);
+      await expect(nearby).toHaveAttribute("aria-current", "page");
+      await explore.click();
+      await expect(page).toHaveURL(/\/places\/$/);
+      await folded(page);
+      await expect(explore).toHaveAttribute("aria-current", "page");
+    }
+    // A larger text preference must not make any label escape its own tab, or lose the tap target.
+    await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+    const fits = await page.locator(".inspector-actions > a").evaluateAll((tabs) => tabs.map((tab) => {
+      const r = tab.getBoundingClientRect(), label = tab.querySelector(".nav-label").getBoundingClientRect();
+      return r.width >= 44 && r.height >= 44 && label.left >= r.left - 1 && label.right <= r.right + 1;
+    }));
+    expect(fits).toEqual([true, true, true, true, true]);
+  });
+}

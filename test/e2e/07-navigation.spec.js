@@ -190,7 +190,7 @@ test.describe("URL navigation", () => {
       // second inspector button ahead of the Nearby controls.
       await setup(page);
       await page.locator("body").evaluate((el) => el.focus());
-      for (const id of ["nearbyToggle", "searchToggle", "settingsToggle", "reportToggle"]) {
+      for (const id of ["nearbyToggle", "exploreToggle", "searchToggle", "settingsToggle", "reportToggle"]) {
         await page.keyboard.press("Tab");
         await expect(page.locator(`#${id}`)).toBeFocused();
       }
@@ -261,11 +261,11 @@ test.describe("Main navigation screen-reader semantics", () => {
   test("tabs are named once by their label and only the active tab carries aria-current", async ({ page }) => {
     await setup(page);
     const nav = page.getByRole("navigation", { name: "Main navigation" });
-    for (const id of ["nearbyToggle", "searchToggle", "settingsToggle", "reportToggle"]) {
+    for (const id of ["nearbyToggle", "exploreToggle", "searchToggle", "settingsToggle", "reportToggle"]) {
       await expect(page.locator(`#${id}`)).not.toHaveAttribute("aria-label", /.*/);
     }
     await expect(nav.getByRole("link", { name: "Search" })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "Explore" })).toHaveAttribute("aria-current", "page");
+    await expect(nav.getByRole("link", { name: "Nearby" })).toHaveAttribute("aria-current", "page");
     await expect(nav.locator('[aria-current="false"]')).toHaveCount(0);
     await expect(page.locator("#searchToggle")).not.toHaveAttribute("aria-current", /.*/);
     await page.click("#searchToggle");
@@ -274,12 +274,12 @@ test.describe("Main navigation screen-reader semantics", () => {
     await expect(page.locator("#nearbyToggle")).not.toHaveAttribute("aria-current", /.*/);
   });
 
-  test("on the Places screen the selected bottom item reads Explore, while the section tab stays Nearby", async ({ page }) => {
+  test("on the Places screen Explore is selected and the primary Nearby tab remains available", async ({ page }) => {
     await setup(page, "/places/");
     const current = page.getByRole("navigation", { name: "Main navigation" }).locator('[aria-current="page"]');
     await expect(current).toHaveText("Explore");
     await expect(current).toHaveAccessibleName("Explore");
-    await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Nearby" })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Nearby" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Epping Forest sections" }).getByRole("link", { name: "Nearby" })).toBeVisible();
   });
 
