@@ -1010,6 +1010,30 @@ test.describe("The 3D Places map, real engine", () => {
     expect(edges.reduce((sum, { clear }) => sum + clear, 0)).toBeGreaterThan(400);
   });
 
+  test("a town's panel takes nothing out of the map above it", async ({ page }) => {
+    await seeAllRound(page);
+    await openReal(page, "/places/epping/", { drawn: true });
+    await page.waitForFunction(() => { const { detailed, moving } = placesMap3d.map.state; return detailed && !moving; });
+    // Clear of the panel and of the shadow it casts.
+    const height = Math.floor((await page.locator("#inspector").boundingBox()).y) - 60;
+    // The whole page as it is painted, with the panel and then with it out of sight, though still where it was.
+    const picture = () => page.screenshot({ scale: "css" }).then((shot) => shot.toString("base64"));
+    const withPanel = await picture();
+    await page.addStyleTag({ content: "#inspector { visibility: hidden !important; }" });
+    const differ = await page.evaluate(async ([a, b, rows]) => {
+      const [one, other] = await Promise.all([a, b].map(async (png) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${png}`;
+        await image.decode();
+        const context = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d");
+        context.drawImage(image, 0, 0);
+        return context.getImageData(0, 0, image.width, rows).data;
+      }));
+      return one.reduce((count, value, i) => count + (Math.abs(value - other[i]) > 8), 0);
+    }, [withPanel, await picture(), height]);
+    expect(differ).toBe(0);
+  });
+
   test("where the land of a raised town cuts a line it is whole up to the edge and gone just past it @desktop", async ({ page }) => {
     await seeAllRound(page);
     await openReal(page, "/places/epping/", { drawn: true });
@@ -4983,8 +5007,8 @@ for (const theme of ["light", "dark"]) {
     });
     const suffix = theme === "dark" ? "-dark" : "";
     // The forest and a raised town are the engine's own picture; the app's loading strip comes and goes with data they do not draw from.
-    async function openStill(page, path) {
-      await openReal(page, path, { drawn: true });
+    async function openStill(page, path, { unseen = false } = {}) {
+      await openReal(page, path, { drawn: true, unseen });
       await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
       const town = /^\/places\/([a-z-]+)\//.exec(path)?.[1];
       // Its painted pubs and churches come once it stands: all of them are there before the picture is taken.
@@ -5159,7 +5183,8 @@ for (const theme of ["light", "dark"]) {
     test(`snapshot: a stop picked from a bus's list, with the buses due there, ${theme}`, async ({ page, isMobile }) => {
       // A fixed time on TfL's answer, so the time of day in the picture is the same on every run.
       await answerBuses(page, { timestamp: "2026-12-28T10:00:00.000Z" });
-      await openStill(page, "/places/");
+      // Only the picture needs the map on the screen: drawn in software, each frame of it holds up the panel's presses.
+      await openStill(page, "/places/", { unseen: true });
       await tapBus(page, isMobile);
       const panel = page.locator(".transit-screen");
       const stop = panel.locator(".departure-go", { hasText: "Colebrook Lane" });
@@ -5172,6 +5197,11 @@ for (const theme of ["light", "dark"]) {
       await expect.poll(() => page.evaluate(() => placesMap3d.map.state.dist)).toBeLessThan(before);
       expect(await page.evaluate(() => placesMap3d.map.state.picked)).toBe("20:LX1");
       await page.waitForFunction(() => { const { detailed, moving } = placesMap3d.map.state; return detailed && !moving; });
+      await putOnScreen(page);
+      const frames = () => page.evaluate(() => placesMap3d.map.state.frames);
+      const before1 = await frames();
+      await page.evaluate(() => placesMap3d.map.choose(null));
+      await expect.poll(frames).toBeGreaterThan(before1);
       await waitForUiToSettle(page);
       // The last frame is held: the buses are followed by the time of day, so a frame is drawn again now and then for as long as they show.
       await page.evaluate(() => { const [ask, held] = [window.requestAnimationFrame, []]; window.requestAnimationFrame = (run) => held.push(run); window.__go = () => { window.requestAnimationFrame = ask; held.forEach((run) => ask.call(window, run)); }; });
@@ -5179,7 +5209,7 @@ for (const theme of ["light", "dark"]) {
       const [title, back] = [await panel.locator(".transit-title").boundingBox(), await panel.getByRole("button", { name: "Back" }).boundingBox()];
       expect(title.x + title.width).toBeLessThanOrEqual(back.x);
       await expect(page).toHaveScreenshot(`places-3d-stop-panel${suffix}.png`);
-      await page.evaluate(() => window.__go());
+      await page.evaluate(() => { window.__unseen = true; window.__go(); });
       // Back to the bus, and Close to the screen that was under it.
       await panel.getByRole("button", { name: "Back" }).evaluate((button) => button.click());
       await expect(panel.locator(".transit-title")).toHaveText("Bus 20");
@@ -11883,11 +11913,16 @@ test.describe("The 3D Places map, owner's sizes that come late", () => {
   });
 
   test("the dot of \"You\" shows from inside a large building, drawn over its walls and roof", async ({ page }) => {
+    // The frames on the way there are not looked at, and are most of the test's time when they are drawn in software.
+    await page.addInitScript(nothingOnScreen);
     await openMoving(page, "/places/loughton/", { drawn: true });
     // The middle of the largest building that Loughton's file has.
     await page.evaluate(() => { applyLocationFix({ coords: { accuracy: 6, speed: null, latitude: 51.64849, longitude: 0.09081 } }, { preserveSelection: true }); requestDraw(); });
     await film(page, (at) => !at.moving, 200);
     await second(page);
+    await putOnScreen(page);
+    await page.evaluate(() => placesMap3d.map.choose(null));
+    for (let i = 0; i < 3; i += 1) await page.clock.fastForward(17);
     const [x, y, blue] = await page.evaluate(() => {
       const stage = placesMapStage().getBoundingClientRect();
       const [fx, fy] = placesMap3d.map.you().foot;

@@ -714,10 +714,16 @@ test.describe("3D navigation screens", () => {
   test("snapshot: navigating in 3D to a walk stop", async ({ page, context }) => {
     await context.setGeolocation(WALK_START);
     await open(page, "/walks/save-the-forest", { engine: "real", drawn: true, unseen: true });
-    await look(page);
     await page.locator("[data-walk-start]").first().click();
     await painted(page);
     await routed(page);
+    // Nothing is put on the screen while the town is made and the way is set out: then one frame of where that has come to.
+    await look(page);
+    const frames = () => page.evaluate(() => placesMap3d.map.state.frames);
+    const before = await frames();
+    await page.evaluate(() => placesMap3d.map.choose(null));
+    await expect.poll(frames).toBeGreaterThan(before);
+    await painted(page);
     await waitForUiToSettle(page);
     await expect(flat(page)).toBeVisible();
     await expect(page).toHaveScreenshot("3d-nav-walk-stop.png");
