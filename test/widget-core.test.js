@@ -241,6 +241,8 @@ check("in town, checked in: title, check-in, stamp, rows and the walk", () => {
   assert.equal(header.url, open("/nearby#place=id:hall"));
   assert.equal(m.medium.header.title, "Lopping Hall");
   assert.equal(m.medium.header.url, header.url);
+  assert.equal(m.medium.header.icon, header.icon);
+  assert.equal(m.small.icon, header.icon);
   assert.deepEqual(texts(rows), [["The Hobo Club", "15 m · < 1 min", false], ["English Oak, tag 15606", "470 m · 6 min", true], ["Lost Pond", "1.5 km · 18 min", false], ["Kings Oak Cafe", "2.6 km · 31 min", false], ["Loughton station", "502 m · 6 min", false]]);
   assert.equal(m.large.compact, true);
   assert.equal(rows[0].url, open("/nearby#place=id:hobo"));
@@ -249,7 +251,7 @@ check("in town, checked in: title, check-in, stamp, rows and the walk", () => {
   // The offer is one line: no stops drawn under it.
   assert.deepEqual(walk.stops, []);
   assert.deepEqual([m.small.title, m.small.subtitle, m.small.stamp.count], ["Lopping Hall", "✓ Checked in", "3"]);
-  assert.deepEqual(m.lockScreen, { caption: "You're at", headline: "Lopping Hall", detail: "3 visits" });
+  assert.deepEqual(m.lockScreen, { caption: "You're at", headline: "Lopping Hall", detail: "3 visits", icon: "icons/blue-plaques.png" });
   assert.equal(m.nextRefresh, NOW + 5 * MINUTE);
 });
 
@@ -416,14 +418,16 @@ check("a fresh, accurate fix at an unvisited place names it in every widget size
   const m = models.hallPrecise;
   for (const size of [m.large, m.medium]) {
     assert.equal(size.header.title, "Lopping Hall");
+    assert.equal(size.header.icon, "icons/blue-plaques.png");
     assert.equal(size.header.url, open("/nearby#place=id:hall"));
     assert.equal(size.header.stamp ?? null, null);
     assert.ok(!size.rows.some((row) => row.url === size.header.url), "the header's place is not repeated in the list");
   }
   assert.equal(m.large.header.subtitle, "You're here");
   assert.equal(m.medium.label, "You're here");
+  assert.equal(m.small.icon, "icons/blue-plaques.png");
   assert.deepEqual([m.small.caption, m.small.title, m.small.subtitle], ["You're at", "Lopping Hall", "Here"]);
-  assert.deepEqual(m.lockScreen, { caption: "You're at", headline: "Lopping Hall", detail: "Here" });
+  assert.deepEqual(m.lockScreen, { caption: "You're at", headline: "Lopping Hall", detail: "Here", icon: "icons/blue-plaques.png" });
   assert.equal(m.url, open("/nearby#place=id:hall"));
   assert.equal(m.nextRefresh, NOW + 5 * MINUTE);
 });
@@ -435,6 +439,7 @@ check("outside arrival distance, a rough or stale fix, or a filter-hidden place 
     assert.equal(m.medium.header.title, "Loughton", name);
     assert.notEqual(m.small.caption, "You're at", name);
     assert.notEqual(m.lockScreen.caption, "You're at", name);
+    assert.equal(m.lockScreen.icon ?? null, null, name);
   }
   assert.equal(models.hallRough.small.subtitle, "Where the Forest fight was won");
   assert.equal(models.hallRough.lockScreen.detail, "3 m away");
@@ -447,7 +452,7 @@ check("outside arrival distance, a rough or stale fix, or a filter-hidden place 
   }
   assert.equal(stale.small.title, "Lopping Hall");
   assert.notEqual(stale.small.caption, "You're at");
-  assert.deepEqual(stale.lockScreen, { caption: "Checked in", headline: "Lopping Hall", detail: "3 visits" });
+  assert.deepEqual(stale.lockScreen, { caption: "Checked in", headline: "Lopping Hall", detail: "3 visits", icon: "icons/blue-plaques.png" });
   assert.equal(stale.large.header.stamp.count, "3", "recorded visit is not lost when the fix ages");
 });
 

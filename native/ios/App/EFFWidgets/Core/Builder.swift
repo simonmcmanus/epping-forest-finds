@@ -390,10 +390,11 @@ struct Builder {
             small.caption = "You're at"
             small.subtitle = checked != nil ? "✓ Checked in" : "Here"
             lock = Model.LockScreen(caption: "You're at", headline: Format.name(arrival.item),
-                                    detail: count > 0 ? "\(count) \(count == 1 ? "visit" : "visits")" : "Here")
+                                    detail: count > 0 ? "\(count) \(count == 1 ? "visit" : "visits")" : "Here", icon: arrival.item.icon)
         } else if let checked = checked {
             lock.caption = "Checked in"
             lock.headline = Format.name(checked.item)
+            lock.icon = checked.item.icon
             lock.detail = count > 0 ? "\(count) \(count == 1 ? "visit" : "visits")" : nil
         } else if nothing {
             small.subtitle = nearestRow.map { "\($0.title.components(separatedBy: ":")[0]) \($0.detail.components(separatedBy: " · ")[0])" } ?? head.subtitle
