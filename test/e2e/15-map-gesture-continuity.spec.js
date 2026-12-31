@@ -553,6 +553,8 @@ test.describe("The map-scale wheel zoom keeps the pins on screen too", () => {
     await gotoAndWaitForMap(page, "/nearby/plaques/");
     await waitForUiToSettle(page);
     await recordPaintedPins(page);
+    // The landing's own pins fade in after its camera move, which settling does not wait for: only the zoom is sampled.
+    await expect.poll(() => page.evaluate(() => mapPinFadeOpacity())).toBe(1);
     await trackPinFade(page);
     await waitForFrames(page, 3);
     await page.evaluate(() => { window.__pins.length = 0; });
