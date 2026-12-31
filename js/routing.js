@@ -192,15 +192,23 @@ function buildRoutingGraph(roadFeatures, pathFeatures, toLatLon, distanceMetresF
   return builder.build();
 }
 
+// How long the async build holds the main thread before it yields.
+const ROUTING_SLICE_MS = 24;
+
 // Same result as buildRoutingGraph, but processes `featureBatchSize` features at a time (default
 // 500, matching loadMapData's own road-processing batch size in js/loader.js) and yields to the
-// main thread with a zero-delay setTimeout between batches, so building the full regional graph
+// main thread with a zero-delay setTimeout once a slice is used up, so building the full regional graph
 // (~28k ways) never blocks a frame or an in-flight input handler. Returns a Promise.
 function buildRoutingGraphAsync(roadFeatures, pathFeatures, toLatLon, distanceMetresFn, featureBatchSize) {
   const batchSize = featureBatchSize || 500;
   const builder = createRoutingGraphBuilder(toLatLon, distanceMetresFn);
   const allFeatures = [...(roadFeatures || []), ...(pathFeatures || [])];
-  const yieldToMainThread = () => new Promise((resolve) => setTimeout(resolve, 0));
+  // A yield waits behind whatever frame the page is drawing, which over the 3D map on a slow phone is long: so pieces
+  // are run on until this slice is used up, rather than one piece a frame.
+  let since = performance.now();
+  const yieldToMainThread = () => (performance.now() - since < ROUTING_SLICE_MS
+    ? undefined
+    : new Promise((resolve) => setTimeout(() => { since = performance.now(); resolve(); }, 0)));
 
   async function run() {
     for (let i = 0; i < allFeatures.length; i += batchSize) {
