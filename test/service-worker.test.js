@@ -2582,7 +2582,7 @@ test.describe("the homepage with no signal", () => {
     const all = asked() - before;
     await sw.request("/", { mode: "navigate" });
     await sw.settle();
-    sw.setNetwork((url) => (new URL(url).pathname === "/" ? site("v3")(url) : offline()));
+    sw.setNetwork((url) => (url.endsWith("/assets/home/story.js") ? offline() : site("v3")(url)));
     before = asked();
     await sw.request("/", { mode: "navigate" });
     await sw.settle();
