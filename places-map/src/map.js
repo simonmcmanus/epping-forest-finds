@@ -9,6 +9,7 @@ import SIZES from 'places-map:pictures';
 import { DEPTH, GW, GH, PAD, YAW, CAR, BED } from './constants.js';
 import { OPENING, S } from './settings.js';
 import { buildWorld } from './world.js';
+import { groveAt, groveScales } from './groves.js';
 import { adjust, facing, seat } from './buildings.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
@@ -486,6 +487,16 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const [ax, ay] = [Math.sin(YAW) / Math.tan(like().pitch), Math.cos(YAW) / Math.tan(like().pitch)];
     const over = (q, v) => q.x > v.box[0] - 4 && q.x < v.box[2] + 4 && q.y > v.box[1] - 1 && q.y < v.box[3] + 5 && [0.3, 0.6, 0.9].some((k) => distLine(q.x - ax * q.h * k, q.y - ay * q.h * k, v.p) < q.w * 0.42);
     t.wood = t.wood.filter((q) => q.flat || !main.some((v) => over(q, v)));
+    // The large decorative woodland stand-ins follow the same low-grove rule as the town's own trees.
+    t.wood = t.wood.filter((q) => {
+      if (!q.wood || q.bush || q.side) return true;
+      const scale = groveAt(t.sketch, W.inWater, q.x, q.y);
+      if (!scale) return false;
+      q.h *= scale;
+      q.w *= scale;
+      q.z0 *= scale;
+      return true;
+    });
     standing(t, { W, art, sizes: SIZES, group: groups[t.i], night: cutNight, thin: woodsWay });
     tale.dress(t.trees);
     windy.push(t.uniforms[0].time);
@@ -970,7 +981,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const { of, by, least } = crownsNow();
     const large = tall[i] * of * by;
     /* those of the open land are a little smaller than the woods' (detail.js) */
-    return wood[i] ? Math.max(least, large) : large * 0.74;
+    return (wood[i] ? Math.max(least, large) : large * 0.74) * groveScales(t.sketch, W.inWater)[i];
   };
   /* the same for every tree in a frame */
   let crowns = {};

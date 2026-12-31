@@ -6,6 +6,7 @@ import { PICTURE, closeTree, closeness, drawn, houseGap, rowGap, rowSize, rows, 
 import { SLOPE } from './constants.js';
 import { rivers } from './rivers.js';
 import { SPORT, marks, paintMarks, sportOf } from './pitches.js';
+import { groveScales } from './groves.js';
 
 /* the kinds of area and of way, by number: AREAS and WAYS in scripts/build-places-towns.js */
 const FILL = ['#cdd28b', '#b9d07d', '#a6cf69', '#b9d284', '#97b364', '#ced68c', '#a8925f', '#a5c479', '#c6d194', '#a3cb66', '#4f7a3d', '#cfc8b4', '#8cc452', '#d9bd86', '#b5ad6c', '#a9d25c', '#8fb596'];
@@ -132,6 +133,7 @@ function worn(g, p, wide, here) {
 /* `g` is in map units already. `strew(woods)` lays what is on the ground from close to, and then the paths are worn into it. `on(a, b)`: is anything between these heights on this strip? `sides`: its west and east */
 export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apart: spaced, bare = 0, low, strew, water }) {
   const { homes: h, trees: w, shapes, ways, areas } = plan;
+  const groves = groveScales(plan, W.inWater);
   const seen = (b, pad = 0) => on(b[1] - pad, b[3] + pad) && b[2] > sides[0] - pad && b[0] < sides[1] + pad;
   const ring = (p) => {
     g.beginPath();
@@ -278,9 +280,9 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
     g.fill();
   }
   if (strew) await strew(woods);
-  /* the crowns that lie flat as the trees give way, under every path and pond */
-  if (low && bare) {
-    g.fillStyle = `rgba(52,92,44,${0.5 * bare})`;
+  /* Woodland canopy is painted low beneath every path and pond, instead of rising up in dense stands. */
+  {
+    g.fillStyle = `rgba(52,92,44,${low && bare ? 0.28 + 0.22 * bare : 0.28})`;
     g.beginPath();
     for (let i = 0; i < w.n; i++) {
       if (!w.wood[i] || w.own?.[i] || !on(w.y[i] - 1, w.y[i] + 1) || w.x[i] < sides[0] - 1 || w.x[i] > sides[1] + 1) continue;
@@ -439,11 +441,11 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
       /* where it is first: most of a town is outside a small piece of the ground */
       if (!on(w.y[i] - 1, w.y[i] + 1) || w.x[i] < sides[0] - 1 || w.x[i] > sides[1] + 1) continue;
       const [gap, size] = w.row[i] ? [lined, rowSize(lined)] : closeTree(spaced ? 0 : closeness(ppu), apart, treeSize(apart), w.own?.[i]);
-      if (w.gap[i] < gap || !cast(i)) continue;
+      if (w.gap[i] < gap || !cast(i) || !groves[i]) continue;
       /* none for a tree that a herd has had cleared away */
       if (t.keeps && !t.keeps(w.x[i], w.y[i], size)) continue;
       /* `shade`: how large it is against the others, 0 for one that has made way (story/) */
-      const wide1 = size * 0.27 * large * (t.shade ? t.shade(w.x[i], w.y[i]) : 1);
+      const wide1 = size * 0.27 * large * groves[i] * (t.shade ? t.shade(w.x[i], w.y[i]) : 1);
       if (!wide1) continue;
       const [x, y] = [w.x[i] + wide1 * 0.42, w.y[i]];
       many++;

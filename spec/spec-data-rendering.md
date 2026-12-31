@@ -2519,8 +2519,9 @@ used, with nothing said on the map. With 3D view off the switch is hidden too. W
   waiting), "3D map showing" and "Flat map". A 3D map that cannot be had is told by its alert alone.
 - **With no signal.** Once saved (below), the 3D map opens cold with no signal in any town, for a way to a place, a walk's
   start and High Beach alike.
+- **Low woodland groves (preview treatment).** Dense decorative forest crowns appear as low, scattered groves over textured woodland ground at overview and town/street zooms. Roughly a quarter of the decorative trees remain raised at 28–42% of their original size, with paths, streams and ponds kept clear. Existing town trees, rows and individually recorded trees retain their normal treatment; place pins and source data do not change. The same deterministic map-space selection and ground painting are used for the app and homepage.
 - **The forest's trees give way** (`places-map/src/wayside.js`, the trees' shader in `cutouts.js`; the app's map only, never
-  the homepage's). On a raised town, the woods' trees are as ever with the town at rest, start to go once the view is 1.5 times
+  the homepage's). On a raised town, the low groves are visible with the town at rest, start to go once the view is 1.5 times
   nearer and are all gone 3.4 times nearer, with the hand and back again; while directions are being given they are all gone,
   eased over as those begin and end, also where no town is raised (the way shown from another town), and ground painted without them for the way is painted afresh once it ends. They shrink to dots of the canopy's green and then to nothing, each on its own. The ground
   under them is plain woodland green, with no trees' shadows, and its paths are a little wider with a dark edge; streams and ponds
