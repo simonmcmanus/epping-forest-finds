@@ -222,7 +222,10 @@ test.describe("with the real worker and files", () => {
     return { fresh, lost };
   }
 
-  for (const [name, path, act, mode, viewport] of [
+  // The towns that stand with their own streets and houses, which come from the town's own file.
+  const withStreets = (page) => page.evaluate(() => placesMap3d.map.state.streets.map((town) => town.slug));
+
+  for (const [name, path, act, mode, viewport, streets] of [
     ["the way to a place", "/find/the-plume-of-feathers/", async (page) => {
       // The page opens looking at the place: the walking chip sets off, and from the flat map 3D navigation is one tap.
       await page.locator('#inspectorBody :is([data-action="start-walking"], [data-action="walk-from-my-location"])').first().click();
@@ -230,7 +233,7 @@ test.describe("with the real worker and files", () => {
     }, "place"],
     ["a walk's start", "/walks/save-the-forest", (page) => page.locator("[data-walk-start]").first().click(), "place"],
     // Saved upright, opened on its side: the wide ground and still pictures are saved too.
-    ["High Beach, with the phone turned on its side,", "/places/high-beach/", async () => {}, "town", { width: 844, height: 390 }],
+    ["High Beach, with the phone turned on its side,", "/places/high-beach/", async () => {}, "town", { width: 844, height: 390 }, "high-beach"],
   ]) {
     test(`${name} is shown in 3D when the app is opened with no signal`, async ({ page, context }) => {
       test.setTimeout(150_000);
@@ -240,6 +243,7 @@ test.describe("with the real worker and files", () => {
       await act(fresh);
       await expect(stage(fresh)).toHaveAttribute("data-mode", mode, { timeout: 40_000 });
       await rested(fresh);
+      if (streets) await expect.poll(() => withStreets(fresh), "its own streets, from the saved file").toContain(streets);
       await expect(fresh.locator("#nav3dNotice")).toHaveCount(0);
       expect(lost).toEqual([]);
     });
@@ -286,8 +290,9 @@ test.describe("with the real worker and files", () => {
     await expect(line(page)).toHaveText("Ready offline", { timeout: 60_000 });
   });
 
-  // That it is the saved files which show it: without the town's own, there is no 3D town.
-  test("a town whose file was not saved is not shown in 3D with no signal", async ({ page, context }) => {
+  // That it is the saved files which show it: without the town's own, it stands only as it is from far off, with no streets
+  // of its own (spec "A file that cannot be had leaves the town as it is from far off").
+  test("a town whose file was not saved stands as from far off, without its own streets, with no signal", async ({ page, context }) => {
     test.setTimeout(150_000);
     await saved(page);
     expect(await page.evaluate(async () => (await caches.open(`forest-finds-data-${DATA_CACHE_VERSION}`)).delete(new URL("./data/places-map/towns/high-beach.bin", document.baseURI).href))).toBe(true);
@@ -295,6 +300,9 @@ test.describe("with the real worker and files", () => {
     await page.close();
     const { fresh, lost } = await cold(page, context, "/places/high-beach/");
     await expect.poll(() => lost.filter((url) => url.endsWith("towns/high-beach.bin")).length, { timeout: 40_000 }).toBeGreaterThan(0);
-    await expect(stage(fresh)).not.toHaveAttribute("data-mode", "town");
+    // The town is up once the map has given its file up: it is not waited for again while the town is looked at.
+    await expect(stage(fresh)).toHaveAttribute("data-mode", "town", { timeout: 40_000 });
+    await rested(fresh);
+    expect(await withStreets(fresh)).not.toContain("high-beach");
   });
 });
