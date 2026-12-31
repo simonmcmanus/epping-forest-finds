@@ -3987,9 +3987,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function markAt(x, y, room = true) {
     const found = markOn(x, y, room);
     const held = one?.mesh?.visible && every.includes(one) && (!up || one.town === up) ? one : null;
-    if (!held || found === held) return found;
-    /* and growing never takes the ground of a much smaller neighbour, which would be lost behind it */
-    if (found && shapeTall(found) < shapeTall(held) * DWARFED) return found;
+    if (!held) return found;
+    /* growing never takes the ground of a much smaller neighbour, which would be lost behind it: it is as though nothing had grown */
+    const beneath = up && held.solid?.on ? markOn(x, y, room, null, held) : null;
+    if (beneath && beneath !== held && shapeTall(beneath) < shapeTall(held) * DWARFED) return beneath;
+    if (found === held) return found;
     /* one that has grown so that a gap in its shape is here keeps the pointer: else it would go to and fro */
     if (up && found && markOn(x, y, false, found)) {
       const behind = depth(held, x, y);
@@ -4006,7 +4008,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     return V.z > -1 && V.z < 1 ? at : [NaN, NaN];
   }
   /* what is under a point as things stand now; `only`: whether it is this one */
-  function markOn(x, y, room, only = null) {
+  /* `grown`: one that has grown under the mouse, asked about as it was before it did */
+  function markOn(x, y, room, only = null, grown = null) {
     const on = dive.on;
     let best = null;
     let near = 1e9;
@@ -4027,8 +4030,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       /* a tap on a bush at its corner is a tap on it */
       const wide = m.bushes ? 1.12 : 1;
       const ww = Math.max((hh * m.W * wide) / m.H, least * 0.9);
-      /* a 3D shape is asked about where it is drawn, so among the others a grown one is asked at the point moved out from its foot as far as it has grown */
-      const back = up && !only && m.solid?.on && m.pop > TOWN_POP ? m.pop / TOWN_POP : 1;
+      /* a 3D shape is asked about where it is drawn, so the grown one is asked at the point moved out from its foot as far as it has grown */
+      const back = m === grown ? Math.max(1, m.pop / (TOWN_POP * (m.lift || 1))) : 1;
       const [px, py] = [a[0] + (x - a[0]) * back, a[1] + (y - a[1]) * back];
       if (!onto(m, px, py, a, ww, hh, least)) continue;
       /* the front one wins where its own picture is; where only the room a finger is given reaches, the nearest */
