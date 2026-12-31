@@ -24,7 +24,9 @@ function makeCacheStorage(failPuts = []) {
         return saved ? rebuild(saved) : undefined;
       },
       async put(key, response) {
-        if (failPuts.some((part) => name.includes(part))) throw new Error("QuotaExceededError");
+        for (const part of failPuts) {
+          if (typeof part === "function" ? await part(name, absolute(key)) : name.includes(part)) throw new Error("QuotaExceededError");
+        }
         entries.set(absolute(key), {
           status: response.status,
           headers: [...response.headers.entries()],
@@ -2585,6 +2587,72 @@ test.describe("the homepage with no signal", () => {
     await sw.request("/", { mode: "navigate" });
     await sw.settle();
     assert.ok(asked() - before < all / 2, `${asked() - before} of ${all}`);
+  });
+
+  // A release fetched and waiting; `fail` is asked before every write to the saved homepage itself.
+  async function waiting() {
+    const failPuts = [];
+    const sw = await visited({ failPuts });
+    sw.setNetwork(site("v2"));
+    await sw.request("/", { mode: "navigate" });
+    await sw.settle();
+    const fail = (verdict) => { failPuts.splice(0, 1, (name, key) => name === "forest-finds-home" && verdict(key)); };
+    const open = async () => [await body((await sw.request("/", { mode: "navigate" })).response), await body((await sw.request("/assets/home/story.js")).response), await body((await sw.request("/assets/home/home.css")).response)];
+    const whole = (version, files) => {
+      assert.match(files[0], new RegExp(version));
+      assert.deepEqual(files.slice(1), [`${version} /assets/home/story.js`, `${version} /assets/home/home.css`]);
+    };
+    return { sw, failPuts, fail, open, whole };
+  }
+
+  test("with no room to copy the next release over, it is still shown whole, and copied once there is room", async () => {
+    const { sw, failPuts, fail, open, whole } = await waiting();
+    fail(() => true);
+    sw.setNetwork(offline);
+    whole("v2", await open());
+    await sw.settle();
+    whole("v2", await open());
+    failPuts.length = 0;
+    await open();
+    await sw.settle();
+    assert.ok(!(await sw.cacheStorage.keys()).includes("forest-finds-home-next"));
+    whole("v2", await open());
+  });
+
+  test("a copy that stops half way, with a worker taking over, still shows the next release whole", async () => {
+    const { sw, failPuts, fail, open, whole } = await waiting();
+    let writes = 0;
+    fail(() => (writes += 1) > 2);
+    sw.setNetwork(offline);
+    whole("v2", await open());
+    await sw.dispatchLifecycle("activate");
+    whole("v2", await open());
+    failPuts.length = 0;
+    whole("v2", await open());
+  });
+
+  test("a worker taking over while the next release is being copied leaves it whole", async () => {
+    const { sw, fail, open, whole } = await waiting();
+    let release;
+    let writing = false;
+    const gate = new Promise((resolve) => { release = resolve; });
+    fail(async () => { writing = true; await gate; return false; });
+    sw.setNetwork(offline);
+    const opened = open();
+    await until(() => writing);
+    await sw.dispatchLifecycle("activate");
+    release();
+    whole("v2", await opened);
+  });
+
+  test("two tabs opened at once each get one whole release, and then the next", async () => {
+    const sw = await visited();
+    sw.setNetwork(site("v2"));
+    const tab = () => sw.request("/", { mode: "navigate" }).then(({ response }) => response).then(body);
+    for (const page of await Promise.all([tab(), tab()])) assert.match(page, /v1/);
+    await sw.settle();
+    for (const page of await Promise.all([tab(), tab()])) assert.match(page, /v2/);
+    for (const file of ["/assets/home/story.js", "/assets/home/home.css"]) assert.equal(await body((await sw.request(file)).response), `v2 ${file}`);
   });
 
   test("the saved homepage outlives the next worker taking over", async () => {
