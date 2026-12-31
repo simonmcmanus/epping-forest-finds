@@ -280,7 +280,7 @@ check("at a tree: Verify, a coin with no number and 'Verify this beech' on every
 check("in the Forest between places", () => {
   const m = models.forest;
   assert.equal(m.kind, "forestBetween");
-  assert.deepEqual([m.large.header.title, m.large.header.subtitle, m.large.header.icon], ["You're in the Forest", "Lost Pond is 340 m away", "icons/tree.png"]);
+  assert.deepEqual([m.large.header.title, m.large.header.subtitle, m.large.header.icon], ["Epping Forest", "Lost Pond is 340 m away", "icons/tree.png"]);
   assert.deepEqual(texts(m.large.rows).slice(0, 2), [["Beech, tag 9930", "40 m · < 1 min", true], ["Blackweir Pond", "250 m · 3 min", false]]);
   assert.equal(m.large.rows[0].button ?? null, null);
 });
@@ -352,7 +352,7 @@ check("nearby lists up to eight places on the large size, seven or more when the
 check("nothing matches the filters: the nearest beyond and Change filters", () => {
   const m = models.nothing;
   assert.equal(m.kind, "nothingMatches");
-  assert.deepEqual([m.large.header.title, m.large.header.subtitle, m.large.header.asOf], ["You're at High Beach", "No pubs or cafés within 500 m", "Last updated 10:42 · showing your filters"]);
+  assert.deepEqual([m.large.header.title, m.large.header.subtitle, m.large.header.asOf], ["High Beach", "No pubs or cafés within 500 m", "Last updated 10:42 · showing your filters"]);
   assert.deepEqual(texts(m.large.rows), [["Nearest café: Kings Oak Cafe", "840 m · 10 min", false]]);
   assert.deepEqual(m.large.card, { title: "Nothing else matches", text: "Listing pubs and cafés.", button: { title: "Change filters", url: open("/nearby/filter") } });
   assert.equal(m.large.walk.title, "Boudica and the hillforts walk");
