@@ -2500,13 +2500,18 @@ test.describe("the homepage story", () => {
     { n: 2, name: "Common beech", tag: "20870", tells: /^The seventh widest tagged beech on our record: 6\.13\sm round, about \d+\syears old\.$/ },
     { n: 5, name: "English oak", tag: "20863", tells: /^The widest tagged oak on our record: 5\.29\sm round, about \d+\syears old\.$/ },
   ];
-  /* the tree that the box is about, by its tag, how many marks of the line are filled, and which tree has its tag up on the map */
-  const onRound = (page) => stop(page, "trees").evaluate((el) => {
+  /* the tree that the box is about, by its tag, how many marks of the line are filled, and which tree has its tag up on the map. With `more` also which stop is on, how high the card is,
+     which walk has its line on the map, and what the map is asked for but for that tree */
+  const onRound = (page, more = false) => stop(page, "trees").evaluate((el, more) => {
     const { look } = window.__forest;
     const [a, b, t] = look.mix;
-    const { lit } = (t < 0.5 ? a : b)[0];
-    return { seen: [...el.querySelectorAll(".tree-stop")].filter((box) => getComputedStyle(box).opacity === "1").map((box) => box.querySelector(".its-tag").textContent.replace("Tag ", "")).join(), here: [...el.querySelectorAll(".tree-stop.here .its-tag")].map((tag) => tag.textContent.replace("Tag ", "")).join(), been: el.querySelectorAll(".walk-line .been").length, lit };
-  });
+    const [asked] = t < 0.5 ? a : b;
+    const { lit } = asked;
+    const { strolled, bare } = window.__forest;
+    const beat = more && document.querySelector(".story-stops > .here");
+    const { top, bottom } = el.querySelector(".stop-card").getBoundingClientRect();
+    return { ...(more && { on: (beat.matches(".stop") ? beat : beat.querySelector(".stop.here")).dataset.stop, high: Math.round(bottom - top), line: bare.at(-1) ? strolled.at(-1) : null, view: JSON.stringify({ ...asked, lit: 0 }) }), seen: [...el.querySelectorAll(".tree-stop")].filter((box) => getComputedStyle(box).opacity === "1").map((box) => box.querySelector(".its-tag").textContent.replace("Tag ", "")).join(), here: [...el.querySelectorAll(".tree-stop.here .its-tag")].map((tag) => tag.textContent.replace("Tag ", "")).join(), been: el.querySelectorAll(".walk-line .been").length, lit };
+  }, more);
   /* the clock is wound to where the tree is on, and stands while its box fades in, which takes its own time */
   const isAt = async (page, i) => {
     await windUntil(page, async () => { const { here, lit } = await onRound(page); return here === TREES[i].tag && lit === TREES[i].n; });
@@ -2526,8 +2531,6 @@ test.describe("the homepage story", () => {
   const highOf = async (page) => { const { top, bottom } = await box(card(page, "trees")); return Math.round(bottom - top); };
 
   test("the veteran tree walk is seen from one place with all of its line, its eight trees are checked one after another in about twelve seconds, the card tells of three of them for three seconds or more, and the journey goes on to the filters", async ({ page }) => {
-    /* all twelve seconds of it in steps of 0.2, each looked at */
-    test.setTimeout(120_000);
     await withMotion(page);
     await scrollToStop(page, "trees");
     await pause(page);
@@ -2543,19 +2546,17 @@ test.describe("the homepage story", () => {
     await windUntil(page, async () => (await onRound(page)).lit !== undefined);
     const height = await highOf(page);
     const all = [];
-    const views = new Set();
-    for (let ms = 0; ms < 20000 && await stageOn(page) === "trees"; ms += 200) {
-      const before = all.at(-1)?.here;
-      all.push(await onRound(page));
+    /* all that is looked at in a step is read at once */
+    for (let now = await onRound(page, true); now.on === "trees" && all.length < 100; now = await onRound(page, true)) {
       /* the boxes give way to one another in the browser's own time, which this clock waits for */
-      if (all.at(-1).here !== before) await expect.poll(async () => (await onRound(page)).seen).toBe(all.at(-1).here);
-      /* what the map is asked for, but for which of them has its tag up */
-      views.add(await page.evaluate(() => { const [a, b, t] = window.__forest.look.mix; return JSON.stringify({ ...(t < 0.5 ? a : b)[0], lit: 0 }); }));
-      expect(await lineOn(page), "all of its line is there").toBe(VETERANS);
-      await page.clock.runFor(200);
-      if (ms % 2000 === 0 && await stageOn(page) === "trees") expect(await highOf(page), "the card has the room for each from the start").toBe(height);
+      if (now.here !== all.at(-1)?.here) await expect.poll(async () => (await onRound(page)).seen).toBe(now.here);
+      all.push(now);
+      /* in one frame, as nothing is looked at in between */
+      await page.clock.fastForward(200);
     }
-    expect([...views], "the camera has one view of them all").toHaveLength(1);
+    expect([...new Set(all.map(({ line }) => line))], "all of its line is there").toEqual(["veterans"]);
+    expect([...new Set(all.map(({ high }) => high))], "the card has the room for each from the start").toEqual([height]);
+    expect(new Set(all.map(({ view }) => view)).size, "the camera has one view of them all").toBe(1);
     expect(all.length * 200, "it is no longer than this").toBeLessThan(15000);
     expect(all.every(({ been }, i) => !i || (been >= all[i - 1].been && been <= all[i - 1].been + 1)), "they are checked one by one").toBe(true);
     expect(all.at(-1).been).toBe(8);
