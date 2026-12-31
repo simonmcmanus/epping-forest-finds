@@ -1,5 +1,6 @@
 /* Low, scattered groves over the painted woodland. Only decorative woodland trees
-   are changed; recorded trees, roadside rows and town trees keep their usual size.
+   are changed; recorded town trees and roadside rows keep their usual size. Veteran
+   register trees are excluded from the scenery during the town-data build.
    The pattern is deterministic in map space and the clear corridors are indexed
    once per plan, so nothing is selected or searched on each camera frame. */
 import { rnd } from './util.js';

@@ -535,9 +535,19 @@ test("a part of an answer from OpenStreetMap, sent when its query ran out of tim
 });
 
 // ---- the recorded trees, each where it is recorded ----
+test("veteran-register records keep their source locations but are not emitted as 3D scenery at either zoom", async () => {
+  const from = await sources();
+  assert.ok(from.trees.filter((q) => q.veteran).length > 1000, "the renderer still reads the full veteran register for deduplication");
+  const made = await town("loughton", from);
+  assert.ok(made.veteransOmitted.far > 0, "registered veterans would otherwise stand at overview");
+  assert.ok(made.veteransOmitted.close > 0, "registered veterans would otherwise stand at street zoom");
+  assert.ok([...made.trees, ...made.close].every((q) => !q.veteran), "neither scenery layer includes a veteran model");
+  assert.ok(made.trees.some((q) => q.wood && !q.real), "decorative woodland is still represented");
+  assert.ok([...made.trees, ...made.close].some((q) => q.real && !q.wood && !q.row), "non-veteran recorded town trees remain");
+});
 const recordedTrees = () => {
   const data = (dir, pick) => fs.readdirSync(path.join(ROOT, "data", dir)).filter((f) => /^chunk-/.test(f) || dir === "town-trees").flatMap((f) => JSON.parse(fs.readFileSync(path.join(ROOT, "data", dir, f), "utf8")).trees || []).map(pick);
-  return [...data("town-trees", (t) => ({ p: xy(t.lon, t.lat), latin: t.species?.latin || "" })), ...data("trees", (t) => ({ p: xy(t.location.wgs84.longitude, t.location.wgs84.latitude), latin: t.latinName || "" }))].filter((t) => t.p[0] && Number.isFinite(t.p[1]));
+  return data("town-trees", (t) => ({ p: xy(t.lon, t.lat), latin: t.species?.latin || "" })).filter((t) => t.p[0] && Number.isFinite(t.p[1]));
 };
 const nearTrees = ({ trees: t }) => {
   const at = new Map();
@@ -546,7 +556,7 @@ const nearTrees = ({ trees: t }) => {
 };
 const inRing = ([x, y], p) => p.reduce((odd, a, i) => { const b = p[(i + 1) % p.length]; return (a[1] > y) !== (b[1] > y) && x < a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0]) ? !odd : odd; }, false);
 
-test("every recorded tree on a town's land has a drawn one where it is recorded, to a few metres, from close to", async (t) => {
+test("every recorded town tree has a drawn one where it is recorded, to a few metres, from close to", async (t) => {
   const { layout, engine } = require("../scripts/build-places-map.js");
   const all = recordedTrees();
   /* but for one that is recorded where a yard's tracks are drawn, which are wider than they are: none stands on them (places-map-sidings) */
