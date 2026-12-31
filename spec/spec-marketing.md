@@ -2204,7 +2204,7 @@ Per the project's completion checklist:
   each test run starts its own server and refuses an already occupied port.
 - **E2E** — a spec covering: the homepage renders its copy with JavaScript
   disabled; the sign-up button sends affirmative consent; success replaces the
-  form with a focused "You’re on the waiting list" panel (no inbox guidance) in both
+  form with a focused "You’re signed up" panel (no inbox guidance) in both
   motion modes; sending blocks duplicate
   requests and failures preserve the form for retry;
   the honeypot rejects silently; the map links open the map.

@@ -93,7 +93,7 @@ function htmlResponse(statusCode, body, ledger) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>${body.ok ? "You’re on the waiting list" : "Waiting list"} | Epping Forest Finds</title>
+  <title>${body.ok ? "You’re signed up" : "Sign-up"} | Epping Forest Finds</title>
   <link rel="icon" href="/assets/home/favicon.png" type="image/png">
   <link rel="stylesheet" href="/assets/home/home.css">
 </head>

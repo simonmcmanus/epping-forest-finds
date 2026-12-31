@@ -604,3 +604,17 @@ test("Sign-up's record of a network is keyed under a server secret and removed b
   assert.equal(await pruneDailyCaps(store, Date.now() + 2 * DAY), 1);
   assert.equal(store.data.size, 0);
 });
+
+test("the no-JavaScript result page's tab title matches what its heading says, signed up or refused", async () => {
+  const sub = loadSubscribeWithUpstream();
+  const post = (form) => sub.handler({ httpMethod: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(form).toString() }, {});
+  const shown = (page) => ({ title: page.match(/<title>(.*?)<\/title>/)[1], heading: page.match(/<h1>(.*?)<\/h1>/)[1] });
+  await withBrevo(201, async () => {
+    const signedUp = await post({ email: EMAIL, consent: "yes" });
+    assert.equal(signedUp.statusCode, 200);
+    assert.deepEqual(shown(signedUp.body), { title: "You’re signed up | Epping Forest Finds", heading: "You’re signed up" });
+    const refused = await post({ email: "not an address", consent: "yes" });
+    assert.equal(refused.statusCode, 400);
+    assert.deepEqual(shown(refused.body), { title: "Sign-up | Epping Forest Finds", heading: "Join the beta waiting list" });
+  });
+});
