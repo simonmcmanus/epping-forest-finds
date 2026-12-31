@@ -4932,7 +4932,7 @@ for (const theme of ["light", "dark"]) {
       // Near enough for the ground to be painted finer than all of the forest is. A turn of the wheel at a time, each from
       // where the last one came to rest: how many of them share a frame would shift the picture by part of a pixel.
       await page.mouse.move(...(await spotsOf(page))["church-buckhurst-hill"].at);
-      for (let turns = page.viewportSize().width > 760 ? 2 : 5; turns; turns -= 1) {
+      for (let turns = page.viewportSize().width > 760 ? 3 : 5; turns; turns -= 1) {
         const { dist } = await look(page);
         await page.mouse.wheel(0, -780);
         await page.waitForFunction((was) => { const { dist: is, moving } = placesMap3d.map.state; return is < was && !moving; }, dist);
@@ -5038,9 +5038,12 @@ for (const theme of ["light", "dark"]) {
       await expect(panel.locator(".departure-go")).toHaveText(/20\s*Debden\s*10:03 · 3 min/);
       await expect.poll(() => page.evaluate(() => placesMap3d.map.state.dist)).toBeLessThan(before);
       expect(await page.evaluate(() => placesMap3d.map.state.picked)).toBe("20:LX1");
-      await drawnOut(page);
+      await page.waitForFunction(() => { const { detailed, moving } = placesMap3d.map.state; return detailed && !moving; });
       await waitForUiToSettle(page);
+      // The last frame is held: the buses are followed by the time of day, so a frame is drawn again now and then for as long as they show.
+      await page.evaluate(() => { const [ask, held] = [window.requestAnimationFrame, []]; window.requestAnimationFrame = (run) => held.push(run); window.__go = () => { window.requestAnimationFrame = ask; held.forEach((run) => ask.call(window, run)); }; });
       await expect(page).toHaveScreenshot(`places-3d-stop-panel${suffix}.png`);
+      await page.evaluate(() => window.__go());
       // Back to the bus, and Close to the screen that was under it.
       await panel.getByRole("button", { name: "Back" }).evaluate((button) => button.click());
       await expect(panel.locator(".transit-title")).toHaveText("Bus 20");
@@ -5105,7 +5108,7 @@ for (const theme of ["light", "dark"]) {
     // The town with the most of them: its painted pubs and churches, its two buildings of the whole forest and its drinking fountain.
     test(`snapshot: a town raised with its painted pubs and churches, ${theme}`, async ({ page }) => {
       await openStill(page, "/places/chingford/");
-      await expect.poll(() => page.evaluate(() => placesMap3d.map.monuments("chingford").length)).toBe(26);
+      await expect.poll(() => page.evaluate(() => placesMap3d.map.monuments("chingford").length)).toBe(28);
       await drawnOut(page);
       await expect(page).toHaveScreenshot(`places-3d-town-pubs${suffix}.png`);
     });
@@ -7142,9 +7145,9 @@ for (const theme of ["light", "dark"]) {
       await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
     }
     // The reader's own hand on it, as a trackpad pinches.
-    async function goIn(page) {
+    async function goIn(page, by = -90) {
       const { x, y } = onTheMap(page);
-      await page.evaluate(([clientX, clientY]) => document.querySelector("#placesMapStage canvas").dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, clientX, clientY, deltaY: -90, ctrlKey: true })), [x, y]);
+      await page.evaluate(([clientX, clientY, deltaY]) => document.querySelector("#placesMapStage canvas").dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, clientX, clientY, deltaY, ctrlKey: true })), [x, y, by]);
       await page.waitForFunction(() => { const { away, moving } = placesMap3d.map.state; return away && !moving; });
     }
 
@@ -7186,7 +7189,8 @@ for (const theme of ["light", "dark"]) {
       await show(page, "/places/loughton/pubs/");
       await goTo(page, "/find/gunmakers-arms/");
       await page.waitForFunction(() => placesMap3d.map.state.visiting && !placesMap3d.map.state.moving);
-      await goIn(page);
+      // A place is already looked at from as near as the map then goes: it is moved away from by drawing out.
+      await goIn(page, 90);
       await expect(pill(page)).toHaveText(/^\s*Back to the place\s*$/);
       await finished(page);
       await expect(page).toHaveScreenshot(png("back-place"));
