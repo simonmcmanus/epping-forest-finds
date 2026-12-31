@@ -72,6 +72,8 @@ test("snapshot: Explore with its panel folded", async ({ page }) => {
 for (const width of [320, 390]) {
   test(`primary Nearby and Explore are distinct and fit a ${width}px phone`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
+    // This verifies destinations and tap-target geometry. Animated transitions have their own tests above.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await gotoAndWaitForMap(page, "/places/");
     await folded(page);
     if (await page.locator("#consentBannerDecline").isVisible()) await page.locator("#consentBannerDecline").click();
