@@ -284,7 +284,7 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator(".hero-sub")).toHaveText(`A free, offline map of Epping Forest, open to everyone. Find ${trees} notable trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leyton in the south.`);
     await expect(page.locator("#signupForm")).toBeVisible();
     await expect(page.locator("#find-trees")).toContainText("Search veteran trees by tag, common or Latin name");
-    await expect(page.locator(".signup-intro")).toHaveText("Want in early? Join the beta waiting list and we’ll tell you the moment it opens.");
+    await expect(page.locator("#signup")).not.toContainText("Want in early?");
     await expect(page.locator(".hero").getByRole("link", { name: "Open the map" })).toHaveAttribute("href", "/nearby");
 
     await context.close();
@@ -614,12 +614,12 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator("main")).not.toContainText(/launch news|early tester|when they launch/i);
     await expect(page.locator("#signup").getByRole("heading", { level: 2, name: "Join the beta waiting list" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Join the waiting list" })).toBeVisible();
-    await expect(page.locator("#signupConsent")).toHaveText("By signing up, you’re on the beta waiting list, and we’ll email you about the beta. Unsubscribe from any email.");
+    await expect(page.locator("#signupConsent")).toHaveText("We’ll email you about the beta. Unsubscribe from any email.");
     const ledger = page.getByRole("checkbox", { name: "Receive weekly forest updates in the meantime" });
     await expect(ledger).not.toBeChecked();
     // The line says what ticking does, so it shows before the box is ticked.
     await expect(page.locator("#ledgerConsent")).toBeVisible();
-    await expect(page.locator("#ledgerConsent")).toHaveText("Optional. Tick this to also get the weekly Epping Forest Ledger by email. You can untick it or unsubscribe at any time.");
+    await expect(page.locator("#ledgerConsent")).toHaveText("Optional. Tick to also get the weekly Epping Forest Ledger by email.");
     await page.getByText("Receive weekly forest updates in the meantime").click();
     await expect(ledger).toBeChecked();
     await expect(page.locator("#ledgerConsent")).toBeVisible();
@@ -627,7 +627,7 @@ test.describe("the marketing homepage", () => {
 
   test("highlights the map inventory then the Ledger before signup", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator("#ledgerConsent")).toContainText("Optional. Tick this to also get the weekly Epping Forest Ledger");
+    await expect(page.locator("#ledgerConsent")).toContainText("Optional. Tick to also get the weekly Epping Forest Ledger");
     await expect(page.locator(".hero + .counts + .ledger + .signup")).toHaveCount(1);
     await expect(page.locator(".signup .card-icon")).toHaveAttribute("src", "assets/home/mail.png");
     await expect(page.locator(".ledger .card-icon")).toHaveAttribute("src", "assets/home/ledger.png");
@@ -658,7 +658,7 @@ test.describe("the marketing homepage", () => {
     const signupWidths = await page.locator(".signup").evaluate(el => {
       const style = getComputedStyle(el);
       const available = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      return [".signup-intro", ".signup-form"].map(selector =>
+      return [".signup-form"].map(selector =>
         Math.abs(el.querySelector(selector).getBoundingClientRect().width - available));
     });
     expect(signupWidths.every(difference => difference < 1)).toBe(true);
@@ -871,7 +871,7 @@ test.describe("the marketing homepage", () => {
     await expect(heading).toBeVisible();
     await expect(heading).toHaveText("You\u2019re signed up");
     await expect(page.locator("#signupConfirmation")).not.toContainText("inbox");
-    await expect(page.locator("#signupConfirmation")).toContainText("We’ll be in touch about the beta soon.");
+    await expect(page.locator("#signupConfirmation")).toContainText("We’ll be in touch soon.");
     await expect(page.locator("#signupConfirmation")).not.toContainText("Ledger", { useInnerText: true });
     await expect.poll(() => page.locator("#signup").evaluate(el => el.getAnimations({ subtree: true }).filter(a => a.playState === "running" || a.pending).length)).toBe(0);
     await expect(page.locator("#signup")).toHaveScreenshot("homepage-signup-confirmation.png");
@@ -897,8 +897,8 @@ test.describe("the marketing homepage", () => {
     await page.getByRole("checkbox", { name: "Receive weekly forest updates in the meantime" }).check();
     await page.getByRole("button", { name: "Join the waiting list" }).click();
     const confirmation = page.locator("#signupConfirmation");
-    await expect(confirmation).toContainText("You’re on the beta waiting list, and you’ll get the weekly Epping Forest Ledger too.");
-    await expect(confirmation).not.toContainText("We’ll be in touch about the beta soon.", { useInnerText: true });
+    await expect(confirmation).toContainText("You’re on the list, and you’ll get the weekly Epping Forest Ledger too.");
+    await expect(confirmation).not.toContainText("We’ll be in touch soon.", { useInnerText: true });
     expect(payload).toEqual({ email: "walker@example.com", consent: true, website: "", ledger: true });
     await signupMessageShot(page, "homepage-signup-confirmation-ledger.png");
   });
@@ -982,7 +982,7 @@ test.describe("the marketing homepage", () => {
       await expect(page.locator("#signupForm")).toBeHidden();
       await expect(page.locator("#confirmationHeading")).toBeFocused();
       await expect(page.locator("#confirmationHeading")).toHaveText("You’re signed up");
-      await expect(confirmation).toContainText("You’re on the list. We’ll be in touch about the beta soon.");
+      await expect(confirmation).toContainText("You’re on the list. We’ll be in touch soon.");
       await expect(confirmation).not.toContainText("Step 2 of 2");
       await expect(confirmation).not.toContainText("Confirm my email");
       await expect(confirmation.locator("a")).toHaveCount(0);

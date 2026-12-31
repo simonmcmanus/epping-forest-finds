@@ -66,9 +66,9 @@ function escapeHtml(value) {
 
 // What the confirmation says, matching the two paragraphs in index.html.
 const LEDGER_CONFIRMATION =
-  "You’re on the beta waiting list, and you’ll get the weekly Epping Forest Ledger too.";
+  "You’re on the list, and you’ll get the weekly Epping Forest Ledger too.";
 const BETA_CONFIRMATION =
-  "You’re on the list. We’ll be in touch about the beta soon.";
+  "You’re on the list. We’ll be in touch soon.";
 
 // The page shown to a browser that posted the form itself. It reuses the homepage's wording and styles, and never
 // repeats the address.

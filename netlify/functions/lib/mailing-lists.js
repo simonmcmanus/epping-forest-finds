@@ -14,9 +14,9 @@ const API_BASE = "https://api.brevo.com/v3";
 // address so the consent record survives later copy changes. The first is for the
 // beta waiting list, the second for the Ledger list (box ticked).
 const BETA_CONSENT_WORDING =
-  "By signing up, you’re on the beta waiting list, and we’ll email you about the beta. Unsubscribe from any email.";
+  "We’ll email you about the beta. Unsubscribe from any email.";
 const CONSENT_WORDING =
-  "Optional. Tick this to also get the weekly Epping Forest Ledger by email. You can untick it or unsubscribe at any time.";
+  "Optional. Tick to also get the weekly Epping Forest Ledger by email.";
 
 // The two lists, each with the attributes its consent is recorded in.
 const betaList = (id) => ({ id: Number(id), wordingKey: "BETA_CONSENT_WORDING", atKey: "BETA_CONSENT_AT", wording: BETA_CONSENT_WORDING });

@@ -62,8 +62,8 @@ test("a silently accepted honeypot submission is visible in privacy-safe functio
 });
 
 test("the consent wording is recorded so it survives later copy changes, and is what the form shows", () => {
-  assert.match(subscribe.BETA_CONSENT_WORDING, /^By signing up, you’re on the beta waiting list, and we’ll email you about the beta\. Unsubscribe from any email\.$/);
-  assert.strictEqual(subscribe.CONSENT_WORDING, "Optional. Tick this to also get the weekly Epping Forest Ledger by email. You can untick it or unsubscribe at any time.");
+  assert.match(subscribe.BETA_CONSENT_WORDING, /^We’ll email you about the beta\. Unsubscribe from any email\.$/);
+  assert.strictEqual(subscribe.CONSENT_WORDING, "Optional. Tick to also get the weekly Epping Forest Ledger by email.");
   for (const wording of [subscribe.BETA_CONSENT_WORDING, subscribe.CONSENT_WORDING]) {
     assert.doesNotMatch(wording, /waitlist|launch news|early tester|when they launch/i);
   }
@@ -407,7 +407,7 @@ test("Sign-up without JavaScript and the Ledger box ticked joins both lists and 
   for (const ledger of ["yes", "on"]) {
     await withBrevo(201, async (calls) => {
       const result = await postForm(sub, { email: EMAIL, consent: "yes", website: "", ledger });
-      assertReadablePage(result, 200, "You’re signed up", "You’re on the beta waiting list, and you’ll get the weekly Epping Forest Ledger too.");
+      assertReadablePage(result, 200, "You’re signed up", "You’re on the list, and you’ll get the weekly Epping Forest Ledger too.");
       assert.deepEqual(calls[0].body.listIds, [9, 7]);
     });
   }
@@ -436,7 +436,7 @@ test("Sign-up without JavaScript adds the address and answers with a readable co
   const sub = loadSubscribeWithUpstream();
   await withBrevo(201, async (calls) => {
     const result = await postForm(sub, { email: EMAIL, consent: "yes", website: "" });
-    assertReadablePage(result, 200, "You’re signed up", "You’re on the list. We’ll be in touch about the beta soon.");
+    assertReadablePage(result, 200, "You’re signed up", "You’re on the list. We’ll be in touch soon.");
     assert.ok(!result.body.includes("Ledger"));
     assert.equal(calls.length, 1);
     assert.deepEqual(calls[0].body.listIds, [9]);

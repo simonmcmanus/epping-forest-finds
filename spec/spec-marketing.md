@@ -188,7 +188,7 @@ rendered with thousands separators.
 ## 5. Homepage structure
 
 Copy stays brief: no introductory filler above the inventory or offline steps;
-tree captions give one action each. The signup introduction, above the email box, reads “Want in early? Join the beta waiting list and we’ll tell you the moment it opens.” The beta waiting list consent line under the form reads “By signing up, you’re on the beta waiting list, and we’ll email you about the beta. Unsubscribe from any email.” It is byte-identical to `BETA_CONSENT_WORDING` in `netlify/functions/lib/mailing-lists.js`.
+tree captions give one action each. The signup form has no introduction: the heading leads straight into the form. The beta waiting list consent line under the form reads “We’ll email you about the beta. Unsubscribe from any email.” It is byte-identical to `BETA_CONSENT_WORDING` in `netlify/functions/lib/mailing-lists.js`.
 FAQ answers match their JSON-LD wording. The veteran-tree card uses the oak-leaf
 brand icon. These edits preserve the signup consent wording and mailing scope.
 
@@ -1207,9 +1207,9 @@ The map is open to everyone, so the homepage shows the open state:
 
 No marketing page describes the map as invite-only or on trial: the only mention of a beta is the sign-up form's waiting list.
 The signup heading is “Join the beta waiting list”, the submit button
-is “Join the waiting list”, and the introduction states the beta waiting list. An unchecked box, “Receive weekly
+is “Join the waiting list”, with no introduction between the heading and the form. An unchecked box, “Receive weekly
 forest updates in the meantime”, adds the Ledger list (section 9).
-The confirmation heading is “You’re signed up”; with the box ticked it says “You’re on the beta waiting list, and you’ll get the weekly Epping Forest Ledger too.”; otherwise it says “You’re on the list. We’ll be in touch about the beta soon.”
+The confirmation heading is “You’re signed up”; with the box ticked it says “You’re on the list, and you’ll get the weekly Epping Forest Ledger too.”; otherwise it says “You’re on the list. We’ll be in touch soon.”
 
 **Cookie banner on the homepage.** Its text says “To see how people use this website. If you accept, the map will still ask you separately.” The app asks one combined usage-analytics question (`terms.html` §8): a homepage Decline carries over (`js/tracker.js` honours it, so the app's analytics stay off), but a homepage Accept covers the website only and the map asks its own question. On phones (max-width 480px) the banner is compact (no logo,
 side-by-side buttons at least 44px tall and 12px apart, `role="region"` with focus handled as in §8) so the hero's “Open the map” button is visible above it on first load. The consent statement retains
@@ -1288,7 +1288,7 @@ which addresses are on the list is an enumeration oracle.
   confirmation text for the choice made, or “Join the beta waiting list” with the same error message, each with a
   “Back to the homepage” link (to `/#signup` after an error). The address is not
   repeated. JSON requests are answered with JSON; base64-encoded bodies are decoded.
-- On success with JavaScript, the entire signup introduction and form are hidden and replaced by
+- On success with JavaScript, the entire signup heading and form are hidden and replaced by
   a dedicated panel: an envelope illustration, the heading **“You’re signed
   up”**, and the confirmation text for the choice made (section 8). There are no further steps and no
   confirm link. The heading receives keyboard focus; the panel scrolls into view
@@ -1302,8 +1302,8 @@ which addresses are on the list is an enumeration oracle.
   survives later copy changes.
 - Every message carries a working unsubscribe link from the first one.
 - Consent wording in the form and server-side record must match exactly.
-  Beta waiting list: “By signing up, you’re on the beta waiting list, and we’ll email you about the beta. Unsubscribe from any email.”
-  Ledger list: “Optional. Tick this to also get the weekly Epping Forest Ledger by email. You can untick it or unsubscribe at any time.”
+  Beta waiting list: “We’ll email you about the beta. Unsubscribe from any email.”
+  Ledger list: “Optional. Tick to also get the weekly Epping Forest Ledger by email.”
   Nothing else is sent to either list without fresh consent.
 
 ### 9.4 Privacy policy changes (blocking)

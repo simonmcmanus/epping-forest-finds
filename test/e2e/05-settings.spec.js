@@ -816,7 +816,7 @@ test.describe("Settings Your account", () => {
     await openAccess(page, { community: false });
     const access = page.locator("#settingsAccount");
     await expect(access).toContainText("Already in the beta? Sign in with the same account you used to join.");
-    await expect(access).toContainText("Not in the beta yet? Join the beta waiting list. You can also tick a box there to get the weekly Ledger by email.");
+    await expect(access).toContainText("Not in the beta yet? You can also choose to get the weekly Ledger by email.");
     await expect(access).not.toContainText("early access");
     const link = access.getByRole("link", { name: "Join the waiting list" });
     await expect(link).toBeVisible();

@@ -42,7 +42,7 @@ test.describe("Beta sign-in page", () => {
     const box = page.getByRole("checkbox", { name: "Do you want to sign up for the beta as well?" });
     await expect(box).not.toBeChecked();
     const signIn = page.getByRole("link", { name: "Sign in to join the beta" });
-    const consent = page.getByText("By signing up, you’re on the beta waiting list, and we’ll email you about the beta. Unsubscribe from any email.");
+    const consent = page.getByText("We’ll email you about the beta. Unsubscribe from any email.");
     await expect(consent).toBeHidden();
     await page.getByText("Do you want to sign up for the beta as well?").click();
     await expect(box).toBeChecked();
