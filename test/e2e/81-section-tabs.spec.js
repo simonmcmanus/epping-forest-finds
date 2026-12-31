@@ -102,13 +102,14 @@ test.describe("the shared Nearby, Places and Walks tabs", () => {
     });
 
     test("leaving a town for the forest pages is a change of place, so the whole screen still slides", async ({ page }) => {
-      // The town's Back arrow lands on the forest's own pages (today /nearby, not /places/), which have a different strip.
+      // Back from a directly opened town lands on Explore, whose Places/Walks strip differs from the town's.
       await page.setViewportSize({ width: 390, height: 844 });
       await open(page, "/places/loughton/nearby/");
       await record(page);
       await page.locator("#inspectorBack").click();
-      await expect(page).not.toHaveURL(/\/places\/loughton/);
-      await expect(strip(page)).toHaveCount(0);
+      await expect(page).toHaveURL(/\/places\/$/);
+      await expect(strip(page).getByRole("link")).toHaveText(["Places", "Walks"]);
+      await expect(page.locator("#exploreToggle")).toHaveAttribute("aria-current", "page");
       await expect.poll(() => page.evaluate(() => window.__tabRec.ghosts), "a change of place keeps the whole-screen ghost").toBeGreaterThan(0);
     });
   });
