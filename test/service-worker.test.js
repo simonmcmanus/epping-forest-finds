@@ -2577,3 +2577,43 @@ test.describe("the homepage with no signal", () => {
     assert.deepEqual(sw.requested.map(({ url }) => url), [`${ORIGIN}/app.html`]);
   });
 });
+
+test.describe("one download for the page and the data sync", () => {
+  for (const file of ["local-paths.geojson", "local-roads.geojson", "local-environment.geojson", "local-environment-buildings.geojson"]) {
+    const gated = () => {
+      let open;
+      const gate = new Promise((resolve) => { open = resolve; });
+      const sw = loadServiceWorker({ network: async (url) => {
+        if (url.endsWith(`/data/${file}`)) await gate;
+        return new Response(`{"from":"${url.split("/").pop()}"}`, { headers: { "content-type": "application/json" } });
+      } });
+      const asks = () => sw.requested.filter(({ url }) => url === `${ORIGIN}/data/${file}`).length;
+      return { sw, open, asks };
+    };
+
+    test(`a page asking for ${file} while the sync downloads it gets that download`, async () => {
+      const { sw, open, asks } = gated();
+      const synced = sw.message({ type: "SYNC_DATA" });
+      await until(() => asks() === 1);
+      const page = sw.request(`/data/${file}`);
+      await sw.settle();
+      open();
+      assert.equal(await body((await page).response), `{"from":"${file}"}`);
+      await synced;
+      assert.equal(asks(), 1);
+    });
+
+    test(`the sync does not download ${file} again while a page is downloading it`, async () => {
+      const { sw, open, asks } = gated();
+      const page = sw.request(`/data/${file}`);
+      await until(() => asks() === 1);
+      const synced = sw.message({ type: "SYNC_DATA" });
+      await sw.settle();
+      await sw.settle();
+      open();
+      assert.equal(await body((await page).response), `{"from":"${file}"}`);
+      await synced;
+      assert.equal(asks(), 1);
+    });
+  }
+});

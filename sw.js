@@ -1497,6 +1497,13 @@ async function syncData({ force = false, badgeSizes = null } = {}) {
       while (next < requests.length) {
         const request = requests[next];
         next += 1;
+        const requestUrl = typeof request === "string" ? new URL(request, self.location.href).href : request.url;
+        // One that a page is downloading is waited for, outside this file's time limits, and not asked for twice.
+        const pageFirst = typeof request === "string" && pageRequests.get(requestUrl);
+        if (pageFirst) {
+          await pageFirst;
+          if (await cache.match(requestUrl)) continue;
+        }
         const controller = new AbortController();
         let responseTimer;
         let fileTimer;
@@ -1512,7 +1519,9 @@ async function syncData({ force = false, badgeSizes = null } = {}) {
         // abandoned (timed-out) file that finishes late cannot change them.
         const syncOne = async () => {
           const cached = await cache.match(request);
-          const requestUrl = typeof request === "string" ? new URL(request, self.location.href).href : request.url;
+          // A file not held yet is downloaded where a page that asks for it meanwhile can have the same download.
+          const share = cached ? () => {} : shareDownload(requestUrl);
+          try {
           if (!force && syncState.staleSince == null && cachedCopyIsFresh(cached)) { clearTimeout(responseTimer); return "unchanged"; }
           // "no-store" keeps the browser's HTTP cache out of it entirely — the conditional
           // headers above are the whole mechanism, so a 304 here really did cost no bytes.
@@ -1522,6 +1531,7 @@ async function syncData({ force = false, badgeSizes = null } = {}) {
             signal: controller.signal,
           });
           clearTimeout(responseTimer);
+          share(fresh);
           if (fresh.status === 304) return "unchanged";
           // A file the site no longer has, and this release no longer lists, is forgotten rather than
           // asked for again on every pass (which would leave the sync incomplete for good).
@@ -1540,6 +1550,9 @@ async function syncData({ force = false, badgeSizes = null } = {}) {
           // "new map data" and must not raise the restart banner -- it used to, on every partial
           // pass, which brought the banner back after each restart until the cache was complete.
           return cached ? "changed" : "unchanged";
+          } finally {
+            share();
+          }
         };
         const work = syncOne();
         work.catch(() => {});
@@ -1863,7 +1876,7 @@ self.addEventListener("fetch", (event) => {
     // Always prefer the network locally so edits show up on refresh
     // Cache is kept as an offline fallback only
     const fromNetwork = () => {
-      const arrived = joins ? onItsWay(requests, event.request.url) : () => {};
+      const arrived = joins ? onItsWay(pageRequests, event.request.url) : () => {};
       return fetch(event.request)
         .then((response) => {
           // Only a successful answer is kept: a 404 or 5xx stored here would be served offline later.
@@ -1897,9 +1910,9 @@ self.addEventListener("fetch", (event) => {
       }
       // The page shows the 2D map.
       if (cacheName === APP_CACHE_NAME && olderOptionalCode(requestUrl)) return Response.error();
-      const came = await fromItsWay(cache, event.request);
+      const came = (await fromItsWay(cache, event.request)) || (await fromSync(event.request.url));
       if (came) return came;
-      const arrived = joins ? onItsWay(requests, event.request.url) : () => {};
+      const arrived = joins ? onItsWay(pageRequests, event.request.url) : () => {};
       return fetch(event.request).then((response) => {
         // A failed response goes to the page as it is but is never stored as the file's body.
         // An icon is only kept when it really is an image: a 200 HTML error page cached under a .png
@@ -1923,7 +1936,9 @@ self.addEventListener("fetch", (event) => {
 // a save (never for another request of its own), and a save waits for either. Gone with the worker, which costs only a
 // second download.
 const saves = new Map();
-const requests = new Map();
+const pageRequests = new Map();
+// What the data sync is downloading for the first time, by address: the response, once its headers are in.
+const syncDownloads = new Map();
 // How long a request of the page waits for a save: one that has stalled must not hold up the opening of the map.
 const JOIN_MS = 2000;
 // Returns what says that the file has come, or is not coming.
@@ -1932,6 +1947,23 @@ function onItsWay(map, url) {
   const going = new Promise((resolve) => { arrived = resolve; });
   map.set(url, going);
   return () => { if (map.get(url) === going) map.delete(url); arrived(); };
+}
+// Returns what hands the response to any page waiting for it; called with nothing, it says that none is coming.
+function shareDownload(url) {
+  let hand;
+  const coming = new Promise((resolve) => { hand = resolve; });
+  syncDownloads.set(url, coming);
+  return (response) => {
+    if (syncDownloads.get(url) !== coming) return;
+    const html = /^text\/html/i.test(response?.headers.get("content-type") || "");
+    // Its own copy, taken before the sync reads the body; the body is passed on as it arrives.
+    hand(response?.ok && !html ? response.clone() : undefined);
+    if (!response) syncDownloads.delete(url);
+  };
+}
+// The page's own copy of what the sync is downloading, or nothing: then it asks the network itself.
+async function fromSync(url) {
+  return (await syncDownloads.get(url))?.clone();
 }
 // The copy that a save on its way has left, or nothing: then the page's request goes to the network as usual.
 async function fromItsWay(cache, request) {
@@ -1964,7 +1996,7 @@ async function saveFile(address, port, base) {
     // Given up while the cache was opening: that is not heard again.
     if (stop.signal.aborted) return { ok: false, full: false };
     // It may be on its way already.
-    const going = saves.get(url.href) || requests.get(url.href);
+    const going = saves.get(url.href) || pageRequests.get(url.href);
     if (going) await Promise.race([going, new Promise((resolve) => stop.signal.addEventListener("abort", resolve))]);
     else arrived = onItsWay(saves, url.href);
     let old = await cache.match(url.href);
