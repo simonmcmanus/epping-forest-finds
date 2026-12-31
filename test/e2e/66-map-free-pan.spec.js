@@ -629,6 +629,7 @@ test.describe("Free pan, leaving in heading-up", () => {
   test("Back to Nearby from a panned map eases the heading too", async ({ page }) => {
     const box = await openNearby(page, { headingUp: true });
     await panAway(page, box);
+    await stepPageClock(page);
     await startHeadingSampler(page);
     await page.evaluate(() => goToInitialView());
     await waitForUiToSettle(page);
@@ -640,6 +641,9 @@ test.describe("Free pan, leaving in heading-up", () => {
   test("a place picked during the recentre ease fits the live heading and the rotation finishes without a step", async ({ page }) => {
     const box = await openNearby(page, { headingUp: true });
     await panAway(page, box);
+    // The sampler reads before the frame's draw, so a long task between two frames would put the whole of its time's
+    // turn into one short reading: on the stepped clock every frame is the same length, whatever the machine does.
+    await stepPageClock(page);
     await startHeadingSampler(page);
     await page.getByRole("button", { name: "Recentre map" }).click();
     await waitForFrames(page, 3);
