@@ -36,6 +36,47 @@ test.describe("Beta sign-in page", () => {
     await expect(signIn).toHaveAttribute("href", "/api/auth/login?return=%2Fbeta%2Fa234e");
   });
 
+  test("signed out, ticking the beta box asks the sign-in to join the waiting list", async ({ page }) => {
+    await mockMe(page, false);
+    await page.goto("/beta/a234e");
+    const box = page.getByRole("checkbox", { name: "Do you want to sign up for the beta as well?" });
+    await expect(box).not.toBeChecked();
+    const signIn = page.getByRole("link", { name: "Sign in to join the beta" });
+    const consent = page.getByText("We’ll email you about the beta. Unsubscribe from any email.");
+    await expect(consent).toBeHidden();
+    await page.getByText("Do you want to sign up for the beta as well?").click();
+    await expect(box).toBeChecked();
+    await expect(consent).toBeVisible();
+    await expect(signIn).toHaveAttribute("href", "/api/auth/login?return=%2Fbeta%2Fa234e&beta=1");
+    await box.uncheck();
+    await expect(signIn).toHaveAttribute("href", "/api/auth/login?return=%2Fbeta%2Fa234e");
+  });
+
+  test("the beta box is offered again after a sign-in that failed or was unavailable", async ({ page }) => {
+    await mockMe(page, false);
+    for (const result of ["failed", "unavailable"]) {
+      await page.goto(`/beta/a234e?signin=${result}`);
+      await expect(page.getByRole("checkbox", { name: "Do you want to sign up for the beta as well?" })).toBeVisible();
+    }
+  });
+
+  test("a signed-in person is not asked about the beta waiting list", async ({ page }) => {
+    await mockMe(page, true);
+    trackRedeem(page, 410, { error: "That beta link has been withdrawn." });
+    await page.goto("/beta/a234e");
+    await expect(page.getByRole("status")).toContainText("withdrawn");
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
+  });
+
+  test("snapshot: beta page, sign-in with beta checkbox", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await mockMe(page, false);
+    await page.goto("/beta/a234e");
+    await page.getByRole("checkbox", { name: "Do you want to sign up for the beta as well?" }).check();
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page).toHaveScreenshot("beta-page-sign-in-checkbox.png", { fullPage: true });
+  });
+
   test("a shared invite link previews with the invite title, description and picture", async ({ page, request }) => {
     const res = await request.get("/beta/a234e");
     expect(res.ok()).toBe(true);
@@ -255,7 +296,8 @@ test.describe("Beta sign-in page", () => {
     await mockMe(page, false);
     await page.goto("/beta/a234e");
     await expect(page.getByText("Sign in to check trees and earn coins.", { exact: true })).toBeVisible();
-    await expect(page.getByText("Other beta testers will see your name and coins on a leaderboard. You can change the name in Settings.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Other beta testers will see your coins, your rank and a name: the one you choose in Settings, or the name on your invite, or “Walker” and a short code. You can change it in Settings.", { exact: true })).toBeVisible();
+    await expect(page.getByText("The person who invited you may have added your name. Other testers see it unless you choose another in Settings.", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Privacy details" })).toHaveAttribute("href", "/terms.html");
     await expect(page.getByText("You’re invited")).toBeVisible();
   });
@@ -327,6 +369,7 @@ test.describe("Beta sign-in page", () => {
     await expect(status).toHaveText("Sign-in didn’t finish, so you haven’t switched account. This invite has already been used, so sign in with the account you used first. If this keeps happening, ask whoever sent you the link.");
     const again = page.getByRole("link", { name: "Try signing in again" });
     await expect(again).toHaveAttribute("href", SWITCH_HREF);
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
     await again.click();
     await expect(again).toHaveAttribute("href", SWITCH_HREF);
     await expect.poll(() => logins).toEqual(["?return=%2Fbeta%2Fa234e&switch=1", "?return=%2Fbeta%2Fa234e&switch=1"]);
@@ -342,6 +385,7 @@ test.describe("Beta sign-in page", () => {
     await switchThatComesBack(page, "unavailable");
     await expect(page.getByRole("status")).toHaveText("Sign-in isn’t available right now, so you can’t switch account yet. Try again soon. If this keeps happening, ask whoever sent you the link.");
     await expect(page.getByRole("link", { name: "Try again" })).toHaveAttribute("href", SWITCH_HREF);
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
   });
 
   test("when sign-in is not set up the invite's sign-in link lands back on a clear message with another go", async ({ page }) => {

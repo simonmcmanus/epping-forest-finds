@@ -10608,6 +10608,16 @@ test("the privacy policy tells Android app users when the lock screen uses their
   assertShowsText(html, "and in the Android app (a walk, a place you picked or what is near you on your lock screen)", "section 2 should not say only the iPhone app");
 });
 
+test("the privacy policy lists who receives data and says transfer safeguards are still being checked", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8");
+  assertElementShowsText(html, "h3#recipients", "Who receives your data");
+  for (const name of ["Netlify", "Auth0", "Brevo", "GitHub", "Google"]) {
+    assert.ok(queryHtmlAll(html, "ul#recipient-list li strong").some((el) => htmlNodeText(el) === name), `the policy should list ${name}`);
+  }
+  assertShowsText(html, "only after you agree", "Google Analytics is consent-gated");
+  assertShowsText(html, "we check each provider’s transfer safeguards before launch", "transfers are covered");
+});
+
 test("the privacy policy says up front that a recorded walk stays on the iPhone unless saved to Apple Health", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8");
   assertShowsText(html, "Recording a walk (iPhone app only).", "section 1 should cover walk recording");
@@ -10684,7 +10694,7 @@ test("settings Your account offers email updates only to someone who is not invi
     assertHasElement(html, 'a#settingsSignup[href="/#signup"]', "not invited: the sign-up link is offered");
     assertHasElement(html, "a#settingsSignIn", "not invited: already-invited people can still sign in");
     assertShowsText(html, "Already in the beta? Sign in with the same account you used to join.");
-    assertShowsText(html, "Not in the beta yet? Get news and weekly Ledger updates by email.");
+    assertShowsText(html, "Not in the beta yet? You can also choose to get the weekly Ledger by email.");
     assert.ok(html.indexOf("settingsSignIn") < html.indexOf("settingsSignup"), "Sign in comes before the sign-up offer");
 
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));

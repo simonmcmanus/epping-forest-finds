@@ -692,7 +692,8 @@ adds desktop no-JavaScript baselines for both server-rendered surfaces.
 
 ## Ledger email
 
-A new Ledger edition is emailed to the Brevo mailing list automatically when it is merged. No issue and
+A new Ledger edition is emailed to the Brevo Ledger list (`BREVO_LIST_ID`, not the beta waiting list:
+`spec-marketing.md` section 9) automatically when it is merged. No issue and
 no manual step is involved. `.github/workflows/ledger-email.yml` runs `scripts/ledger-brevo-send.js` on
 a push to `main` that touches `reports/epping-forest-ledger-*.html`, or by hand with an optional `edition` input
 (`YYYY-MM-DD`, validated). Left blank (the default), the script sends the newest valid edition in

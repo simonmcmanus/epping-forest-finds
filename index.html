@@ -130,7 +130,7 @@
         <div class="cta">
           <a class="cta-btn cta-ghost hero-ledger-link" href="/reports/">Read the latest Ledger →</a>
           <a class="cta-btn" href="/nearby">Open the map</a>
-          <p class="cta-note">Free to use, with no account needed. Want the weekly Ledger by email? <a href="#signup">Sign up below</a>.</p>
+          <p class="cta-note">Free to use, with no account needed. Want the weekly Ledger by email? Tick the box when you <a href="#signup">sign up below</a>.</p>
         </div>
       </div>
       <figure class="hero-photo">
@@ -205,15 +205,19 @@
         <div id="signupEntry">
           <div class="card-head">
             <img class="card-icon" src="assets/home/mail.png" width="44" height="44" alt="">
-            <h2>Be in the know</h2>
+            <h2>Join the beta waiting list</h2>
           </div>
-          <p class="signup-intro" id="signupConsent">By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.</p>
-
           <form id="signupForm" class="signup-form" method="post" action="/api/subscribe" novalidate>
             <label class="field-label" for="email">Email address</label>
             <div class="signup-row">
               <input class="field" id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
-              <button class="cta-btn" type="submit" name="consent" value="yes" aria-describedby="signupConsent"><svg class="cta-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 11 20 4l-4.5 16-4-6-6-3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M11.5 14 20 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Sign up for updates</button>
+              <button class="cta-btn" type="submit" name="consent" value="yes" aria-describedby="signupConsent"><svg class="cta-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 11 20 4l-4.5 16-4-6-6-3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M11.5 14 20 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Join the waiting list</button>
+            </div>
+            <p class="form-small" id="signupConsent">We’ll email you about the beta. Unsubscribe from any email.</p>
+            <div class="signup-ledger">
+              <input id="ledger" name="ledger" type="checkbox" value="yes" autocomplete="off">
+              <label for="ledger">I’d also like to receive weekly ledger updates about the forest</label>
+              <p class="form-small"><a id="ledgerExampleLink" href="/reports/">See an example Ledger</a></p>
             </div>
 
             <!-- Honeypot: hidden from people, irresistible to bots. -->
@@ -224,7 +228,7 @@
 
             <p class="form-msg" id="formMsg" role="status" aria-live="polite"></p>
             <p class="form-small">
-              We’ll only use your address for this. Unsubscribe from any message.
+              We’ll only use your address for this.
               See the <a href="/terms.html">privacy notice</a>.
             </p>
           </form>
@@ -235,7 +239,8 @@
           </div>
           <div class="inbox-copy">
             <h2 id="confirmationHeading" tabindex="-1" aria-describedby="confirmationInstructions">You’re signed up</h2>
-            <p id="confirmationInstructions">Thanks. You’ll get the weekly Epping Forest Ledger from <strong>Epping Forest Finds</strong>, and news about the app. You can unsubscribe from any email.</p>
+            <p id="confirmationInstructions">You’re on the list, and you’ll get the weekly Epping Forest Ledger too.</p>
+            <p id="confirmationBeta" hidden>You’re on the list. We’ll be in touch soon.</p>
           </div>
         </div>
       </div>

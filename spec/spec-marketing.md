@@ -188,7 +188,7 @@ rendered with thousands separators.
 ## 5. Homepage structure
 
 Copy stays brief: no introductory filler above the inventory or offline steps;
-tree captions give one action each. The signup introduction is the opt-in statement: “By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.” It is byte-identical to `CONSENT_WORDING` in `netlify/functions/subscribe.js`.
+tree captions give one action each. The signup form has no introduction: the heading leads straight into the form. The beta waiting list consent line under the form reads “We’ll email you about the beta. Unsubscribe from any email.” It is byte-identical to `BETA_CONSENT_WORDING` in `netlify/functions/lib/mailing-lists.js`.
 FAQ answers match their JSON-LD wording. The veteran-tree card uses the oak-leaf
 brand icon. These edits preserve the signup consent wording and mailing scope.
 
@@ -289,7 +289,7 @@ Sections, in order:
    screens (stacked on mobile). The introduction doubles as the explicit opt-in
    statement above the form; the privacy line sits below. Both use the full card
    content width; only the email-and-button row has a narrower cap. The opt-in
-   statement covers news about the app and weekly Epping Forest Ledger updates.
+   statement covers the beta; the optional box covers the weekly Epping Forest Ledger.
 6. **No signal? Here’s the plan** — three steps: open it once
    on signal, it downloads, it then works anywhere in the forest. The steps and
    the cattle note share one white shadowed card (like the map inventory), so
@@ -336,7 +336,7 @@ Sections, in order:
    (linking to `simonmcmanus.com`), an "AI can make mistakes, please report
    them here" GitHub issues link, and `/terms.html`. No separate
    dataset-attribution paragraph; source explanations remain in the FAQ. The
-   reports index (`scripts/generate-reports-index.js`) uses the same footer copy. Its closing note reads “The map is free for everyone. Sign up to get the weekly Ledger by email.” above a “Get updates →” link to `/#signup`.
+   reports index (`scripts/generate-reports-index.js`) uses the same footer copy. Its closing note reads “The map is free for everyone. Want the weekly Ledger by email? Tick the box when you sign up below.” above a “Get updates →” link to `/#signup`.
 
 ### 5.1 Page weight and assets
 
@@ -1203,12 +1203,13 @@ The map is open to everyone, so the homepage shows the open state:
 
 | CTA | Supporting line |
 | --- | --- |
-| Open the map → `/nearby` | "Free to use, with no account needed. Want the weekly Ledger by email? Sign up below." (“Sign up below” links to `#signup`.) |
+| Open the map → `/nearby` | "Free to use, with no account needed. Want the weekly Ledger by email? Tick the box when you sign up below." (“sign up below” links to `#signup`.) |
 
-No marketing page describes the app as invite-only, waitlisted, on trial or in beta.
-The signup heading is “Be in the know”, the submit button
-is “Sign up for updates”, and the introduction states news about the app and weekly Ledger updates.
-The confirmation heading is “You’re signed up”; its text thanks the visitor and says they will get the weekly Ledger and news about the app, and can unsubscribe from any email.
+No marketing page describes the map as invite-only or on trial: the only mention of a beta is the sign-up form's waiting list.
+The signup heading is “Join the beta waiting list”, the submit button
+is “Join the waiting list”, with no introduction between the heading and the form. An unchecked box, “Receive weekly
+forest updates in the meantime”, adds the Ledger list (section 9).
+The confirmation heading is “You’re signed up”; with the box ticked it says “You’re on the list, and you’ll get the weekly Epping Forest Ledger too.”; otherwise it says “You’re on the list. We’ll be in touch soon.”
 
 **Cookie banner on the homepage.** Its text says “To see how people use this website. If you accept, the map will still ask you separately.” The app asks one combined usage-analytics question (`terms.html` §8): a homepage Decline carries over (`js/tracker.js` honours it, so the app's analytics stay off), but a homepage Accept covers the website only and the map asks its own question. On phones (max-width 480px) the banner is compact (no logo,
 side-by-side buttons at least 44px tall and 12px apart, `role="region"` with focus handled as in §8) so the hero's “Open the map” button is visible above it on first load. The consent statement retains
@@ -1221,11 +1222,13 @@ the same mailing scope. The hero headline's cap on desktop is 3.4rem (base h1 is
 **Brevo**, called server-side from a Netlify function (create-contact endpoint
 `POST /v3/contacts`, single opt-in). Brevo is a French company. Its data-residency
 position is **to verify** before the privacy wording relies on it. It provides the compliant unsubscribe that is the
-actual requirement. The Ledger is sent to the
-same list by `.github/workflows/ledger-email.yml` (see `spec-weekly-report.md`,
+actual requirement. There are two lists: the **beta waiting list**, which
+every sign-up joins, and the **Ledger list**, joined only by ticking the box. The Ledger is sent to the
+Ledger list by `.github/workflows/ledger-email.yml` (see `spec-weekly-report.md`,
 "Ledger email").
 
-Configuration: `BREVO_API_KEY` (secret), `BREVO_LIST_ID`.
+Configuration: `BREVO_API_KEY` (secret), `BREVO_BETA_LIST_ID` (beta waiting list), `BREVO_LIST_ID` (Ledger list).
+Brevo needs the contact attributes `BETA_CONSENT_WORDING`, `BETA_CONSENT_AT`, `CONSENT_WORDING` and `CONSENT_AT`.
 
 The API key lives in a Netlify environment variable and is documented in
 `.env.example` alongside the existing `ADMIN_PASSWORD`. **It is never exposed
@@ -1237,35 +1240,39 @@ provider. The form never posts directly to a third-party endpoint.
 `POST /api/subscribe` → `netlify/functions/subscribe.js`, routed in
 `netlify.toml` alongside the existing `/api/*` redirects.
 
-Accepts an email address and a consent flag. Returns a neutral success response
+Accepts an email address, a consent flag and an optional `ledger` flag (JSON `true`; a posted form sends `yes` or
+`on`), false by default. Returns a neutral success response
 whether or not the address was already subscribed — an endpoint that reveals
 which addresses are on the list is an enumeration oracle.
 
 ### 9.3 Consent and compliance
 
-- The dedicated email signup uses an explicit **“Sign up for updates”** button
-  instead of a checkbox. The nearby consent statement explains the sender and
-  mailing scope, and is associated with the button via aria-describedby.
-  Only submitting the form sends the affirmative consent flag to the endpoint.
-- Single opt-in. A visitor who submits the form is added to the list straight
-  away; no confirmation email is sent. The endpoint calls Brevo create-contact
-  with `listIds`, the consent attributes and `updateEnabled: false`, so the
-  create call never overwrites an existing contact's consent record (a contact
-  it then adds to the list has consent recorded again, below). A created
-  contact (Brevo 201) gets 200 `{ok: true}`. An existing contact (Brevo 400 with
-  code `duplicate_parameter`) may not be on our list, so the endpoint then adds it
-  (`POST /v3/contacts/lists/{listId}/contacts/add`, the address only). Success, or a
-  400 (Brevo's answer when the contact is already on the list), gets the same neutral
-  200, so the response does not reveal whether the address is already listed; any
-  other status or a network failure gets the "temporarily unavailable" 502. When the
-  add succeeds, the endpoint records this sign-up's consent wording and time on the
-  contact (`PUT /v3/contacts/{email}`, those two attributes only, given up after 3
-  seconds); if only that call fails or times out the person is on the list, so the
-  answer is still the neutral 200 and only the failure is logged (the status, or a
-  fixed message). When the add answers 400 the stored consent attributes are left as
-  they are. Unsubscribe state is never changed. **UNVERIFIED:** Brevo's real
-  response for an existing contact, and its behaviour with `updateEnabled: false`,
-  are not confirmed; the mapping must be checked against a live account.
+- **Also joined from the beta invite page** (`spec-community.md` "Beta page"): a ticked box there adds the verified
+  sign-in address to the beta waiting list, through the same code and consent record (`lib/mailing-lists.js`). It is the
+  one way onto a list without the homepage form.
+
+- The dedicated email signup uses an explicit **“Join the waiting list”** button for the beta waiting list. The
+  nearby consent statement explains the sender and mailing scope, and is associated with the button via
+  aria-describedby. Only submitting the form sends the affirmative consent flag to the endpoint.
+- The Ledger list is a separate choice: a checkbox labelled “I’d also like to receive weekly ledger updates about the forest”, unchecked by
+  default. It is a single row under the email field, the button and the consent line, with no help text: the label is
+  the whole ask. Directly under the label, a “See an example Ledger” link opens the newest edition in the same tab
+  (the editions index `/reports/` without JavaScript or if the index cannot be loaded). The Ledger consent wording is recorded only for a ticked sign-up.
+- Single opt-in. A visitor who submits the form is added straight away; no confirmation email is sent. The endpoint
+  makes one Brevo create-contact call with `listIds` (the beta list, plus the Ledger list when ticked), each list's
+  consent attributes and `updateEnabled: false`, so the create call never overwrites an existing contact's consent
+  record. A created contact (Brevo 201) gets 200 `{ok: true}`. An existing contact (Brevo 400 with code
+  `duplicate_parameter`) may not be on our lists, so the endpoint then adds it to each wanted list in turn, beta first
+  (`POST /v3/contacts/lists/{listId}/contacts/add`, the address only). Success, or a 400 (Brevo's answer when the
+  contact is already on the list), gets the same neutral 200, so the response does not reveal whether the address is
+  already listed; any other status or a network failure gets the "temporarily unavailable" 502. When an add succeeds,
+  the endpoint records that list's consent wording and time on the contact (`PUT /v3/contacts/{email}`, those two
+  attributes only, given up after 3 seconds); if only that call fails or times out the person is on the list, so the
+  answer is still the neutral 200 and only the failure is logged (the status, or a fixed message). When the add answers
+  400 the stored consent attributes are left as they are. The beta list records `BETA_CONSENT_WORDING` /
+  `BETA_CONSENT_AT` and the Ledger list `CONSENT_WORDING` / `CONSENT_AT`, so one never replaces the other.
+  Unsubscribe state is never changed. **UNVERIFIED:** Brevo's real response for an existing contact, and its behaviour
+  with `updateEnabled: false`, are not confirmed; the mapping must be checked against a live account.
 - While sending, the form stays visible with a disabled submit button and busy
   state; repeated submissions are ignored. Errors preserve the address and restore
   the button so the visitor can retry. An address that Brevo itself
@@ -1279,13 +1286,12 @@ which addresses are on the list is an enumeration oracle.
   `application/x-www-form-urlencoded`; the button's `name="consent" value="yes"`
   carries the consent and every check above applies. The answer is a small
   `noindex` HTML page with the same status code: **“You’re signed up”** and the
-  confirmation text, or “Be in the know” with the same error message, each with a
+  confirmation text for the choice made, or “Join the beta waiting list” with the same error message, each with a
   “Back to the homepage” link (to `/#signup` after an error). The address is not
   repeated. JSON requests are answered with JSON; base64-encoded bodies are decoded.
-- On success with JavaScript, the entire signup introduction and form are hidden and replaced by
+- On success with JavaScript, the entire signup heading and form are hidden and replaced by
   a dedicated panel: an envelope illustration, the heading **“You’re signed
-  up”**, and a line saying they are subscribed to emails from Epping Forest
-  Finds and can unsubscribe from any email. There are no further steps and no
+  up”**, and the confirmation text for the choice made (section 8). There are no further steps and no
   confirm link. The heading receives keyboard focus; the panel scrolls into view
   only if needed. Reloading restores the form.
 - Motion runs once: a 140ms fade and slight lift removes the entry panel, a 420ms
@@ -1296,9 +1302,11 @@ which addresses are on the list is an enumeration oracle.
 - Record the consent timestamp **and the wording consented to**, so the record
   survives later copy changes.
 - Every message carries a working unsubscribe link from the first one.
-- Consent wording in the form and server-side record must match exactly:
-  “By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.”
-  Nothing else is sent to this list without fresh consent.
+- Consent wording in the form and server-side record must match exactly.
+  Beta waiting list: “We’ll email you about the beta. Unsubscribe from any email.”
+  Ledger list: “I’d also like to receive weekly ledger updates about the forest. We’ll email you about the beta. Unsubscribe from any email.” (the box’s label, then the
+  consent line, as the form shows them).
+  Nothing else is sent to either list without fresh consent.
 
 ### 9.4 Privacy policy changes (blocking)
 
@@ -1454,7 +1462,7 @@ Per the project's completion checklist:
 - **Screenshot** — `test/e2e/31-public-snapshots.spec.js` covers the homepage on
   desktop and mobile, while `test/e2e/32-public-nojs-snapshots.spec.js` covers
   its desktop no-JavaScript render. `18-homepage.spec.js` adds `snapshot: homepage hero with access links` and `29-cookie-consent.spec.js` adds `snapshot: homepage hero on first visit with cookie banner`. The sign-up success panel has its own
-  `snapshot: homepage sign-up, "You’re on the waitlist" confirmation` test (the name predates the open launch) in
+  `snapshot: homepage sign-up, beta waiting list confirmation` test in
   `test/e2e/18-homepage.spec.js`. Baselines live in the flat
   `test/e2e/__screenshots__/` directory and are generated by the Linux CI
   visual-snapshot job.
