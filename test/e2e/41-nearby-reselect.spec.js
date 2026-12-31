@@ -293,6 +293,12 @@ async function readNearbyRingFit(page) {
 }
 
 test.describe("Nearby camera returns to the Nearby ring fit", () => {
+  // The 3D offer answered beforehand, as in 10-secondary-screen-camera: unanswered, it arrives a second or two after
+  // boot, part-way through these steps, and answering it took the whole of the wait on a slow runner.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-motion-v1", "declined"));
+  });
+
   test("tapping Nearby on plain Nearby returns a zoomed-out map to the Nearby ring fit", async ({ page }) => {
     await setup(page, "/nearby");
     const ringFit = await readNearbyRingFit(page);
