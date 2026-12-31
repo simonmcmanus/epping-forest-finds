@@ -89,12 +89,21 @@ const TRIGGERS = {
     // hit-test is pointed at a real group of the Nearby set instead; everything after it (the
     // selection clear, the anchor move, the camera) is the real tap path.
     // Pointers merge only where they overlap, so the layout can leave no drawn group far from the reader. The
-    // group is the farthest tree in the Nearby set with its nearest neighbour: what a tap on such a badge hands over.
+    // group is made of the Nearby set's trees: what a tap on such a badge hands over. A tapped badge is on screen, so
+    // its first tree is the farthest from the reader of those drawn well inside the map, level with the reader: a group
+    // out of the tilted view takes the pull-out move instead (spec-data-rendering.md), which is not one ease.
     const u = state.userLocation.point;
+    const rect = bestVisibleCanvasRect();
+    const inset = Math.min(rect.width, rect.height) * 0.15;
+    const me = pinProjection().toScreen(u);
     const trees = [...buildNearbyIconLookup().tree].sort((a, b) => Math.hypot(b.point.x - u.x, b.point.y - u.y) - Math.hypot(a.point.x - u.x, a.point.y - u.y));
-    const first = trees[0];
+    const first = trees.find((tree) => {
+      const at = pinProjection().toScreen(tree.point);
+      return at.x > rect.x + inset && at.x < rect.x + rect.width - inset && Math.abs(at.y - me.y) < inset / 2;
+    });
+    if (!first) throw new Error("no tree of the Nearby set beside the reader on screen");
     const items = trees.slice(0, 40).sort((a, b) => Math.hypot(a.point.x - first.point.x, a.point.y - first.point.y) - Math.hypot(b.point.x - first.point.x, b.point.y - first.point.y)).slice(0, 12);
-    if (!first || items.length < 2) throw new Error("no group in the Nearby set");
+    if (items.length < 2) throw new Error("no group in the Nearby set");
     const group = { items, itemsByType: { tree: items }, itemType: "tree", worldPt: first.point, screenPt: worldToScreen(first.point) };
     window.findClusterHit = () => group;
     handleMapClick({ clientX: 10, clientY: 10 });
