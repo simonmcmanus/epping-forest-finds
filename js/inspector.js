@@ -741,7 +741,10 @@ function historyClaimLabel(place) {
 }
 
 function showLandmarkDetails(place, distance) {
-  const emoji = landmarkEmoji(place);
+  // The detail heading has room for the natural walker; the map pin and nearby rows keep their original glyph.
+  const emoji = COMPACT_WALKING_ICONS.has(placeIconSlug(place))
+    ? appIconHtml("walking-detail", "app-icon title-icon")
+    : landmarkEmoji(place);
   // A redraw of the place already on screen (fresh data arriving) is no navigation: it neither slides nor cuts a slide short.
   const placeKey = placeHashKey(place);
   const redrawOfShownPlace = _lastPlaceDrawnKey === placeKey;
