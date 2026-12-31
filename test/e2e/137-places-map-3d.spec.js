@@ -1315,7 +1315,8 @@ test.describe("The 3D Places map, real engine", () => {
   });
 
   test("a raised town's houses come back to the plots its pubs and churches no longer cover from close to, and clear again from further off", async ({ page }) => {
-    await openReal(page, "/places/loughton/", { drawn: true });
+    // Nothing here looks at the picture: it is never put on the screen.
+    await openReal(page, "/places/loughton/", { drawn: true, unseen: true });
     const own = locals("loughton").map((place) => place.id).sort();
     await expect.poll(() => missing(page, "loughton")).toEqual([]);
     const still = () => expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving)).toBe(false);
@@ -2397,11 +2398,14 @@ test.describe("The 3D Places map in the reader's hands", () => {
   const panelBox = (page) => page.evaluate(() => { const { left, top, right, bottom } = els.inspector.getBoundingClientRect(); return { left, top, right, bottom }; });
   const frames = async (page, n) => { for (let i = 0; i < n; i += 1) await page.clock.fastForward(17); };
   // Zoomed well into Loughton, and at rest.
-  async function inLoughton(page) {
+  async function inLoughton(page, { unseen = false } = {}) {
     await page.addInitScript(keepPicture);
+    // `unseen`, for a test that looks at the picture only once it has taken hold of the map: the way there is not put on the screen.
+    if (unseen) await page.addInitScript(nothingOnScreen);
     await openMoving(page, "/places/loughton/", { drawn: true });
     await comeIn(page, [196, 220], 4);
     await film(page, (at) => !at.moving, 200);
+    if (unseen) await putOnScreen(page);
   }
 
   test("while a phone's map is panned nothing is painted behind the panel, the rest of the picture is as ever, and at rest it is all there", async ({ page, isMobile }) => {
@@ -2447,7 +2451,7 @@ test.describe("The 3D Places map in the reader's hands", () => {
 
   test("a panel pulled down while the map still glides shows no hole", async ({ page, isMobile }) => {
     test.skip(!isMobile, "only a phone's panel is pulled");
-    await inLoughton(page);
+    await inLoughton(page, { unseen: true });
     const panel = await panelBox(page);
     await page.mouse.move(280, 180);
     await page.mouse.down();
@@ -2472,7 +2476,7 @@ test.describe("The 3D Places map in the reader's hands", () => {
   // A slow phone's next frame can be a long while off, and the last one has a hole where the panel was.
   test("a panel that moves while the map still glides has the map painted where it was at once, without waiting for a frame", async ({ page, isMobile }) => {
     test.skip(!isMobile, "only a phone's panel lies over the foot of the map");
-    await inLoughton(page);
+    await inLoughton(page, { unseen: true });
     const panel = await panelBox(page);
     await page.mouse.move(280, 180);
     await page.mouse.down();
@@ -11492,6 +11496,8 @@ test.describe("The 3D Places map after a first visit", () => {
   test.use({ serviceWorkers: "allow" });
 
   test("the 3D town seen on a first visit is there again with no signal", async ({ page, context }) => {
+    // Nothing here looks at the picture: it is never put on the screen.
+    await page.addInitScript(nothingOnScreen);
     await page.addInitScript(() => {
       localStorage.setItem("forest-finds-onboarding-v1", "done");
       localStorage.setItem("ff-cookie-consent", "granted");
