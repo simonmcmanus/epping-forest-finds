@@ -1021,23 +1021,8 @@ async function loadMapData() {
   // The forest land layers are not held: the far-from-the-forest check and the map's reach are measured from them.
   const forestLayersTurn = holdLayers ? placesSettledOrWaited.then(forestFirst).then(() => idleThen(1500)) : detailTurn;
 
-  const environmentPromise = detailTurn.then(() => fetchMapData(ENVIRONMENT_URL))
-    .then(async (r) => {
-      if (!r.ok) throw new Error(`Environment data HTTP ${r.status}`);
-      const data = await r.json();
-      state.environmentFeatures = clipFeaturesToMapReach((data.features || []).filter((feature) => feature && feature.geometry && feature.properties));
-      state.waterFeatures = extractWaterFeatures(data.features || []).filter((water) => withinMapReach(water.point));
-      setLoadStep("environment", "done", state.environmentFeatures.length);
-      notifyInteractiveDataChange();
-      if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
-      // Buildings follow the environment file rather than waiting for a draw, in idle time.
-      idleThen(3000).then(loadBuildingsIfNeeded);
-      return data;
-    })
-    .catch(() => {
-      setLoadStep("environment", "error");
-      return { features: [] };
-    });
+  environmentArrived = notifyInteractiveDataChange;
+  const environmentPromise = detailTurn.then(loadEnvironment);
 
   const layerPromises = FEATURE_LAYERS.map((layer) => forestLayersTurn.then(() => fetchMapData(layer.url))
     .then(async (r) => {
@@ -1155,6 +1140,41 @@ function retryWalkLayers() {
     if (state.routingGraphStale) ensureRoutingGraph();
   });
 }
+
+// Water and areas. Retried as paths and roads are: after a failure with a growing wait, and as soon as the phone is back
+// online. { features: [] } where it did not come.
+let environmentFailures = 0;
+let environmentRetryTimer = null;
+let environmentLoading = false;
+let environmentArrived = () => {}; // set by loadMapData, which redraws what reads it
+function loadEnvironment() {
+  clearTimeout(environmentRetryTimer);
+  environmentLoading = true;
+  return fetchMapData(ENVIRONMENT_URL)
+    .then(async (r) => {
+      if (!r.ok) throw new Error(`Environment data HTTP ${r.status}`);
+      const data = await r.json();
+      state.environmentFeatures = clipFeaturesToMapReach((data.features || []).filter((feature) => feature && feature.geometry && feature.properties));
+      state.waterFeatures = extractWaterFeatures(data.features || []).filter((water) => withinMapReach(water.point));
+      environmentFailures = 0;
+      setLoadStep("environment", "done", state.environmentFeatures.length);
+      environmentArrived();
+      if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
+      // Buildings follow the environment file rather than waiting for a draw, in idle time.
+      if (typeof requestIdleCallback === "function") requestIdleCallback(() => loadBuildingsIfNeeded(), { timeout: 3000 });
+      else setTimeout(loadBuildingsIfNeeded, 1000);
+      return data;
+    })
+    .catch(() => {
+      const wait = Math.min(BUILDINGS_RETRY_FIRST_MS * 2 ** environmentFailures, BUILDINGS_RETRY_MAX_MS);
+      environmentFailures += 1;
+      environmentRetryTimer = setTimeout(loadEnvironment, wait);
+      setLoadStep("environment", "error");
+      return { features: [] };
+    })
+    .finally(() => { environmentLoading = false; });
+}
+window.addEventListener("online", () => { if (environmentFailures && !environmentLoading) loadEnvironment(); });
 
 // True while the graph in use lacks paths or roads: a route it does not find may still exist.
 function routingGraphIncomplete() {

@@ -24,7 +24,7 @@ const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
   return map;
 } };`;
 
-async function open(page, path) {
+async function open(page, path, { broken = false } = {}) {
   const asked = [];
   page.on("request", (request) => {
     const file = new URL(request.url()).pathname.replace(/^\/data\//, "");
@@ -34,7 +34,7 @@ async function open(page, path) {
   await mockCowApi(page);
   await page.addInitScript(steadyConnection);
   await page.addInitScript(() => { window.__placesMap3dForce = true; });
-  await page.route(/\/js\/places-map-3d\.js/, (route) => route.fulfill({ contentType: "text/javascript", body: FAKE_ENGINE }));
+  await page.route(/\/js\/places-map-3d\.js/, (route) => (broken ? route.abort() : route.fulfill({ contentType: "text/javascript", body: FAKE_ENGINE })));
   await page.goto(path);
   await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false);
   return asked;
@@ -74,5 +74,16 @@ test("a town opened from the 3D forest loads the flat map's files @desktop", asy
 test("with 3D view off, /places/ is the flat map and loads its files as before @desktop", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("ff-3d-off-v1", "1"));
   const asked = await open(page, "/places/");
+  await expectAllLoaded(page, asked);
+});
+
+test("files asked for with no signal come in once the signal is back, water and areas with them @desktop", async ({ page, context }) => {
+  const asked = await open(page, "/places/");
+  await settledForest(page);
+  await context.setOffline(true);
+  await page.locator("#searchToggle").click();
+  await page.waitForFunction(() => missingWalkLayers.size === 2 && loadStepStatus.get("environment") === "error");
+  expect(await page.evaluate(() => state.environmentFeatures.length)).toBe(0);
+  await context.setOffline(false);
   await expectAllLoaded(page, asked);
 });
