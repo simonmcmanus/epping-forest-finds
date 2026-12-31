@@ -5352,6 +5352,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         streets: W.towns.filter((t) => t.fine).map((t) => ({ slug: t.slug, there: t.near })),
         /* pixels to a map unit */
         ppu,
+        /* a painting of the ground close to is being made just now: also under fingers that are held still, where `detailed` waits for them */
+        painting: near.painting || fore.painting,
         /* what is in view is as fine as it is going to be */
         detailed: attended === eye && !finishing && !near.painting && !fore.painting,
         /* how much of the ground's sharp painting shows */

@@ -717,14 +717,15 @@ const CALMER = new Set(require("../../data/places-map/buildings.json").buildings
 // How many towns the app has, all of them with land.
 const TOWNS = 12;
 // `key` of the map's state once it has stood unchanged through so many frames. They are counted and not timed, so that a device that draws slowly
-// does not pass for one that has finished. `drawn`: only frames that the map itself drew count, for while it goes on drawing. Otherwise it is
+// does not pass for one that has finished. `drawn`: only frames that the map itself drew count, for while it goes on drawing, and none with a
+// painting of the ground close to being made: on a slow device a coarse one stands through many frames while the finer one is painted. Otherwise it is
 // frames of the page, once the map says that what is in view is as fine as it gets.
 const unchanged = async (page, key, { drawn = false, frames = 90 } = {}) => {
   await page.evaluate(() => { delete window.__unchanged; });
   const handle = await page.waitForFunction(([key, drawn, frames]) => {
     const { state } = placesMap3d.map;
     const was = window.__unchanged;
-    const same = was?.value === state[key] && (drawn ? state[key] > 0 : state.detailed && !state.moving);
+    const same = was?.value === state[key] && (drawn ? state[key] > 0 && !state.painting : state.detailed && !state.moving);
     const more = !drawn || was?.frame !== state.frames;
     window.__unchanged = { value: state[key], frame: state.frames, seen: same ? was.seen + Number(more) : 0 };
     return window.__unchanged.seen >= frames && { value: state[key] };
