@@ -4512,6 +4512,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     grip.clear();
     visit = null;
     frame();
+    /* Community is not a town's page: back among the reader's pins is to the view its town was raised in */
+    if (owns && keptUp?.t === up) Object.assign(to, keptUp.view);
     fly(VISIT);
     if (flight) flight.low = true;
     return landing();
