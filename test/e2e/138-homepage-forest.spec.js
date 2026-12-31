@@ -84,6 +84,32 @@ async function atRest(page) {
   await expect.poll(async () => { const now = await frames(page); const rests = now === was; was = now; return rests; }, { intervals: [1000], timeout: 45_000 }).toBe(true);
 }
 
+// until the streets and houses of these towns stand there, and what is in view is as fine as it is going to be
+const streetsThere = (page, ...towns) => expect.poll(async () => {
+  const [detailed, streets] = await state(page, "detailed", "streets");
+  return detailed && towns.every((town) => (streets.find(({ slug }) => slug === town)?.there ?? 0) >= 1);
+}, { timeout: 90_000 }).toBe(true);
+// The page on a clock that stands from before it is there: no time goes by on it but what is wound on, however long the machine takes over anything
+async function standing(page) {
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 1);
+}
+/* on until it `is`: a frame for each `ms`, as that is what a slow machine takes longest over, and so much real time between them (`every`) */
+async function windUntil(page, is, { ms = 50, every = 10 } = {}) {
+  await expect.poll(async () => {
+    if (await is()) return true;
+    await page.clock.fastForward(ms);
+    return false;
+  }, { intervals: [every], timeout: 90_000 }).toBe(true);
+}
+/* the reader stops it there, and time goes by again */
+async function stopThere(page) {
+  await page.getByRole("button", { name: "Pause", exact: true }).evaluate((el) => /** @type {HTMLElement} */ (el).click());
+  await page.clock.resume();
+}
+/* The forest is there. Its files take real time to come, and the page does without them after eight seconds of its own, so those go by far slower than real ones */
+const covered = (page) => windUntil(page, () => page.locator(".story").evaluate((el) => el.matches(".is-covered")), { every: 250 });
 test.describe("the homepage's 3D forest", () => {
   test.beforeEach(({}, info) => { test.skip(info.project.name !== "mobile", "one engine, the same on every screen"); });
 
@@ -1128,6 +1154,7 @@ for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
     await page.evaluate(() => scrollTo({ top: document.querySelector("[data-each]").getBoundingClientRect().top + scrollY + innerHeight + 2, behavior: "instant" }));
     await expect(page.locator('.stop[data-stop="woodford"]')).toHaveClass(/\bhere\b/);
     await expect.poll(async () => !!(await state(page, "you"))[0], { timeout: 45_000 }).toBe(true);
+    await streetsThere(page, "woodford");
     await atRest(page);
     await expect(page).toHaveScreenshot(`homepage-story-woodford-walk-${colorScheme}.png`, { caret: "hide" });
   });
@@ -1147,21 +1174,21 @@ for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
       Object.defineProperty(w, "HomeForest3d", { get: () => own && { ...own, create: async (host) => (w.api = await own.create(host)) }, set: (v) => { own = v; } });
     });
     await page.route("**/api/cows**", (route) => route.abort());
-    if (!still) await page.clock.install();
+    if (!still) await standing(page);
     await page.goto("/#walks");
-    await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
+    if (still) await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
+    else await covered(page);
     await expect(page.locator('.stop[data-stop="walks"]')).toHaveClass(/\bhere\b/);
     const pins = () => page.evaluate(() => /** @type {any} */ (window).api.stops().length);
     if (still) await expect.poll(pins, { timeout: 45_000 }).toBe(4);
     else {
-      /* on a clock that stands, up to the third pin */
-      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
-      for (let i = 0; i < 200 && await pins() < 3; i++) await page.clock.runFor(50);
-      await page.clock.runFor(200);
-      await page.getByRole("button", { name: "Pause", exact: true }).evaluate((el) => /** @type {HTMLElement} */ (el).click());
-      await page.clock.resume();
+      /* up to the third pin, and a little further, so that it is all there */
+      await windUntil(page, async () => await pins() >= 3);
+      await page.clock.fastForward(200);
+      await stopThere(page);
       expect(await pins()).toBe(3);
     }
+    await streetsThere(page, "chingford");
     await atRest(page);
     await expect(page).toHaveScreenshot(`homepage-story-walk-${still ? "still" : "names"}-${colorScheme}.png`, { caret: "hide" });
   });
@@ -1178,16 +1205,12 @@ async function atCows(page, media, clock = false) {
     Object.defineProperty(w, "HomeForest3d", { get: () => own && { ...own, create: async (host) => (w.api = await own.create(host)) }, set: (v) => { own = v; } });
   });
   await page.route("**/api/cows**", (route) => route.abort());
-  if (clock) await page.clock.install();
+  if (clock) await standing(page);
   await page.goto("/#cows");
-  await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
+  if (clock) await covered(page);
+  else await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
 }
 const cowCard = (page) => page.locator('[data-stop="cows"] .stop-card');
-// until the streets and houses of Loughton stand there, and what is in view is as fine as it is going to be
-const streetsThere = (page) => expect.poll(async () => {
-  const [detailed, streets] = await state(page, "detailed", "streets");
-  return detailed && (streets.find(({ slug }) => slug === "loughton")?.there ?? 0) >= 1;
-}, { timeout: 60_000 }).toBe(true);
 const signTexts = async (page) => (await state(page, "signs"))[0].map(({ text }) => text);
 
 // For a reader who wants no movement the search is whole: the camera is at the made-up herd by the tagged tree, whose one sign says what its row does.
@@ -1202,7 +1225,7 @@ for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
     await expect(far).toHaveText(/^[\d.]+km · \d+ min$/);
     await expect(cowCard(page)).toHaveClass(/\bfound\b/);
     await expect.poll(() => signTexts(page), { timeout: 45_000 }).toEqual([await far.textContent()]);
-    await streetsThere(page);
+    await streetsThere(page, "loughton");
     await atRest(page);
     await expect(page).toHaveScreenshot(`homepage-story-herd-nearest-${colorScheme}.png`, { caret: "hide" });
   });
@@ -1212,12 +1235,8 @@ for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
 test("snapshot: homepage story, the herds with their signs over all of the 3D forest while the search runs, stopped before the nearest is picked", async ({ page }) => {
   test.setTimeout(180_000);
   await atCows(page, { colorScheme: "light", reducedMotion: "no-preference" }, true);
-  /* on a clock that stands, up to where the herds are known */
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
-  const known = () => cowCard(page).evaluate((el) => el.matches(".known"));
-  for (let i = 0; i < 300 && !(await known()); i++) await page.clock.runFor(50);
-  await page.getByRole("button", { name: "Pause", exact: true }).evaluate((el) => /** @type {HTMLElement} */ (el).click());
-  await page.clock.resume();
+  await windUntil(page, () => cowCard(page).evaluate((el) => el.matches(".known")));
+  await stopThere(page);
   await expect.poll(async () => (await signTexts(page)).length, { timeout: 45_000 }).toBe(2);
   await atRest(page);
   await expect(cowCard(page)).toHaveClass(/\bknown\b/);
