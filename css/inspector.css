@@ -3990,6 +3990,10 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   min-height: 100%;
 }
 
+/* Over the 3D map the scrolled content is never taken to be solid. Chromium (149) took the box of the panel's body, which is
+   solid and scrolls, to hide the map where no panel is, and left a hole over the town: a rectangle through to the page. */
+.app:has(.places-map-stage:not([data-mode="hidden"])) .inspector-scroll { opacity: 0.999; }
+
 .search-screen {
   background: var(--surface-panel-body);
   gap: var(--space-3);

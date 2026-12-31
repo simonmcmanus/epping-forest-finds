@@ -1010,6 +1010,30 @@ test.describe("The 3D Places map, real engine", () => {
     expect(edges.reduce((sum, { clear }) => sum + clear, 0)).toBeGreaterThan(400);
   });
 
+  test("a town's panel takes nothing out of the map above it", async ({ page }) => {
+    await seeAllRound(page);
+    await openReal(page, "/places/epping/", { drawn: true });
+    await page.waitForFunction(() => { const { detailed, moving } = placesMap3d.map.state; return detailed && !moving; });
+    // Clear of the panel and of the shadow it casts.
+    const height = Math.floor((await page.locator("#inspector").boundingBox()).y) - 60;
+    // The whole page as it is painted, with the panel and then with it out of sight, though still where it was.
+    const picture = () => page.screenshot({ scale: "css" }).then((shot) => shot.toString("base64"));
+    const withPanel = await picture();
+    await page.addStyleTag({ content: "#inspector { visibility: hidden !important; }" });
+    const differ = await page.evaluate(async ([a, b, rows]) => {
+      const [one, other] = await Promise.all([a, b].map(async (png) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${png}`;
+        await image.decode();
+        const context = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d");
+        context.drawImage(image, 0, 0);
+        return context.getImageData(0, 0, image.width, rows).data;
+      }));
+      return one.reduce((count, value, i) => count + (Math.abs(value - other[i]) > 8), 0);
+    }, [withPanel, await picture(), height]);
+    expect(differ).toBe(0);
+  });
+
   test("where the land of a raised town cuts a line it is whole up to the edge and gone just past it @desktop", async ({ page }) => {
     await seeAllRound(page);
     await openReal(page, "/places/epping/", { drawn: true });
