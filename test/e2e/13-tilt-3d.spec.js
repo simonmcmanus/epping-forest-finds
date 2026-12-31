@@ -950,6 +950,14 @@ test.describe("3D tilt moving between two nearby places", () => {
     test(`going pub to Lidl to pub at heading ${heading} keeps you and the place well below the top edge`, async ({ page }) => {
       await setup(page, "/nearby");
       await expect.poll(() => page.evaluate(() => Math.abs((state.userLocation?.latitude ?? 0) - 51.6555) < 1e-6 && !state.userLocation.isDefault)).toBe(true);
+      // These framings are the straight line's, as before the walking network is in. It is built at idle after the data, so
+      // left to chance the camera is sometimes fitted to the walked route instead, with the marker at another height.
+      await page.waitForFunction(() => !state.routingGraphBuilding);
+      await page.evaluate(() => {
+        window.ensureRoutingGraph = () => {};
+        state.routingGraph = null;
+        state.routingGraphReady = false;
+      });
       await page.evaluate((h) => {
         state.compassHeadingTarget = h;
         state.compassHeading = h;
@@ -982,6 +990,7 @@ test.describe("3D tilt moving between two nearby places", () => {
       for (const [path, type] of [["/find/the-plume-of-feathers/", "landmark"], ["/find/lidl/", "landmark"], ["/find/the-plume-of-feathers/", "landmark"]]) {
         steps.push({ path, ...(await select(path, type)) });
       }
+      expect(await page.evaluate(() => state.routingGraphReady), "framed by the straight line throughout").toBe(false);
       for (const step of steps) {
         expect(step.userY, `${step.path} user marker`).toBeGreaterThanOrEqual(step.panelTop * minFraction);
         expect(step.placeY, `${step.path} place`).toBeGreaterThanOrEqual(step.panelTop * 0.25);
