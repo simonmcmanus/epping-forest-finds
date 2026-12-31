@@ -1,6 +1,7 @@
 // @ts-check
 // Heading-up on a phone with location and compass (issue #60): opening Map setup and tapping Nearby straight
-// away, or after closing it, brings the tight nearby foraging framing back and it stays there.
+// away, or after closing it, brings the tight nearby foraging framing back and it stays there. The tap folds the panel,
+// so that framing is the folded panel's (spec/spec-data-rendering.md, "Explore folds a phone's panel").
 const { test, expect } = require("@playwright/test");
 const { setup, waitForUiToSettle, openMapSetup } = require("./helpers");
 
@@ -41,12 +42,18 @@ async function enterHeadingUpNearby(page) {
   return scale(page);
 }
 
-function expectSameZoom(actual, expected, label) {
-  expect(Math.abs(actual - expected) / expected, label).toBeLessThan(0.02);
+/** The tap's framing is the folded panel's own: fitting again, once the panel has come to rest, changes nothing. */
+async function expectFoldedFraming(page, label) {
+  await expect(page.locator("#inspector")).toHaveClass(/\bminimized\b/);
+  const landed = await scale(page);
+  await page.evaluate(() => Promise.all(document.getElementById("inspector").getAnimations().map((animation) => animation.finished)));
+  await page.evaluate(() => { resizeCanvas(); alignHeadingUpNavigationViewport({ force: true }); });
+  const folded = await scale(page);
+  expect(Math.abs(landed - folded) / folded, label).toBeLessThan(0.02);
 }
 
 test("heading-up: returning to Nearby from Map setup re-fits the tight nearby zoom", async ({ page }) => {
-  const nearbyScale = await enterHeadingUpNearby(page);
+  await enterHeadingUpNearby(page);
 
   await openMapSetup(page);
   await expect(page.locator("#onboardingOverlay")).toBeVisible();
@@ -56,16 +63,16 @@ test("heading-up: returning to Nearby from Map setup re-fits the tight nearby zo
   await page.click("#nearbyToggle");
   await waitForCameraStill(page);
 
-  expectSameZoom(await scale(page), nearbyScale, "Nearby zoom after Map setup matches the first Nearby framing");
+  await expectFoldedFraming(page, "Nearby zoom after Map setup fits the folded panel");
 });
 
 test("heading-up: tapping Nearby straight after opening Map setup keeps the tight nearby zoom", async ({ page }) => {
-  const nearbyScale = await enterHeadingUpNearby(page);
+  await enterHeadingUpNearby(page);
 
   await openMapSetup(page);
   await page.waitForTimeout(150);
   await page.evaluate(() => document.getElementById("nearbyToggle").click());
   await waitForCameraStill(page);
 
-  expectSameZoom(await scale(page), nearbyScale, "Nearby zoom after a quick Map setup visit matches the first Nearby framing");
+  await expectFoldedFraming(page, "Nearby zoom after a quick Map setup visit fits the folded panel");
 });

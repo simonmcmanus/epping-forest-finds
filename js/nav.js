@@ -4972,6 +4972,8 @@ function setInspectorMinimized(wanted, options = {}) {
   if (!minimized) state.panelFolded = false;
   syncInspectorDragHandleRole(options);
   forgetPanVisibleRect();
+  // The footprint read for this frame is of the sheet as it was: a refit made now measures it again.
+  if (minimized !== wasMinimized) dropFrameOverlapRect();
   if (wasMinimized && !minimized && reframe) {
     // Expanding the inspector is the app's one sanctioned re-frame for an existing selection
     // ("Expand from minimized: recenter once", spec-data-rendering.md), so it takes the camera
