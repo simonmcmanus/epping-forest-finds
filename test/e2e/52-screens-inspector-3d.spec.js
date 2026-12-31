@@ -128,15 +128,16 @@ async function selectPlace(page) {
 }
 
 test("settling after selecting a place waits for the camera move that has not started yet", async ({ page }) => {
-  await setup(page, "/nearby");
+  await setup(page, "/nearby/pubs");
   await hold3d(page);
   const before = await view(page);
-  const row = page.locator("#inspectorBody [data-overview-type]:not([data-overview-type=cow])[data-overview-key]").first();
+  const row = page.locator("#inspectorBody [data-overview-type]:not([data-overview-type=cow]):not([data-overview-type=tree])[data-overview-key]").first();
   await expect(row).toBeVisible();
+  // A place, not a tree: a tapped tree is set off for at once, so its camera move does not wait.
   // The selection camera starts after the outgoing pins have faded: nothing is animating yet.
   // Click in the page so the not-yet-started window is observed from its first frame.
   const pending = await page.evaluate(() => new Promise((resolve) => {
-    document.querySelector("#inspectorBody [data-overview-type]:not([data-overview-type=cow])[data-overview-key]").click();
+    document.querySelector("#inspectorBody [data-overview-type]:not([data-overview-type=cow]):not([data-overview-type=tree])[data-overview-key]").click();
     let frames = 0;
     const look = () => {
       if (state.selectionTransition.viewportPending) resolve(true);
@@ -153,46 +154,51 @@ test("settling after selecting a place waits for the camera move that has not st
   expect(Math.abs(landed.scale - before.scale) / before.scale, "the camera has moved to the place").toBeGreaterThan(0.01);
 });
 
-test("minimising the inspector does not move the camera and expanding recentres once with the place clear of the panel", async ({ page }) => {
-  await selectPlace(page);
-  const open = await view(page);
-  await countMoves(page);
-  await page.evaluate(() => setInspectorMinimized(true));
-  await waitForUiToSettle(page);
-  await waitForFrames(page, 20);
-  expect(await moves(page), "minimising: no move").toBe(0);
-  expectSame(await view(page), open, "minimising leaves the camera");
+// Only a phone's sheet folds (test/e2e/146 covers the panel beside the map), so these run at a phone's size.
+test.describe("Folding the inspector", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
 
-  await page.evaluate(() => setInspectorMinimized(false));
-  await waitForUiToSettle(page);
-  await waitForFrames(page, 20);
-  await waitForUiToSettle(page);
-  expect(await moves(page), "expanding: exactly one move").toBe(1);
-  const inRect = await page.evaluate(() => {
-    const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
-    const p = worldToScreen(selectedCompassTarget().point);
-    return p.x >= rect.x && p.x <= rect.x + rect.width && p.y >= rect.y && p.y <= rect.y + rect.height;
-  });
-  expect(inRect, "place is above the inspector").toBe(true);
-});
+  test("minimising the inspector does not move the camera and expanding recentres once with the place clear of the panel", async ({ page }) => {
+    await selectPlace(page);
+    const open = await view(page);
+    await countMoves(page);
+    await page.evaluate(() => setInspectorMinimized(true));
+    await waitForUiToSettle(page);
+    await waitForFrames(page, 20);
+    expect(await moves(page), "minimising: no move").toBe(0);
+    expectSame(await view(page), open, "minimising leaves the camera");
 
-test("with reduced motion, expanding the inspector settles at once", async ({ page }) => {
-  await selectPlace(page);
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.evaluate(() => setInspectorMinimized(true));
-  await waitForUiToSettle(page);
-  await countMoves(page);
-  await page.evaluate(() => setInspectorMinimized(false));
-  await waitForFrames(page, 4);
-  expect(await page.evaluate(() => state.viewportAnimationTo != null), "no tween left running").toBe(false);
-  const settled = await view(page);
-  await waitForFrames(page, 10);
-  expectSame(await view(page), settled, "camera has already settled");
-  expect(await moves(page), "exactly one camera move").toBe(1);
-  const inRect = await page.evaluate(() => {
-    const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
-    const p = worldToScreen(selectedCompassTarget().point);
-    return p.x >= rect.x && p.x <= rect.x + rect.width && p.y >= rect.y && p.y <= rect.y + rect.height;
+    await page.evaluate(() => setInspectorMinimized(false));
+    await waitForUiToSettle(page);
+    await waitForFrames(page, 20);
+    await waitForUiToSettle(page);
+    expect(await moves(page), "expanding: exactly one move").toBe(1);
+    const inRect = await page.evaluate(() => {
+      const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+      const p = worldToScreen(selectedCompassTarget().point);
+      return p.x >= rect.x && p.x <= rect.x + rect.width && p.y >= rect.y && p.y <= rect.y + rect.height;
+    });
+    expect(inRect, "place is above the inspector").toBe(true);
   });
-  expect(inRect, "place is above the inspector").toBe(true);
+
+  test("with reduced motion, expanding the inspector settles at once", async ({ page }) => {
+    await selectPlace(page);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.evaluate(() => setInspectorMinimized(true));
+    await waitForUiToSettle(page);
+    await countMoves(page);
+    await page.evaluate(() => setInspectorMinimized(false));
+    await waitForFrames(page, 4);
+    expect(await page.evaluate(() => state.viewportAnimationTo != null), "no tween left running").toBe(false);
+    const settled = await view(page);
+    await waitForFrames(page, 10);
+    expectSame(await view(page), settled, "camera has already settled");
+    expect(await moves(page), "exactly one camera move").toBe(1);
+    const inRect = await page.evaluate(() => {
+      const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+      const p = worldToScreen(selectedCompassTarget().point);
+      return p.x >= rect.x && p.x <= rect.x + rect.width && p.y >= rect.y && p.y <= rect.y + rect.height;
+    });
+    expect(inRect, "place is above the inspector").toBe(true);
+  });
 });
