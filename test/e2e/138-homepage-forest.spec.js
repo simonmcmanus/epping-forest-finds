@@ -1202,8 +1202,23 @@ test("in the opening every town has its name up on a wide screen, and on a phone
   }
 });
 
-// The page at the walks, on a clock that stands
+// The page at the walks, on a clock that stands. It is a long way from there to the names, in frames that are at most 0.12 seconds of the forest's own time each: more than 80, and a machine
+// without a graphics card may take a second to draw one. So nothing is drawn on the screen until `toTheNames` is there. All else is done as ever, with what the forest draws for itself (its shadows)
 async function atWalks(page, colorScheme) {
+  await page.addInitScript(() => {
+    const w = /** @type {any} */ (window);
+    const gl = /** @type {any} */ (WebGL2RenderingContext.prototype);
+    const own = new WeakSet();
+    const { bindFramebuffer } = gl;
+    gl.bindFramebuffer = function (target, buffer) {
+      if (target !== this.READ_FRAMEBUFFER) own[buffer ? "add" : "delete"](this);
+      return bindFramebuffer.call(this, target, buffer);
+    };
+    for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"]) {
+      const draw = gl[name];
+      gl[name] = function (...args) { if (w.shown || own.has(this)) draw.apply(this, args); };
+    }
+  });
   await page.emulateMedia({ colorScheme, reducedMotion: "no-preference" });
   await page.addInitScript(() => {
     const w = /** @type {any} */ (window);
@@ -1218,25 +1233,30 @@ async function atWalks(page, colorScheme) {
   await covered(page);
 }
 const signed = (page) => page.evaluate(() => /** @type {any} */ (window).api.signed());
-/* and on to where the three walks without a route all have their names up */
+const CALLED = ["A royal hunting forest", "Loughton pub trail", "Turpin's trail"];
+/* And on to where the three walks without a route all have their names up, with the picture drawn from there on. Gives the names that the map has had by then, in the order in which they came.
+   A sign waits for its badge and its letters in real time, which the clock would run past: they are there before it goes on */
 const toTheNames = async (page) => {
-  await windUntil(page, async () => (await signed(page)).length === 3, { ms: 150 });
+  await page.evaluate(async () => {
+    await Promise.all([Object.assign(new Image(), { src: "/assets/home/story/walk-badges.webp" }).decode(), document.fonts.load('700 40px "Roboto Slab"')]);
+  });
+  const seen = new Set();
+  await windUntil(page, async () => {
+    const names = (await signed(page)).map(({ name }) => name);
+    for (const name of names) seen.add(name);
+    return CALLED.every((name) => names.includes(name));
+  }, { ms: 150, every: 50 });
+  await page.evaluate(() => { /** @type {any} */ (window).shown = true; });
   await page.clock.fastForward(400);
+  return [...seen];
 };
 
 test("the three walks that go by without their route have their names on the map one after another, each whole in its clear part and none over another, with no pin and no line, over ground that stands still", { tag: "@desktop" }, async ({ page }) => {
   test.setTimeout(240_000);
   await atWalks(page, "light");
-  /* in the order in which they come up */
-  const seen = new Set();
-  await windUntil(page, async () => {
-    const names = (await signed(page)).map(({ name }) => name);
-    for (const name of names) seen.add(name);
-    return names.length === 3;
-  }, { ms: 150 });
-  expect([...seen]).toEqual(["Lopping Hall", "Willingale plaque", "Loughton Camp", "A royal hunting forest", "Loughton pub trail", "Turpin's trail"]);
-  await page.clock.fastForward(400);
+  expect(await toTheNames(page), "one after another").toEqual(["Lopping Hall", "Willingale plaque", "Loughton Camp", ...CALLED]);
   const names = await signed(page);
+  expect(names.map(({ name }) => name).sort(), "all three at once, and no other").toEqual([...CALLED].sort());
   expect(await page.evaluate(() => /** @type {any} */ (window).api.stops()), "no pins").toEqual([]);
   const clear = await page.evaluate(() => {
     const card = document.querySelector('[data-stop="walks"] .stop-card').getBoundingClientRect();
