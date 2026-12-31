@@ -747,6 +747,8 @@ test.describe("Community screen snapshots", () => {
   // With the walker's location shared the Nearby map shows the walking-radius ring; the Community map must not.
   test.describe("with the user's location shared", () => {
     test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
+    // Standing among places would add "Visited" flags to the marks counted here.
+    test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem("ff-visit-log-enabled-v1", "0")));
     test("snapshot: community screen, marks grouped with a location and no walking ring", async ({ page }) => {
       await openMarks(page, { singles: true });
       await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.userInMapArea);
