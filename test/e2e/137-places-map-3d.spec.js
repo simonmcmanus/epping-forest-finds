@@ -2417,6 +2417,27 @@ test.describe("The 3D Places map in the reader's hands", () => {
     await page.mouse.up();
   });
 
+  // A slow phone's next frame can be a long while off, and the last one has a hole where the panel was.
+  test("a panel that moves while the map still glides has the map painted where it was at once, without waiting for a frame", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "only a phone's panel lies over the foot of the map");
+    await inLoughton(page);
+    const panel = await panelBox(page);
+    await page.mouse.move(280, 180);
+    await page.mouse.down();
+    for (let i = 1; i <= 6; i += 1) {
+      await page.mouse.move(280 - i * 30, 180 + i * 8);
+      await frames(page, 1);
+    }
+    await page.mouse.up();
+    await frames(page, 2);
+    await shoot(page, "gliding");
+    expect(await behind(page, "gliding", panel)).toBe(1);
+    // The clock stands, so no frame is due.
+    await page.evaluate(() => { els.inspector.style.visibility = "hidden"; });
+    await shoot(page, "gone");
+    expect(await behind(page, "gone", panel)).toBeGreaterThan(20);
+  });
+
   test("the shadows at the feet of the buildings in view are there again after a pan away and back", async ({ page }) => {
     await page.addInitScript(keepPicture);
     await openMoving(page, "/places/loughton/", { drawn: true });

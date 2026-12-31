@@ -4651,6 +4651,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       rouse();
       rested = 0;
     },
+    /* what hides the map has moved: a picture that left that unpainted is painted again at once */
+    uncover() {
+      if (masked) wake(true);
+    },
     /* something the app knows may have changed: the cows are looked at again */
     fresh() {
       /* what the app has drawn may be where one of the next towns' names stands */

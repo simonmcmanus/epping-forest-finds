@@ -691,7 +691,8 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
     before = now;
     const { w, h } = size();
     const on = labels ? pointed() : null;
-    const ready = labels > 0 && !moving && framed && arrange(on ? 10 : 3);
+    /* nothing moves while this is worked out, and a slow phone has few frames to do it in: a good share of each */
+    const ready = labels > 0 && !moving && framed && arrange(10);
     const held = taken();
     const bird = perch();
     /* the town that is pointed at, how high it stands by now and whether a train is where its station's dot goes */

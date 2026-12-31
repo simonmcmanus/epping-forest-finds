@@ -2271,11 +2271,15 @@ function wirePlacesMap3d() {
     const measure = () => { placesMap3d.measuredAt = 0; placesMap3d.behind = undefined; placesMapSchedule(); };
     let settled = 0;
     // What it hides is out of date at once; where the map stands follows once the size has held still.
-    new ResizeObserver(() => { placesMap3d.behind = undefined; clearTimeout(settled); settled = setTimeout(measure, PLACES_MAP_SETTLED_MS); }).observe(els.inspector);
+    new ResizeObserver(() => { moved(); clearTimeout(settled); settled = setTimeout(measure, PLACES_MAP_SETTLED_MS); }).observe(els.inspector);
     new ResizeObserver(measure).observe(placesMapStage());
   }
   // What the panel hides is read again once it changes (placesMapHides).
-  const moved = (event) => { if (!event || event.target === els.inspector) placesMap3d.behind = undefined; };
+  const moved = (event) => {
+    if (event && event.target !== els.inspector) return;
+    placesMap3d.behind = undefined;
+    placesMap3d.map?.uncover?.();
+  };
   if (typeof MutationObserver === "function") new MutationObserver(() => moved()).observe(els.inspector, { attributes: true, attributeFilter: ["class", "style", "hidden"] });
   for (const type of ["transitionrun", "transitionend", "transitioncancel", "animationstart", "animationend", "animationcancel"]) els.inspector.addEventListener?.(type, moved);
   if (window.ForestFindsTheme) window.ForestFindsTheme.onChange(() => {

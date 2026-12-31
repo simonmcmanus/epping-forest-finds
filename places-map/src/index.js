@@ -406,6 +406,7 @@ export async function create(given) {
       map.buses(list);
       run();
     },
+    uncover: () => map.uncover(),
     hit: (x, y) => map.hit(x, y),
     /* the panel for a bus or a stop of its way (js/transit.js) */
     busStops: (line, stops, way) => stopsOf(line, stops, way),
