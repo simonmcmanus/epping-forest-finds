@@ -290,17 +290,17 @@ test.describe("the homepage's 3D forest", () => {
     expect(clear - tall, "room over its roof under the arches").toBeGreaterThan(0.05);
   });
 
-  test("the followed train is the only one to be seen at Woodford and at Loughton, with none left in their yards", async ({ page }) => {
+  test("the followed train is the only one to be seen at Woodford and at Loughton", async ({ page }) => {
     test.setTimeout(240_000);
     await forest(page, { quick: true });
     const seen = () => page.evaluate(() => {
       const { state } = /** @type {any} */ (window).api;
       const inView = (all) => all.filter(([x, y]) => x > 0 && x < innerWidth && y > 0 && y < innerHeight).length;
-      return [inView(state.carriages), inView(state.yarded)];
+      return inView(state.carriages);
     });
     for (const station of ["Woodford", "Loughton"]) {
       await go(page, { found: "all", yaw: -0.2, pitch: 0.65, share: [0.94, 0.94], train: ["main", station] });
-      await expect.poll(seen, { timeout: 90_000 }).toEqual([3, 0]);
+      await expect.poll(seen, { timeout: 90_000 }).toBe(3);
     }
   });
 

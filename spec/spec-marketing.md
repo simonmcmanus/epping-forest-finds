@@ -883,9 +883,8 @@ on the map. The others keep clear of the followed one (`leader` in `places-map/s
 one ahead of it that goes its way turns back, on either branch of the Central line where both run on the
 same tracks, and none comes to stand with it at a station. From the first stop that the followed train is at to the last
 (owner, 30 Dec 2026: “Too many trains at Loughton. We don't need any in the sidings, just a single train that you're on.”) it
-is the only train in the picture, the Overground's line included, with none left in the yards by Woodford and Loughton (the
-app keeps those). A train that is out of the picture is put away, one that is in it drives on out of it without a stop (from
-over the whole forest, where it is only a mark on the land, it fades; so does one in a yard, which cannot drive), and they
+is the only train in the picture, the Overground's line included (no train stands in the yards, here or in the app). A train that is out of the picture is put away, one that is in it drives on out of it without a stop (from
+over the whole forest, where it is only a mark on the land, it fades), and they
 come back where nobody sees them come, or from over the whole forest by fading in. With no movement wanted they are gone at once.
 
 **The train goes cleanly through** (owner, 30 Dec 2026: “The train bursts through the tunnel slightly as it goes through.”,

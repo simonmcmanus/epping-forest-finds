@@ -2854,7 +2854,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const out = plain ? 0 : there * (growth ? smooth(...OPENING.trains, growth.t) : 1);
     const big = tale.train(stature.train(ppu, far, framed));
     W.flat = 1 - smooth(0, 0.8, stature.mapped(ppu, far, framed));
-    fleet.place(() => out, stands, slim, big, stature.mapped(ppu, far, framed) < 0.8);
+    fleet.place(() => out, stands, slim, big);
     bridging = rails.narrow(slim, stature.mapped(ppu, far, framed), big, ppu, insight, (t, x, z) => sees(x, heightOf(t), z) !== false);
     buses.place(out, stands, tale.bus(big), slim, ppu, stationed(), tale.calls(sees), rails.bus, tale.kerb, rails.deck);
     rails.fade(there);
@@ -5280,8 +5280,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         /* how far along the opening is, in seconds, or null once it is over or the reader has the camera */
         opening: opening ? growth.t : null,
         carriages: kit ? kit.fleet.running.map((c) => pr(c.x, c.y, c.z)) : [],
-        /* those left standing in the yards, and what is over the lines: with `tall`, how high the highest roof of a train that runs is over the ground it runs on */
-        yarded: kit ? kit.fleet.standing.map((c) => pr(c.x, c.y, c.z)) : [],
+        /* what is over the lines: with `tall`, how high the highest roof of a train that runs is over the ground it runs on */
         overhead: kit && { ...kit.rails.overhead(), tall: Math.max(0, ...kit.fleet.running.map((c) => BED + (c.high * (CAR.H + 0.47)) / CAR.H)) },
         /* each carriage as it is drawn: from one end to the other (`a`, `b`), half its width (`r`) and its line */
         drawnTrains: kit ? kit.fleet.running.map((c) => ({ ...shownAs({ ...c, key: 0, y: c.y0 }, pr), line: lineOf(c.r) })) : [],

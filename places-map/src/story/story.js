@@ -148,12 +148,10 @@ export const alone = ({ mix }) => mix.slice(0, 2).some(([look]) => [...(look.rid
 /* the real buses are those of this station, and come up only there */
 const BUSES = 'Leytonstone';
 const atBuses = ({ mix }) => mix.slice(0, 2).some(([look]) => [...(look.ride || []), look].some((o) => o.between?.includes(BUSES) || o.train?.includes(BUSES)));
-/* `yarded`: the trains that stand in the yards, which never move */
-export function leader(fleet, yarded = []) {
+export function leader(fleet) {
   let led = null;
   let only = false;
   let sees = () => false;
-  const all = [...fleet, ...yarded];
   return {
     /* the camera is so far off that a train is only a mark on the land: one that is to go fades, and one that is to come again fades in, neither waiting to be out of the picture first */
     far: false,
@@ -161,7 +159,7 @@ export function leader(fleet, yarded = []) {
        one put away or brought back. `at once`: with no movement wanted there is no way out to drive */
     alone(on, seen, atOnce) {
       [only, sees] = [on, seen];
-      if (atOnce) for (const o of all) o.here = (o.away = on && o !== led?.f) ? 0 : 1;
+      if (atOnce) for (const o of fleet) o.here = (o.away = on && o !== led?.f) ? 0 : 1;
     },
     has: (f) => f === led?.f,
     /* how far along its line the led one is going */
@@ -169,11 +167,10 @@ export function leader(fleet, yarded = []) {
     /* `halted`: the others stand still, so one that is in the picture cannot leave it and fades there */
     drive(dt, halted = false) {
       const fades = halted || this.far;
-      for (const o of all) {
+      for (const o of fleet) {
         const ours = o === led?.f;
         o.through = only && !ours;
-        /* one in a yard cannot leave the picture: should it be in it, it fades there */
-        if (!!o.away !== (only && !ours) && (ours || fades || (only && o.cars?.[0]?.stabled) || !o.cars?.some(sees))) o.away = only && !ours;
+        if (!!o.away !== (only && !ours) && (ours || fades || !o.cars?.some(sees))) o.away = only && !ours;
         if (o.away) {
           o.here = fades ? clamp((o.here ?? 1) - dt / FADES, 0, 1) : 0;
           continue;

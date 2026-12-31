@@ -2323,24 +2323,6 @@ test("the followed train has its journey to itself: one in the picture drives on
   assert.deepEqual(all(), [1, 0, 0, 0]);
 });
 
-test("the trains left in a yard are not there while the followed one has the line to itself, and are back only out of the picture", async () => {
-  const { leader } = await engine("story/story.js");
-  const W = await forest();
-  const r = W.routes.find((v) => v.n === "main");
-  const stabled = [{ r, d: 70, cars: [{ stabled: true }] }, { r, d: 108, cars: [{ stabled: true }] }];
-  const lead = leader([], stabled);
-  const all = () => stabled.map((f) => f.here ?? 1);
-  lead.alone(true, () => false, false);
-  lead.drive(0.05);
-  assert.deepEqual(all(), [0, 0]);
-  lead.alone(false, () => true, false);
-  for (let i = 0; i < 20; i++) lead.drive(0.05);
-  assert.deepEqual(all(), [0, 0], "one would come up in the middle of the picture");
-  lead.alone(false, () => false, false);
-  for (let i = 0; i < 20; i++) lead.drive(0.05);
-  assert.deepEqual(all(), [1, 1]);
-});
-
 test("the followed train, drawn large, goes cleanly under what crosses its line: no level bridge cuts it down, and the Overground's arches are open and high enough for it", async () => {
   const src = (names, file) => `export { ${names} } from './${file}';`;
   const { buildWorld, cuttings, sinking, rise, headroom, unbroken, CAR, BED } = await engine([src("buildWorld", "world.js"), src("cuttings, sinking", "bridges.js"), src("rise, headroom, unbroken", "rails.js"), src("CAR, BED", "constants.js")].join(""), { home: true });
