@@ -18,19 +18,21 @@ const MET = above(5);
 const HERD = { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 };
 /* the search for the cows once the nearest has been picked */
 const SEARCH = { herd: true, yaw: -0.25, hunt: { pitch: 0.75, share: [0.62, 0.56], out: {}, known: true, picked: true } };
+/* A clock that goes no faster than the frames do, so that the forest is drawn as finely as on a device that keeps up: a slow one has it plainer, which is another picture. Before the page is opened */
+const keepsUp = (page) => page.addInitScript(() => {
+  const [now, frame] = [performance.now.bind(performance), requestAnimationFrame.bind(window)];
+  let [clock, from, real] = [now(), now(), 0];
+  performance.now = () => clock + Math.min(16, now() - from);
+  window.requestAnimationFrame = (f) => frame((t) => { if (t !== real) { real = t; clock += 16.7; from = now(); } f(clock); });
+});
 // The forest alone on a page. `drawn: false`: all of its work but the last step, which takes nearly all of a frame in software.
-// `quick`: a clock that goes no faster than the frames do, so that the forest is drawn as finely as on a device that keeps up.
+// `quick`: as on a device that keeps up (`keepsUp`).
 // `late`: every frame carries a time 2 ms before the one that the page's clock had until then, as a frame does that began just before the page drew something.
 // `london: false`: the painted London is left out, as on the homepage.
 async function forest(page, { drawn = false, quick = false, late = false, size = [390, 664], insets = INSETS, london = undefined, is = {}, wakes = false, app = false } = {}) {
   const [width, height] = size;
   await page.setViewportSize({ width, height });
-  if (quick) await page.addInitScript(() => {
-    const [now, frame] = [performance.now.bind(performance), requestAnimationFrame.bind(window)];
-    let [clock, from, real] = [now(), now(), 0];
-    performance.now = () => clock + Math.min(16, now() - from);
-    window.requestAnimationFrame = (f) => frame((t) => { if (t !== real) { real = t; clock += 16.7; from = now(); } f(clock); });
-  });
+  if (quick) await keepsUp(page);
   if (late) await page.addInitScript(() => {
     const frame = requestAnimationFrame.bind(window);
     let [clock, began, real] = [performance.now(), 0, 0];
@@ -1149,6 +1151,7 @@ test.describe("the homepage's 3D forest", () => {
 for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
   test(`snapshot: homepage story, the train half out from behind London at the south end of the 3D forest, ${colorScheme} colour scheme`, async ({ page }) => {
     test.setTimeout(180_000);
+    await keepsUp(page);
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await page.addInitScript(() => {
       const w = /** @type {any} */ (window);
@@ -1173,6 +1176,7 @@ for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
 for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
   test(`snapshot: homepage story, the walk to Woodford's landmarks on the 3D forest, ${colorScheme} colour scheme`, async ({ page }) => {
     test.setTimeout(180_000);
+    await keepsUp(page);
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await page.addInitScript(() => {
       const w = /** @type {any} */ (window);
@@ -1305,7 +1309,8 @@ for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
       Object.defineProperty(w, "HomeForest3d", { get: () => own && { ...own, create: async (host) => (w.api = await own.create(host)) }, set: (v) => { own = v; } });
     });
     await page.route("**/api/cows**", (route) => route.abort());
-    if (!still) {
+    if (still) await keepsUp(page);
+    else {
       await unseen(page);
       await standing(page);
     }
