@@ -462,12 +462,16 @@ test.describe("the native app shell", () => {
       second.lon = first.lon;
       window.__emitFix(first.lat, first.lon);
     });
+    // Where the app opened may itself be a visit, felt as the trees arrive: only what follows the arrival counts.
+    await page.waitForFunction(() => state.trees.length > 0);
+    const before = (await calls(page)).haptics.length;
+    const felt = async () => (await calls(page)).haptics.slice(before);
     await arrive();
-    await expect.poll(async () => (await calls(page)).haptics).toEqual(CELEBRATION);
+    await expect.poll(felt).toEqual(CELEBRATION);
     expect(await page.evaluate(() => readWalkCheckpoints()["golden-hill-trail"].length)).toBeGreaterThanOrEqual(2);
     await arrive();
     await waitForFrames(page, 5);
-    expect((await calls(page)).haptics).toEqual(CELEBRATION);
+    expect(await felt()).toEqual(CELEBRATION);
   });
 
   test("checking in at a walk stop is felt as the celebration, not as a light tap", async ({ page }) => {
