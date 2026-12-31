@@ -862,35 +862,107 @@ async function usableHomeFile(key, response) {
   return (await response.clone().text()).includes("assets/home/story.js");
 }
 
-// Cache first, refreshed behind for the next load. Locally and on deploy previews the network comes first.
+// The next release of the saved homepage, fetched whole and kept aside until the homepage is next opened, so that a page
+// is never made of one release's HTML and another's scripts. READY says all of it came; TAKEN, that it is now in use.
+const HOME_NEXT_NAME = `${HOME_CACHE_NAME}-next`;
+const HOME_NEXT_READY = "./__home-next-ready";
+const HOME_NEXT_TAKEN = "./__home-next-taken";
+
+// The writes of one swap at a time. Nothing waits on the network in here.
+let homeWrites = Promise.resolve();
+const writeHome = (work) => (homeWrites = homeWrites.then(work).catch(() => {}));
+
+const homeNext = async () => ((await caches.keys()).includes(HOME_NEXT_NAME) ? caches.open(HOME_NEXT_NAME) : null);
+
+async function takeNextHome() {
+  const next = await homeNext();
+  if (!next || !(await next.match(HOME_NEXT_READY))) return;
+  // This one write is the swap: from here the set aside answers first, whether or not the copying below is finished.
+  await next.put(HOME_NEXT_TAKEN, new Response("1"));
+  const cache = await caches.open(HOME_CACHE_NAME);
+  for (const { url } of await next.keys()) {
+    if (!url.includes("/__home-next-")) await cache.put(url, await next.match(url));
+  }
+  for (const url of await (await next.match(HOME_NEXT_READY)).json()) await cache.delete(url);
+  await caches.delete(HOME_NEXT_NAME);
+}
+
+async function savedHomeFile(key) {
+  const next = await homeNext();
+  const taken = next && (await next.match(HOME_NEXT_TAKEN)) ? await next.match(key, { ignoreVary: true }) : null;
+  return taken || (await caches.open(HOME_CACHE_NAME)).match(key, { ignoreVary: true });
+}
+
+const sameBytes = (a, b) => a.byteLength === b.byteLength && new Uint8Array(a).every((byte, i) => byte === new Uint8Array(b)[i]);
+
+// Asks for every saved file again. Unless all of them come, nothing is kept. `page` is the homepage as already asked for.
+async function fetchNextHome(page) {
+  const cache = await caches.open(HOME_CACHE_NAME);
+  const shell = new Set(HOME_SHELL.map((file) => new URL(file, self.location.href).href));
+  const wanted = (await cache.keys()).map(({ url }) => url).filter((url) => !url.endsWith(HOME_VISITED.slice(1)));
+  const changed = [];
+  const gone = [];
+  await Promise.all(Array.from({ length: PLACES_ASKED_AT_ONCE }, async () => {
+    while (wanted.length) {
+      const key = wanted.shift();
+      const response = key === homeKey() ? (await page).clone() : await fetch(key, { cache: "no-cache" });
+      // A file that the site no longer has goes with the rest. One of the shell's is never let go of like that.
+      if ((response.status === 404 || response.status === 410) && !shell.has(key)) { gone.push(key); continue; }
+      if (!(await usableHomeFile(key, response))) throw new Error(`no ${key}`);
+      const held = await cache.match(key, { ignoreVary: true });
+      if (!held || !sameBytes(await held.arrayBuffer(), await response.clone().arrayBuffer())) changed.push([key, response]);
+    }
+  }));
+  await writeHome(async () => {
+    // A swap that is still being copied over is not thrown away.
+    const old = await homeNext();
+    if (old && (await old.match(HOME_NEXT_TAKEN))) return;
+    await caches.delete(HOME_NEXT_NAME);
+    if (!changed.length && !gone.length) return;
+    const next = await caches.open(HOME_NEXT_NAME);
+    for (const [key, response] of changed) await next.put(key, response);
+    await next.put(HOME_NEXT_READY, new Response(JSON.stringify(gone)));
+  });
+}
+
+// Cache first. Opening the homepage takes up the set fetched last time and fetches the next one behind. A file asked
+// for by another page is refreshed by itself. Locally and on deploy previews the network comes first.
 function homeResponse(event, key) {
-  const asked = (async () => {
+  const fetchOne = async () => {
     const response = await fetch(event.request, { cache: "no-cache" });
     if (await usableHomeFile(key, response)) {
       const copy = response.clone();
       caches.open(HOME_CACHE_NAME).then((cache) => cache.put(key, copy)).catch(() => {});
     }
     return response;
-  })();
-  asked.catch(() => {});
-  return caches.open(HOME_CACHE_NAME).then(async (cache) => {
-    const cached = await cache.match(key, { ignoreVary: true });
+  };
+  const opening = key === homeKey() && !IS_DEV;
+  const from = event.request.referrer ? new URL(event.request.referrer).pathname : "";
+  const elsewhere = Boolean(from) && !HOME_PATHS.includes(from) && !from.startsWith(workerPath("./assets/home/"));
+  const served = (opening ? writeHome(takeNextHome) : Promise.resolve()).then(async () => {
+    const cached = await savedHomeFile(key);
     if (cached && !IS_DEV) {
-      event.waitUntil(asked.catch(() => {}));
-      return cached;
+      if (opening) {
+        const page = fetch(event.request, { cache: "no-cache" });
+        return { response: cached, behind: fetchNextHome(page) };
+      }
+      return { response: cached, behind: elsewhere ? fetchOne() : null };
     }
     try {
-      return await asked;
+      return { response: await fetchOne() };
     } catch (error) {
-      if (cached) return cached;
+      if (cached) return { response: cached };
       // Offline, a size of the herd's photograph that was never loaded is answered with one that was.
       if (/epping-longhorns-\d+\.webp$/.test(key)) {
+        const cache = await caches.open(HOME_CACHE_NAME);
         const other = (await cache.keys()).find((request) => /epping-longhorns-\d+\.webp$/.test(request.url));
-        if (other) return cache.match(other);
+        if (other) return { response: await cache.match(other) };
       }
       throw error;
     }
   });
+  event.waitUntil(served.then(({ behind }) => behind).catch(() => {}));
+  return served.then(({ response }) => response);
 }
 
 // Saves what is not saved yet, a few at a time. Only the homepage's own files and the 3D map's pictures are taken, and

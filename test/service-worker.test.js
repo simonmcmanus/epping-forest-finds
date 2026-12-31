@@ -2509,6 +2509,27 @@ test.describe("the homepage with no signal", () => {
     assert.equal(await body((await sw.request("/assets/home/story.js")).response), "v2 /assets/home/story.js");
   });
 
+  test("a release that only partly comes leaves the whole saved homepage as it was, and then changes all of it at once", async () => {
+    const sw = await visited();
+    const open = async () => [await body((await sw.request("/", { mode: "navigate" })).response), await body((await sw.request("/assets/home/story.js")).response)];
+    sw.setNetwork((url) => (url.endsWith("/assets/home/story.js") ? offline() : site("v2")(url)));
+    await open();
+    await sw.settle();
+    const [page, script] = await open();
+    assert.match(page, /v1/);
+    assert.equal(script, "v1 /assets/home/story.js");
+    await sw.settle();
+
+    sw.setNetwork(site("v2"));
+    const during = await open();
+    await sw.settle();
+    assert.equal(await body((await sw.request("/assets/home/home.css")).response), "v1 /assets/home/home.css", "a page still loading keeps its release");
+    assert.match(during[0], /v1/);
+    const [next, nextScript] = await open();
+    assert.match(next, /v2/);
+    assert.equal(nextScript, "v2 /assets/home/story.js");
+  });
+
   test("a sign-in page that answers for the homepage is not kept in its place", async () => {
     const sw = await visited();
     const portal = () => new Response("<h1>Hotel wifi</h1>", { headers: { "content-type": "text/html" } });
