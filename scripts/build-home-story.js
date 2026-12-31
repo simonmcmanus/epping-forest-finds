@@ -568,9 +568,9 @@ const pays = ({ trees = [] }) => (trees.length ? ` <span class="pays"><img src="
 function treeList(w) {
   const { trees = [] } = w;
   if (!trees.length) return [];
-  const [these, each] = trees.length === 1 ? ["this tree", "it"] : ["these trees", "each"];
+  const [some, each] = trees.length === 1 ? ["A tree", "it"] : ["Trees", "each"];
   return [
-    `      <p class="trees-say">Verify ${these} by the way to earn a coin for ${each}:</p>`,
+    `      <p class="trees-say">${some} to verify by the way, a coin for ${each}:</p>`,
     `      <ul class="coin-trees">${trees.map(([, , kind, tag]) => `<li>${escapeHtml(kind)}, tag ${tag}</li>`).join(" ")}</ul>`,
   ];
 }

@@ -709,9 +709,8 @@ seen on paper, and on the screen for a screen reader only.
 
 **Checking a tree** (owner, 26 Dec 2026: each veteran tree that is visited is verified and pays a coin, and that is worth celebrating).
 The tagged tree and the veteran trees have the same row at the foot of the card: the check and what is said of it
-(`.check`), and “Beta” at the tagged tree (the veteran trees have that beside the walk's name). It says “Verify it to earn a coin” with the first tree that the reader comes to, “Verify it” with
-the others, and “Verified. 1 coin for you” once it is done. “Verified” is the app's own word. Once all eight are done it says “All 8 verified. 8 coins for you”. The row is as high all the time. Without the forest
-the veteran trees' card has one row for all of them: “Verify them to earn a coin for each”. There is one celebration (`cheer()`, `story.js`), at the tagged tree about
+(`.check`), and “Beta” at the tagged tree (the veteran trees have that beside the walk's name). It says “Verify it”, and “Verified. 1 coin for you” once it is done. “Verified” is the app's own word. Once all eight are done it says “All 8 verified. 8 coins for you”. The row is as high all the time. Without the forest
+the veteran trees' card has one row for all of them: “Verify them, a coin for each”. There is one celebration (`cheer()`, `story.js`), at the tagged tree about
 2.1 seconds from the press until the coin is in the score:
 
 - the check gives as it is pressed, and its tick is drawn from the left (in the coin's place, where it is small on the coin's edge once that is won);
@@ -729,7 +728,7 @@ it is over the words. A reader who goes on in the middle, or stops the movement,
 it, and the plain page has its checks as they are printed. With reduced motion, or
 the movement stopped, the tick, the coin and the counted score are there from the start. What plays by itself is not announced.
 
-**The coins and the score.** What a coin is for is said once, at the tagged tree. The walks on the rail pay none on this page: they only say what they earn. The score is a coin and a number
+**The coins and the score.** What a coin is for is said once, in the tagged tree's heading, and everywhere else a coin is only an amount. The walks on the rail pay none on this page: they only say what they earn. The score is a coin and a number
 beside the journey's buttons (`.score`), at the top of a phone and at the foot of a wider screen. It is one score for the visit to the page: the
 tagged tree's coin is its first, then come those of the eight veteran trees, once each. It counts as each coin lands, and
 is there from when the first coin is on its way until the veteran trees are over: at the walks between them it stays as it is, and the last of them is still seen in it for about a second. From the filters on it is gone. It is not kept for another visit.

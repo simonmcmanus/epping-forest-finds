@@ -1400,7 +1400,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
 
   /* ---------- a tree is checked, as in the app: the check is pressed and ticked, the tree shakes itself, its tag turns into a coin that leaps out of it, and that flies into the score.
      Its shapes, tones and beats are the app's own, and so is what it says ---------- */
-  const SAYS = { ask: $(".said", check).textContent, again: "Verify it", won: "Verified. 1 coin for you", all: `All ${VETERANS.length} verified. ${VETERANS.length} coins for you` };
+  const SAYS = { ask: $(".said", check).textContent, won: "Verified. 1 coin for you", all: `All ${VETERANS.length} verified. ${VETERANS.length} coins for you` };
   const treeCheck = $(".check", treeCard);
   const eachTree = $(".said", treeCheck).textContent;
   const COIN = `<div class="story-coin"><img src="${BASE}coin-front.webp" alt=""><img src="${BASE}coin-back.webp" alt=""></div>`;
@@ -1443,32 +1443,28 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     prove();
   }
   /* what is said of a check, and how it is drawn. `at`: 0 while it is still to come, 1 once it is pressed, with its coin on the way, and 2 with that won */
-  function marks(row, at, asks = SAYS.ask, thanks = SAYS.won) {
+  function marks(row, at, thanks = SAYS.won) {
     row.classList.toggle("pressed", at > 0);
     row.classList.toggle("won", at > 1);
-    const says = at > 1 ? thanks : asks;
+    const says = at > 1 ? thanks : SAYS.ask;
     if ($(".said", row).textContent !== says) $(".said", row).textContent = says;
   }
-  /* The checks of the veteran trees, each with a coin that comes up from it. That of the one that is told of is pressed on the card as well. What a coin is for is said with the first that the reader
-     comes to, here or at the tagged tree (`lesson`). With the last all eight of them answer */
+  /* The checks of the veteran trees, each with a coin that comes up from it. That of the one that is told of is pressed on the card as well. With the last all eight of them answer */
   const treeKey = (n) => `tree:${VETERANS[n].tag}`;
-  let lesson = "";
   function prove() {
     if (!live || !grown || now() !== STOPS.trees) return;
     const n = AT_REST[telling()];
-    lesson ||= earned.size + aloft.size ? "tag" : treeKey(n);
     const free = (i) => !earned.has(treeKey(i)) && !aloft.has(treeKey(i));
-    const asks = () => (lesson === treeKey(n) ? SAYS.ask : SAYS.again);
     for (let i = 0; i <= checked(); i++) {
       if (!free(i)) continue;
       if (calmly()) bank(treeKey(i));
-      else cheer(treeKey(i), { how: i === VETERANS.length - 1 ? FINAL : SMALL, ...(i === n && { row: treeCheck, asks: asks() }), shakes: i, spot: () => {
+      else cheer(treeKey(i), { how: i === VETERANS.length - 1 ? FINAL : SMALL, ...(i === n && { row: treeCheck }), shakes: i, spot: () => {
         const it = api?.met?.(i);
         return it && { at: [it.foot[0], it.foot[1] + (it.top[1] - it.foot[1]) * 0.6], foot: it.foot };
       } });
     }
     const all = VETERANS.every((_, i) => earned.has(treeKey(i))) && checked() === VETERANS.length - 1;
-    marks(treeCheck, all || earned.has(treeKey(n)) ? 2 : aloft.get(treeKey(n))?.pressed ? 1 : 0, asks(), all ? SAYS.all : SAYS.won);
+    marks(treeCheck, all || earned.has(treeKey(n)) ? 2 : aloft.get(treeKey(n))?.pressed ? 1 : 0, all ? SAYS.all : SAYS.won);
   }
   function paid(yes) {
     if (yes) {
@@ -1490,7 +1486,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     won = yes;
     if (!yes || calmly() || !api || earned.has("tag")) return paid(yes);
     paid(false);
-    cheer("tag", { row: check, asks: SAYS.ask, shakes: "tag", spot: () => {
+    cheer("tag", { row: check, shakes: "tag", spot: () => {
       const it = api?.tag();
       return it;
     } });
@@ -1524,7 +1520,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       go(el, frames, { duration: ms, delay: delay + i * 9 });
     }
   }
-  async function cheer(key, { how = BIG, row, asks, shakes, spot }) {
+  async function cheer(key, { how = BIG, row, shakes, spot }) {
     const all = Object.assign(put("div"), { className: "cheer" });
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const still = () => aloft.get(key) === all;
@@ -1557,7 +1553,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       if (how === FINAL) VETERANS.forEach((_, i) => { if (i !== shakes) wait(how.bursts + i * 70).then(() => { if (still()) api?.cheer?.(i); }); });
       if (row) {
         all.pressed = true;
-        marks(row, 1, asks);
+        marks(row, 1);
       }
       /* what is strewn is seen over the map only, and never over the words of the card */
       const field = add(all, "airy");
@@ -2864,7 +2860,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     tagCard.classList.remove("is-driven", "known", "reigned", "checked");
     treeCard.classList.remove("is-met");
     treeWalk.classList.remove("is-whole");
-    marks(treeCheck, 0, eachTree);
+    marks(treeCheck, 0);
+    $(".said", treeCheck).textContent = eachTree;
     cowCard.classList.remove("is-driven", "asked", "known", "picked", "found", "nears");
     herdSaid.textContent = "";
     $(".typed", tagCard).textContent = TAG;

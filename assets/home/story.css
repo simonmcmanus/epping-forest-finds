@@ -582,7 +582,7 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 .is-driven .lookup dl div::after { position: absolute; bottom: calc(var(--space-2) + .25em); left: var(--from, var(--space-3)); width: 4.2em; height: .8em; }
 .is-driven .reign::before { place-self: center; width: 74%; aspect-ratio: 1; border-radius: 50%; }
 .is-driven .reign::after { width: 82%; height: .8em; box-shadow: 0 1.4em var(--line); translate: 0 -.7em; }
-.is-driven .check::after { position: absolute; bottom: calc(17px - .4em); left: calc(34px + var(--space-2)); width: 11em; height: .8em; }
+.is-driven .check::after { position: absolute; bottom: calc(17px - .4em); left: calc(34px + var(--space-2)); width: 4.5em; height: .8em; }
 .is-driven.known .lookup dl div::after, .is-driven.reigned .reign::before, .is-driven.reigned .reign::after, .is-driven.checked .check::after { opacity: 0; }
 
 /* the coin, over everything while it flies */

@@ -2699,7 +2699,7 @@ test.describe("the homepage story", () => {
       return it;
     };
   });
-  test("each of the eight veteran trees is checked and pays its coin, once, the check of those that are told of is pressed on the card, and what a coin is for is said with the first", async ({ page }) => {
+  test("each of the eight veteran trees is checked and pays its coin, once, and the check of those that are told of is pressed on the card", async ({ page }) => {
     test.slow();
     await animatedByClock(page);
     await withMotion(page, WITH_TAGS);
@@ -2710,9 +2710,8 @@ test.describe("the homepage story", () => {
     const row = treeCheck(page);
     for (const [i, { n }] of TREES.entries()) {
       await isAt(page, i);
-      const asks = i ? "Verify it" : "Verify it to earn a coin";
       /* the clock stands, but the last one's tick fades in its own time */
-      await expect.poll(() => drawnCheck(row), "it is told of first").toEqual({ says: asks, tick: false, coin: false });
+      await expect.poll(() => drawnCheck(row), "it is told of first").toEqual({ says: "Verify it", tick: false, coin: false });
       await windUntil(page, async () => (await row.getAttribute("class")).includes("pressed"), 50);
       await expect(scoreOf(page)).toBeVisible();
       expect(Number(await scoreOf(page).textContent()), "it counts as the coin lands").toBeLessThanOrEqual(n);
@@ -2757,7 +2756,7 @@ test.describe("the homepage story", () => {
     await expect(scoreOf(page)).toHaveText("1");
   });
 
-  for (const [what, name, says] of [["a veteran tree", "trees", "Verify them to earn a coin for each"], ["the tagged tree", "tag", "Verify it to earn a coin"]]) {
+  for (const [what, name, says] of [["a veteran tree", "trees", "Verify them, a coin for each"], ["the tagged tree", "tag", "Verify it"]]) {
     test(`where the forest stops working while the coin of ${what} is in the air, that is gone with its leaves at once and nothing comes after it`, async ({ page }) => {
       const wrong = [];
       page.on("pageerror", (error) => wrong.push(error.message));
@@ -4427,7 +4426,7 @@ test.describe("the homepage story", () => {
     await scrollToBeat(page, "tag");
     await pause(page);
     await windUntil(page, async () => (await page.locator(".story-purse > *").count()) > 0, 200);
-    await expect(stop(page, "tag").locator(".said")).toHaveText("Verify it to earn a coin");
+    await expect(stop(page, "tag").locator(".said")).toHaveText("Verify it");
     /* no page comes, so this one stays, and is shown again as the browser does it with one that it has kept */
     await page.route(/\/(nearby|places)\//, (route) => route.fulfill({ status: 204, body: "" }));
     await stop(page, "tag").locator(".cta-btn").click();
@@ -4825,7 +4824,7 @@ test.describe("the homepage story", () => {
 
   test("a page that is opened at the tagged tree has an empty search until the forest is there, and then the number is typed in and the camera goes to it", async ({ page }) => {
     const come = await openedEarly(page, "tag");
-    const empty = { typed: "Tag number", whole: false, says: "Verify it to earn a coin" };
+    const empty = { typed: "Tag number", whole: false, says: "Verify it" };
     await expect.poll(() => recordAt(page), "before the forest").toEqual(empty);
     come();
     await covered(page);
@@ -4840,7 +4839,7 @@ test.describe("the homepage story", () => {
   });
 
   test("a page that is opened at the tagged tree has the whole record where the forest is more than six seconds late or does not come, with its check still to be made and nothing paid", async ({ page }) => {
-    const whole = { typed: TAG, whole: true, says: "Verify it to earn a coin" };
+    const whole = { typed: TAG, whole: true, says: "Verify it" };
     await openedEarly(page, "tag", "no-preference", STAND_IN, true);
     await page.clock.runFor(5000);
     expect((await recordAt(page)).whole).toBe(false);
@@ -4858,7 +4857,7 @@ test.describe("the homepage story", () => {
   test("where the forest comes after the record has been filled in, that stays whole, and the check is made with its celebration once the camera is at the tagged tree, and pays once", async ({ page }) => {
     const come = await openedEarly(page, "tag", "no-preference", WITH_TAGS);
     await page.clock.runFor(6500);
-    const whole = { typed: TAG, whole: true, says: "Verify it to earn a coin" };
+    const whole = { typed: TAG, whole: true, says: "Verify it" };
     await expect.poll(() => recordAt(page)).toEqual(whole);
     come();
     await covered(page);
@@ -4885,12 +4884,12 @@ test.describe("the homepage story", () => {
   test("a page that is opened at the veteran trees or at the walks has nothing checked or paid while the forest is late, and the trees pay one after another", async ({ page }) => {
     let come = await openedEarly(page, "trees", "no-preference", WITH_TAGS);
     await page.clock.runFor(6500);
-    expect(await drawnCheck(treeCheck(page))).toEqual({ says: "Verify it to earn a coin", tick: false, coin: false });
+    expect(await drawnCheck(treeCheck(page))).toEqual({ says: "Verify it", tick: false, coin: false });
     await expect(scoreOf(page)).toBeHidden();
     come();
     await covered(page);
     await pause(page);
-    expect(await drawnCheck(treeCheck(page)), "nor as it comes").toEqual({ says: "Verify it to earn a coin", tick: false, coin: false });
+    expect(await drawnCheck(treeCheck(page)), "nor as it comes").toEqual({ says: "Verify it", tick: false, coin: false });
     await windUntil(page, async () => (await page.locator(".story-purse .cheer").count()) > 0);
     await page.clock.runFor(400);
     expect(await page.evaluate(() => window.__forest.cheered)).toEqual([0]);
@@ -4927,7 +4926,7 @@ test.describe("the homepage story", () => {
   test("snapshot: homepage story, the tagged tree's card on a page that is opened there, with its record whole and its check to be made while the forest is late", async ({ page }) => {
     await openedEarly(page, "tag");
     await page.clock.runFor(6500);
-    await expect.poll(() => recordAt(page)).toEqual({ typed: TAG, whole: true, says: "Verify it to earn a coin" });
+    await expect.poll(() => recordAt(page)).toEqual({ typed: TAG, whole: true, says: "Verify it" });
     await expect(page.locator(".story-still img")).toHaveClass(/\bhere\b/);
     await picturesIn(stop(page, "tag"));
     await expect(page).toHaveScreenshot("homepage-story-tag-late.png", { caret: "hide" });
