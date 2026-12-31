@@ -12073,6 +12073,272 @@
       "has_more_detail_links": true,
       "osm_id": "node/8044474888",
       "coordinate_source": "https://www.openstreetmap.org/node/8044474888"
+    },
+    {
+      "id": "sir-james-hawkey-hall",
+      "name": "Sir James Hawkey Hall",
+      "aliases": [
+        "James Hawkey Hall",
+        "Hawkey Hall"
+      ],
+      "type": "public hall / political history",
+      "area": "Broomhill Road, Woodford Green",
+      "category": [
+        "historic site",
+        "politics",
+        "Winston Churchill",
+        "local history",
+        "Woodford"
+      ],
+      "coordinates": {
+        "latitude": 51.60822,
+        "longitude": 0.0235,
+        "accuracy": "OSM building point"
+      },
+      "location_precision": "osm_building_point",
+      "address": "Broomhill Road, Woodford Green IG8 0BG",
+      "coordinate_source": "https://www.openstreetmap.org/way/204168368",
+      "story": "Winston Churchill laid the foundation stone of Sir James Hawkey Hall in 1954 and opened the hall in 1955. It is named after Sir James Hawkey, his local political ally.",
+      "notes": "Point from OpenStreetMap way 204168368.",
+      "confidence": "high",
+      "sources": [
+        "https://winstonchurchill.org/publications/finest-hour/finest-hour-131/uk-news-2006-annual-general-meeting/",
+        "https://swvg.co.uk/2025/03/08/our-churchill-2/",
+        "http://edithsstreets.blogspot.com/2022/05/woodford-green.html"
+      ],
+      "external_links": [
+        {
+          "title": "UK News: 2006 Annual General Meeting - International Churchill Society",
+          "url": "https://winstonchurchill.org/publications/finest-hour/finest-hour-131/uk-news-2006-annual-general-meeting/",
+          "type": "reference_source"
+        },
+        {
+          "title": "Our Churchill - South Woodford Village Gazette",
+          "url": "https://swvg.co.uk/2025/03/08/our-churchill-2/",
+          "type": "reference_source"
+        },
+        {
+          "title": "Woodford Green - Edith's Streets",
+          "url": "http://edithsstreets.blogspot.com/2022/05/woodford-green.html",
+          "type": "reference_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "era": {
+        "year": 1955,
+        "basis": "The International Churchill Society account says the hall opened in Churchill's presence the year after he laid its foundation stone in 1954.",
+        "source": "https://winstonchurchill.org/publications/finest-hour/finest-hour-131/uk-news-2006-annual-general-meeting/",
+        "verifiedOn": "2026-12-26"
+      }
+    },
+    {
+      "id": "mallinson-park-woods",
+      "name": "Mallinson Park Woods",
+      "aliases": [
+        "The White House estate",
+        "Mallinson Park"
+      ],
+      "type": "woodland / estate history",
+      "area": "White House Drive, off Woodford New Road, Woodford Green",
+      "category": [
+        "estate history",
+        "Winston Churchill",
+        "woodland",
+        "local history",
+        "Woodford"
+      ],
+      "coordinates": {
+        "latitude": 51.6055,
+        "longitude": 0.01373,
+        "accuracy": "approximate point in the woods"
+      },
+      "location_precision": "public_site_approximate",
+      "location_description": "White House Drive, off Woodford New Road, Woodford Green.",
+      "story": "The White House was the home of Sir Stuart Mallinson. Churchill stayed there on election visits and planted a red oak in its arboretum. The woods are public open space. The house, its grounds and the arboretum are private, leased to Haven House Children's Hospice.",
+      "notes": "Visit the woods only: the house, its grounds and the arboretum are private.",
+      "confidence": "high for the site, approximate for coordinate",
+      "sources": [
+        "https://londongardenstrust.org/conservation/inventory/site-record/?ID=WAL027&sitename=Mallinson+Park+Woods",
+        "https://winstonchurchill.org/publications/finest-hour/finest-hour-131/uk-news-2006-annual-general-meeting/"
+      ],
+      "external_links": [
+        {
+          "title": "Mallinson Park Woods - London Gardens Trust",
+          "url": "https://londongardenstrust.org/conservation/inventory/site-record/?ID=WAL027&sitename=Mallinson+Park+Woods",
+          "type": "reference_source"
+        },
+        {
+          "title": "UK News: 2006 Annual General Meeting - International Churchill Society",
+          "url": "https://winstonchurchill.org/publications/finest-hour/finest-hour-131/uk-news-2006-annual-general-meeting/",
+          "type": "reference_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "era": {
+        "year": null,
+        "reason": "The sources give no year for Churchill's visits or for his planting of the red oak.",
+        "verifiedOn": "2026-12-26"
+      }
+    },
+    {
+      "id": "winston-churchill-bust-wanstead",
+      "name": "Winston Churchill bust",
+      "aliases": [
+        "Churchill bust Wanstead",
+        "Bust of Winston Churchill"
+      ],
+      "type": "bust / political history",
+      "area": "High Street, Wanstead",
+      "category": [
+        "memorial",
+        "public art",
+        "politics",
+        "Winston Churchill",
+        "Wanstead"
+      ],
+      "coordinates": {
+        "latitude": 51.57654,
+        "longitude": 0.02788,
+        "accuracy": "approximate (The Bull, OpenStreetMap point)"
+      },
+      "location_precision": "approximate_at_building",
+      "address": "129 High Street, Wanstead E11 2RL",
+      "coordinate_source": "https://www.openstreetmap.org/way/1351858504",
+      "story": "A bust of Winston Churchill by the sculptor Luigi Froni stands in front of The Bull, formerly the Manor House, which was the local Conservative headquarters from 1925 to 1998. It was unveiled on 12 August 1968 and is mounted on a plinth made from a stone of the old Waterloo Bridge.",
+      "notes": "The point is that of The Bull, not a surveyed position for the bust. London Remembers gives an erection date of 1966; Wanstead Architecture says the bust was presented in 1966 and unveiled on 12 August 1968.",
+      "confidence": "high for the bust, approximate for coordinate",
+      "sources": [
+        "https://wansteadarchitecture.com/portfolio/bust-of-winston-churchill/",
+        "https://www.londonremembers.com/memorials/churchill-e11"
+      ],
+      "external_links": [
+        {
+          "title": "Bust of Winston Churchill - Wanstead Architecture",
+          "url": "https://wansteadarchitecture.com/portfolio/bust-of-winston-churchill/",
+          "type": "reference_source"
+        },
+        {
+          "title": "Churchill, E11 - London Remembers",
+          "url": "https://www.londonremembers.com/memorials/churchill-e11",
+          "type": "reference_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "era": {
+        "year": 1968,
+        "basis": "Wanstead Architecture says the bust was unveiled on 12 August 1968.",
+        "source": "https://wansteadarchitecture.com/portfolio/bust-of-winston-churchill/",
+        "verifiedOn": "2026-12-26"
+      }
+    },
+    {
+      "id": "churchill-statue-woodford",
+      "osm_id": "node/3590858249",
+      "keeps_category": true,
+      "name": "Sir Winston Churchill",
+      "aliases": [
+        "Churchill statue",
+        "Churchill statue, Woodford Green"
+      ],
+      "type": "statue / political history",
+      "area": "Woodford Green",
+      "category": [
+        "memorial",
+        "public art",
+        "politics",
+        "Winston Churchill",
+        "Woodford"
+      ],
+      "coordinates": {
+        "latitude": 51.6040318,
+        "longitude": 0.0191885,
+        "accuracy": "OSM mapped point"
+      },
+      "location_precision": "gps_precise",
+      "story": "The statue by David McFall was unveiled on Woodford Green on 31 October 1959 by Field Marshal Montgomery, with Churchill there. Churchill was MP here from 1924 to 1964.",
+      "notes": "Linked by osm_id to OpenStreetMap node/3590858249, so the map shows one place. The date is that of the Historic England list entry; Wikipedia gives 30 October 1959.",
+      "confidence": "high",
+      "sources": [
+        "https://historicengland.org.uk/listing/the-list/list-entry/1430402",
+        "https://en.wikipedia.org/wiki/Statue_of_Winston_Churchill,_Woodford"
+      ],
+      "external_links": [
+        {
+          "title": "Statue of Winston Churchill (and plinth) - Historic England",
+          "url": "https://historicengland.org.uk/listing/the-list/list-entry/1430402",
+          "type": "reference_source"
+        },
+        {
+          "title": "Statue of Winston Churchill, Woodford - Wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Statue_of_Winston_Churchill,_Woodford",
+          "type": "reference_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "era": {
+        "year": 1959,
+        "basis": "The list entry says the statue was unveiled on Woodford Green on 31 October 1959.",
+        "source": "https://britishlistedbuildings.co.uk/101430402-statue-of-winston-churchill-and-plinth-church-end-ward",
+        "verifiedOn": "2026-12-24"
+      }
+    },
+    {
+      "id": "all-saints-woodford-wells",
+      "osm_id": "way/240484337",
+      "keeps_category": true,
+      "name": "All Saints' Woodford Wells",
+      "aliases": [
+        "All Saints Church",
+        "All Saints Church, Woodford Wells"
+      ],
+      "type": "historic building / local history",
+      "area": "Inmans Row, Woodford Wells",
+      "category": [
+        "historic building",
+        "architecture",
+        "local history",
+        "Woodford"
+      ],
+      "coordinates": {
+        "latitude": 51.6141983,
+        "longitude": 0.0263511,
+        "accuracy": "OSM building point"
+      },
+      "location_precision": "osm_building_point",
+      "address": "Inmans Row, Woodford Green IG8 0NH",
+      "coordinate_source": "https://www.openstreetmap.org/way/240484337",
+      "story": "All Saints opened in 1874, the year Winston Churchill was born. We know of no link between him and the church: only the year is shared. It was designed by F. E. C. Streatfeild and was listed Grade II in 1979.",
+      "notes": "Linked by osm_id to OpenStreetMap way/240484337, so the map shows one place.",
+      "confidence": "high",
+      "sources": [
+        "https://en.wikipedia.org/wiki/All_Saints_Church,_Woodford_Wells",
+        "https://www.british-history.ac.uk/vch/essex/vol6/pp338-344",
+        "https://historicengland.org.uk/listing/the-list/list-entry/1358005"
+      ],
+      "external_links": [
+        {
+          "title": "All Saints Church, Woodford Wells - Wikipedia",
+          "url": "https://en.wikipedia.org/wiki/All_Saints_Church,_Woodford_Wells",
+          "type": "reference_source"
+        },
+        {
+          "title": "Woodford: Introduction - British History Online (Victoria County History)",
+          "url": "https://www.british-history.ac.uk/vch/essex/vol6/pp338-344",
+          "type": "reference_source"
+        },
+        {
+          "title": "Church of All Saints - Historic England",
+          "url": "https://historicengland.org.uk/listing/the-list/list-entry/1358005",
+          "type": "reference_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "era": {
+        "year": 1874,
+        "basis": "Wikipedia says All Saints opened in 1874; the Victoria County History says it was built in 1874.",
+        "source": "https://en.wikipedia.org/wiki/All_Saints_Church,_Woodford_Wells",
+        "verifiedOn": "2026-12-26"
+      }
     }
   ],
   "version": "v14_external_links",
@@ -12818,6 +13084,17 @@
     "https://historicengland.org.uk/listing/the-list/list-entry/1393232": "Church of St Peter in the Forest, listing 1393232 - Historic England",
     "https://www.cwgc.org/find-records/find-war-dead/casualty-details/3109121/sidney-john-lee/": "Sidney John Lee, war casualty details - CWGC",
     "https://www.warmemorialsonline.org.uk/memorial/258111": "Becontree Avenue Fireguards - War Memorials Online",
-    "https://www.eppingforestdc.gov.uk/app/uploads/2019/01/Waltham-abbey-character-appraisal.pdf": "Waltham Abbey character appraisal - Epping Forest District Council"
+    "https://www.eppingforestdc.gov.uk/app/uploads/2019/01/Waltham-abbey-character-appraisal.pdf": "Waltham Abbey character appraisal - Epping Forest District Council",
+    "https://historicengland.org.uk/listing/the-list/list-entry/1358005": "Church of All Saints - Historic England",
+    "https://winstonchurchill.org/publications/finest-hour/finest-hour-131/uk-news-2006-annual-general-meeting/": "UK News: 2006 Annual General Meeting - International Churchill Society",
+    "https://swvg.co.uk/2025/03/08/our-churchill-2/": "Our Churchill - South Woodford Village Gazette",
+    "http://edithsstreets.blogspot.com/2022/05/woodford-green.html": "Woodford Green - Edith's Streets",
+    "https://londongardenstrust.org/conservation/inventory/site-record/?ID=WAL027&sitename=Mallinson+Park+Woods": "Mallinson Park Woods - London Gardens Trust",
+    "https://wansteadarchitecture.com/portfolio/bust-of-winston-churchill/": "Bust of Winston Churchill - Wanstead Architecture",
+    "https://www.londonremembers.com/memorials/churchill-e11": "Churchill, E11 - London Remembers",
+    "https://historicengland.org.uk/listing/the-list/list-entry/1430402": "Statue of Winston Churchill (and plinth) - Historic England",
+    "https://en.wikipedia.org/wiki/Statue_of_Winston_Churchill,_Woodford": "Statue of Winston Churchill, Woodford - Wikipedia",
+    "https://en.wikipedia.org/wiki/All_Saints_Church,_Woodford_Wells": "All Saints Church, Woodford Wells - Wikipedia",
+    "https://www.british-history.ac.uk/vch/essex/vol6/pp338-344": "Woodford: Introduction - British History Online (Victoria County History)"
   }
 }
