@@ -1608,17 +1608,25 @@ test.describe("The 3D Places map, real engine", () => {
   });
 
   test("a pub drawn as a 3D shape hops while its town's church is still hopping, not once the town has landed", async ({ page }) => {
+    const [asked, come] = [[], []];
+    page.on("request", (request) => asked.push(request.url()));
+    page.on("requestfinished", (request) => come.push(request.url()));
+    const all = (urls) => ["local/pub-hollybush-loughton", "shaped/pub-hollybush-loughton", "bushes"].every((name) => urls.some((url) => url.includes(`/places-map/${name}.webp`)));
+    await page.clock.install();
     await open(page, "/places/", { engine: "real", motion: true });
     await settled(page, "/places/");
-    const church = await page.evaluate(() => new Promise((done) => {
-      const look = () => {
-        const [pub, church] = ["pub-hollybush-loughton", "church-loughton"].map((id) => placesMap3d.map.spots().find((s) => s.id === id));
-        if (pub?.shape && pub.pop > 0) return done(church.pop);
-        requestAnimationFrame(look);
-      };
-      chooseTown("loughton");
-      requestAnimationFrame(look);
-    }));
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500));
+    await page.evaluate(() => chooseTown("loughton"));
+    // The map's time goes a frame at a time, and stands while the pub's pictures are on their way: what is measured is how soon it is made once
+    // they are here, not how fast they came to this machine.
+    const frameUntil = (seen) => expect.poll(async () => { await page.clock.runFor(16); return seen(); }, { intervals: [1] }).toBeTruthy();
+    await frameUntil(() => all(asked));
+    await expect.poll(() => all(come)).toBe(true);
+    let church = null;
+    await frameUntil(async () => (church = await page.evaluate(() => {
+      const [pub, of] = ["pub-hollybush-loughton", "church-loughton"].map((id) => placesMap3d.map.spots().find((s) => s.id === id));
+      return pub?.shape && pub.pop > 0 ? of.pop : null;
+    })));
     // With the town at rest it is 1.12 of its size.
     expect(church).not.toBe(1.12);
   });
