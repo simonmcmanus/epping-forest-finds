@@ -1178,7 +1178,7 @@ test("in the opening every town has its name up on a wide screen, and on a phone
       await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
       const at = `${width}x${height}, ${colorScheme}`;
       const up = async () => (await state(page, "names"))[0];
-      await expect.poll(async () => (await up()).length, { timeout: 30_000, message: at }).toBeGreaterThan(phone ? 5 : 11);
+      await expect.poll(async () => (await up()).length, { timeout: 30_000, message: at }).toBeGreaterThan(phone ? 6 : 11);
       const names = await up();
       expect(names.map(({ slug }) => slug), at).toContain("epping");
       const over = await page.evaluate((names) => {
