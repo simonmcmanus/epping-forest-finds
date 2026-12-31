@@ -31,9 +31,10 @@ concurrency:
 
 jobs:
   render:
-    # Sharded like ci.yml's visual-snapshots job, so a refresh finishes in about ten minutes. As
-    # one job it took 53, longer than the usual gap between merges, and was often cancelled.
-    name: Render ${{ matrix.project }} baselines (shard ${{ matrix.shard }} of 2)
+    # Sharded like ci.yml's visual-snapshots job, and with one worker as there, which is where the
+    # reasons are. As one job it took longer than the usual gap between merges, and was often
+    # cancelled.
+    name: Render ${{ matrix.project }} baselines (shard ${{ matrix.shard }} of 4)
     runs-on: ubuntu-latest
     # A direct baseline commit changes more files than GitHub's path filter reads, so the filter
     # above cannot be relied on to skip it.
@@ -50,7 +51,7 @@ jobs:
       fail-fast: false
       matrix:
         project: [mobile, desktop]
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -82,10 +83,10 @@ jobs:
         run: |
           npx playwright test --list --reporter=json --project="$PROJECT" \
             --grep "snapshot:" > "$RUNNER_TEMP/visual-list.json"
-          tests=$(node scripts/e2e-shard-plan.js "$RUNNER_TEMP/visual-list.json" "$PROJECT" "$SHARD" 2)
+          tests=$(node scripts/e2e-shard-plan.js "$RUNNER_TEMP/visual-list.json" "$PROJECT" "$SHARD" 4)
           # No filters would mean every test, not none.
           [ -n "$tests" ]
-          npx playwright test --project="$PROJECT" --grep "snapshot:" --update-snapshots=changed $tests
+          npx playwright test --project="$PROJECT" --grep "snapshot:" --update-snapshots=changed --workers=1 $tests
       # Even when a test failed: Playwright only writes a baseline for a screen it captured, so
       # the ones here are good. One failing test used to hold back every other screen's refresh,
       # and each PR then showed (and re-ran) hundreds of differences it had not made.
