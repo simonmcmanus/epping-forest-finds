@@ -124,8 +124,8 @@ add("liveAndMany", EMPTY, { state: member({ filters: ["cows", "events", "pubs", 
 const picked = (extra = {}) => ({ name: "Loughton Camp", lat: CAMP.lat, lon: CAMP.lon, icon: "historic", path: "/nearby#place=id:camp", at: NOW - 10 * MINUTE, ...extra });
 const everything = ["trees", "pubs", "plaques", "historic", "ponds_streams", "cafes"];
 const heading = (extra = {}, state = {}) => member({ filters: everything, destination: picked(extra), ...state });
-add("sixRows", HALL, { state: member({ filters: everything }) });
-add("sixRowsFromFilters", HALL, { state: member({ filters: everything }), settings: switches(true, false) });
+add("sixRows", north(HALL, -15), { state: member({ filters: everything }) });
+add("sixRowsFromFilters", north(HALL, -15), { state: member({ filters: everything }), settings: switches(true, false) });
 add("heading", HALL, { state: heading() });
 add("headingOnWalk", HALL, { state: heading({}, { activeWalk: { id: "save-the-forest", reached: [0] } }) });
 add("headingAway", { lat: 51.655 - 8000 * METRE, lon: 0.05 }, { state: heading() });
@@ -141,6 +141,10 @@ add("headingArrivedRough", CAMP, { fix: { accuracy: 26 }, state: heading() });
 const withPlaques = () => member({ filters: [...usual, "plaques"] });
 add("hallRough", north(HALL, 3), { fix: { accuracy: 60 }, state: withPlaques() });
 add("hallPrecise", north(HALL, 3), { state: withPlaques() });
+add("hallOutside", north(HALL, -11), { state: member({ filters: ["plaques"] }) });
+add("hallStale", HALL, { state: atHall, fix: { timestamp: NOW - 6 * MINUTE } });
+add("hallStaleUnvisited", HALL, { state: withPlaques(), fix: { timestamp: NOW - 6 * MINUTE } });
+add("hallFiltered", HALL, { state: member({ filters: ["pubs"] }) });
 add("oldYesterday", HALL, { state: atHall, fix: { timestamp: NOW - 20 * 60 * MINUTE } });
 add("farNoStories", { lat: 52.95, lon: -1.15 }, { state: member({ filters: ["pubs"] }) });
 
@@ -151,7 +155,7 @@ const variant = (name, point, change, extra = {}) => {
   variants[name] = change;
 };
 // A nearer plaque takes the list's row, which leaves the hall to be named in the header.
-variant("secondPlaque", north(HALL, 90), (d) => d.items.push({ key: "id:plaque2", kind: "place", name: "Old Forge", lat: north(HALL, 80).lat, lon: HALL.lon,
+variant("secondPlaque", north(HALL, 90), (d) => d.items.push({ key: "id:plaque2", kind: "place", name: "Old Forge", lat: north(HALL, 75).lat, lon: HALL.lon,
   filter: "plaques", icon: "icons/blue-plaques.png", path: "/nearby#place=id:plaque2" }), { state: member({ filters: [...usual, "plaques"] }) });
 const SOUTH = { lat: 51.655 - 8000 * METRE, lon: 0.05 };
 const rail = { key: "id:rail", kind: "place", name: "Roding Valley", lat: 51.64, lon: 0.0534, filter: "national_rail", icon: "icons/national-rail.png", path: "/nearby#place=id:rail", station: true };
@@ -176,7 +180,7 @@ variant("farLongStory", { lat: 52.95, lon: -1.15 }, stories(LONG_STORY), { state
 variant("farShortStory", { lat: 52.95, lon: -1.15 }, stories("A short tale, and only a legend."), { state: withPlaques() });
 variant("secondFilter", HALL, also("id:pump", ["churches"]), { state: member({ filters: ["churches"] }) });
 variant("secondFilterBeyond", { lat: 51.668, lon: 0.03 }, also("id:kingsoak", ["churches"]), { state: member({ filters: ["churches"] }) });
-variant("onePlaceTwoFilters", HALL, also("id:hall", ["historic"]), { state: member({ filters: ["historic", "plaques"] }) });
+variant("onePlaceTwoFilters", north(HALL, -15), also("id:hall", ["historic"]), { state: member({ filters: ["historic", "plaques"] }) });
 
 let models;
 let loaded;
@@ -202,8 +206,8 @@ if (!skip) {
     const hall = built.items.find((entry) => entry.name === "Blue Plaque: Lopping Hall");
     const tiles = built.treeCells.map((cell) => JSON.parse(fs.readFileSync(path.join(out, "trees", `${cell}.json`), "utf8")).items);
     const away = (tree) => Math.hypot(tree.lat - hall.lat, (tree.lon - hall.lon) * 0.62);
-    real = { town: "Loughton", item: tiles.flat().reduce((best, tree) => (away(tree) < away(best) ? tree : best)).key };
-    add("realData", { lat: hall.lat, lon: hall.lon }, { folder: out });
+    real = { place: "Lopping Hall", path: hall.path, item: tiles.flat().reduce((best, tree) => (away(tree) < away(best) ? tree : best)).key };
+    add("realData", { lat: hall.lat, lon: hall.lon }, { folder: out, state: member({ filters: [...usual, "plaques"], visits: { [hall.key]: visit(1) } }) });
     ({ models, trees: loaded } = JSON.parse(execFileSync(driver, { input: JSON.stringify({ folder: FIXTURES, cases: Object.values(cases) }), maxBuffer: 16 * 1024 * 1024 })));
     fs.rmSync(dir, { recursive: true, force: true });
   });
@@ -231,9 +235,12 @@ check("in town, checked in: title, check-in, stamp, rows and the walk", () => {
   const m = models.checkedIn;
   assert.equal(m.kind, "inTownCheckedIn");
   const { header, rows, walk, card } = m.large;
-  assert.deepEqual([header.title, header.subtitle, header.asOf, header.subtitleStrong], ["Loughton", "✓ Checked in at Lopping Hall", "Last updated 10:42", true]);
+  assert.deepEqual([header.title, header.subtitle, header.asOf, header.subtitleStrong], ["Lopping Hall", "✓ Checked in", "Last updated 10:42", true]);
   assert.deepEqual(header.stamp, { count: "3", label: "VISITS" });
-  assert.equal(header.icon, "icons/town-loughton-badge.png");
+  assert.equal(header.icon, "icons/blue-plaques.png");
+  assert.equal(header.url, open("/nearby#place=id:hall"));
+  assert.equal(m.medium.header.title, "Lopping Hall");
+  assert.equal(m.medium.header.url, header.url);
   assert.deepEqual(texts(rows), [["The Hobo Club", "15 m · < 1 min", false], ["English Oak, tag 15606", "470 m · 6 min", true], ["Lost Pond", "1.5 km · 18 min", false], ["Kings Oak Cafe", "2.6 km · 31 min", false], ["Loughton station", "502 m · 6 min", false]]);
   assert.equal(m.large.compact, true);
   assert.equal(rows[0].url, open("/nearby#place=id:hobo"));
@@ -241,9 +248,9 @@ check("in town, checked in: title, check-in, stamp, rows and the walk", () => {
   assert.deepEqual([walk.title, walk.detail, walk.coins, walk.button.title, walk.url], ["Save the forest walk", "3.1 km · 37 min", 2, "Start", open("/walks/save-the-forest")]);
   // The offer is one line: no stops drawn under it.
   assert.deepEqual(walk.stops, []);
-  assert.deepEqual([m.small.title, m.small.subtitle, m.small.stamp.count], ["Loughton", "✓ Checked in", "3"]);
-  assert.deepEqual(m.lockScreen, { caption: "Loughton", headline: "Checked in at Lopping Hall", detail: "3 visits" });
-  assert.equal(m.nextRefresh, NOW + 30 * MINUTE);
+  assert.deepEqual([m.small.title, m.small.subtitle, m.small.stamp.count], ["Lopping Hall", "✓ Checked in", "3"]);
+  assert.deepEqual(m.lockScreen, { caption: "You're at", headline: "Lopping Hall", detail: "3 visits" });
+  assert.equal(m.nextRefresh, NOW + 5 * MINUTE);
 });
 
 check("a small widget showing a tree to verify, or a check-in, opens that tree or place", () => {
@@ -264,7 +271,7 @@ check("in town, not at a place: names the place and its distance", () => {
 check("at a tree: Verify, a coin with no number and 'Verify this beech' on every size", () => {
   const m = models.atTree;
   assert.equal(m.kind, "forestAtTree");
-  assert.deepEqual([m.large.header.title, m.large.header.subtitle], ["Loughton", "✓ Checked in at Loughton Camp"]);
+  assert.deepEqual([m.large.header.title, m.large.header.subtitle], ["Loughton Camp", "✓ Checked in"]);
   assert.deepEqual(m.large.header.stamp, { count: "1", label: "VISIT" });
   const tree = m.large.rows[0];
   assert.deepEqual([tree.title, tree.detail, tree.coin, tree.button.title], ["Beech, tag 9931", "Here", true, "Verify"]);
@@ -405,10 +412,43 @@ check("location not allowed: what to do about it, in iPhone Settings or the app"
   assert.deepEqual(models.offNotMember.large.rows.map((r) => r.title), ["Stories"]);
 });
 
-check("in town, the small widget says the town's line, and a rough fix never says a place is here", () => {
-  assert.equal(models.hallPrecise.small.subtitle, "Where the Forest fight was won");
+check("a fresh, accurate fix at an unvisited place names it in every widget size, without claiming a check-in", () => {
+  const m = models.hallPrecise;
+  for (const size of [m.large, m.medium]) {
+    assert.equal(size.header.title, "Lopping Hall");
+    assert.equal(size.header.url, open("/nearby#place=id:hall"));
+    assert.equal(size.header.stamp ?? null, null);
+    assert.ok(!size.rows.some((row) => row.url === size.header.url), "the header's place is not repeated in the list");
+  }
+  assert.equal(m.large.header.subtitle, "You're here");
+  assert.equal(m.medium.label, "You're here");
+  assert.deepEqual([m.small.caption, m.small.title, m.small.subtitle], ["You're at", "Lopping Hall", "Here"]);
+  assert.deepEqual(m.lockScreen, { caption: "You're at", headline: "Lopping Hall", detail: "Here" });
+  assert.equal(m.url, open("/nearby#place=id:hall"));
+  assert.equal(m.nextRefresh, NOW + 5 * MINUTE);
+});
+
+check("outside arrival distance, a rough or stale fix, or a filter-hidden place cannot claim you're there", () => {
+  for (const name of ["hallRough", "hallOutside", "hallStaleUnvisited", "hallFiltered"]) {
+    const m = models[name];
+    assert.equal(m.large.header.title, "Loughton", name);
+    assert.equal(m.medium.header.title, "Loughton", name);
+    assert.notEqual(m.small.caption, "You're at", name);
+    assert.notEqual(m.lockScreen.caption, "You're at", name);
+  }
   assert.equal(models.hallRough.small.subtitle, "Where the Forest fight was won");
   assert.equal(models.hallRough.lockScreen.detail, "3 m away");
+  // A valid recorded check-in stays named even after the fix ages. It is not a fresh "You're at" claim.
+  const stale = models.hallStale;
+  for (const size of [stale.large, stale.medium]) {
+    assert.equal(size.header.title, "Lopping Hall");
+    assert.equal(size.header.subtitle, "✓ Checked in");
+    assert.equal(size.header.url, open("/nearby#place=id:hall"));
+  }
+  assert.equal(stale.small.title, "Lopping Hall");
+  assert.notEqual(stale.small.caption, "You're at");
+  assert.deepEqual(stale.lockScreen, { caption: "Checked in", headline: "Lopping Hall", detail: "3 visits" });
+  assert.equal(stale.large.header.stamp.count, "3", "recorded visit is not lost when the fix ages");
 });
 
 check("a story from far away follows the app's filters", () => {
@@ -573,6 +613,13 @@ check("nothing within 500 m is never claimed of a station beside you, or of cows
     assert.notEqual(models[name].kind, "nothingMatches", name);
     assert.doesNotMatch(JSON.stringify(models[name]), /within 500 m|Nothing matches/, name);
   }
+  for (const name of ["besideStation", "besideStationNoGettingHome"]) {
+    const m = models[name];
+    assert.equal(m.large.header.title, "Loughton station");
+    assert.equal(m.large.header.subtitle, "You're here");
+    assert.equal(m.url, open("/nearby#place=id:station"));
+    assert.ok(!m.large.rows.some((row) => row.url === m.url), "the station is not duplicated");
+  }
   // A selected station within 5 km is listed, not called missing.
   assert.notEqual(models.stationFurther.kind, "nothingMatches");
   assert.equal(models.stationFurther.large.rows[0].title, "Loughton station");
@@ -596,9 +643,10 @@ check("the walk offer stays on the large size whatever the filters, and only for
 });
 
 check("the generator's real output decodes and draws", () => {
-  const { item, town } = real;
-  assert.equal(models.realData.kind, "inTown");
-  assert.equal(models.realData.large.header.title, `${town}`);
+  const { item, place, path } = real;
+  assert.equal(models.realData.kind, "inTownCheckedIn");
+  assert.equal(models.realData.large.header.title, place);
+  assert.equal(models.realData.large.header.url, open(path));
   assert.ok(models.realData.large.rows.length > 0 && models.realData.large.walk);
   assert.ok(loaded.realData.includes(item), "a tree tile was read");
 });
