@@ -231,7 +231,7 @@ check("in town, checked in: title, check-in, stamp, rows and the walk", () => {
   const m = models.checkedIn;
   assert.equal(m.kind, "inTownCheckedIn");
   const { header, rows, walk, card } = m.large;
-  assert.deepEqual([header.title, header.subtitle, header.asOf, header.subtitleStrong], ["You're in Loughton", "✓ Checked in at Lopping Hall", "as of 10:42", true]);
+  assert.deepEqual([header.title, header.subtitle, header.asOf, header.subtitleStrong], ["You're in Loughton", "✓ Checked in at Lopping Hall", "Last updated 10:42", true]);
   assert.deepEqual(header.stamp, { count: "3", label: "VISITS" });
   assert.equal(header.icon, "icons/town-loughton-badge.png");
   assert.deepEqual(texts(rows), [["The Hobo Club", "15 m · < 1 min", false], ["English Oak, tag 15606", "470 m · 6 min", true], ["Lost Pond", "1.5 km · 18 min", false], ["Kings Oak Cafe", "2.6 km · 31 min", false], ["Loughton station", "502 m · 6 min", false]]);
@@ -351,7 +351,7 @@ check("nearby lists up to eight places on the large size, seven or more when the
 check("nothing matches the filters: the nearest beyond and Change filters", () => {
   const m = models.nothing;
   assert.equal(m.kind, "nothingMatches");
-  assert.deepEqual([m.large.header.title, m.large.header.subtitle, m.large.header.asOf], ["You're at High Beach", "No pubs or cafés within 500 m", "as of 10:42 · showing your filters"]);
+  assert.deepEqual([m.large.header.title, m.large.header.subtitle, m.large.header.asOf], ["You're at High Beach", "No pubs or cafés within 500 m", "Last updated 10:42 · showing your filters"]);
   assert.deepEqual(texts(m.large.rows), [["Nearest café: Kings Oak Cafe", "840 m · 10 min", false]]);
   assert.deepEqual(m.large.card, { title: "Nothing else matches", text: "Listing pubs and cafés.", button: { title: "Change filters", url: open("/nearby/filter") } });
   assert.equal(m.large.walk.title, "Boudica and the hillforts walk");
@@ -365,7 +365,7 @@ check("away: distance, Central line, station, last visit, View and the towns", (
   const m = models.away;
   assert.equal(m.kind, "away");
   // No area name: naming one would mean sending the position off the device.
-  assert.deepEqual([m.large.header.title, m.large.header.asOf], ["Epping Forest is 8 km away", "as of 10:42"]);
+  assert.deepEqual([m.large.header.title, m.large.header.asOf], ["Epping Forest is 8 km away", "Last updated 10:42"]);
   // No Central line station anywhere near this person, so no claim of a direct train.
   assert.equal(m.large.header.subtitle ?? null, null);
   assert.deepEqual(m.large.rows.map((r) => [r.title, r.detail]), [["Loughton station", "A walk starts 6 min from here"], ["Lopping Hall", "Your last visit · Tuesday"]]);
@@ -448,7 +448,7 @@ check("an old location says so, and offers no Verify or walk", () => {
   assert.equal(m.kind, "locationOld");
   const h = m.large.header;
   // A time of day, which stays true however long iOS leaves the widget drawn.
-  assert.deepEqual([h.title, h.subtitle, h.asOf], ["Last seen in Loughton", "Lopping Hall", "as of 08:37 · opening the app refreshes it"]);
+  assert.deepEqual([h.title, h.subtitle, h.asOf], ["Last seen in Loughton", "Lopping Hall", "Last updated 08:37 · opening the app refreshes it"]);
   assert.deepEqual([m.small.subtitle, m.lockScreen.detail], ["as of 08:37", "as of 08:37"]);
   assert.equal(models.oldYesterday.small.subtitle, "as of yesterday, 14:42");
   assert.equal(h.stamp.count, "3");
