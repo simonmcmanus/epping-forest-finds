@@ -1402,7 +1402,7 @@ self.addEventListener("activate", (event) => {
       const keys = await caches.keys();
       await Promise.all(
         keys
-          .filter((key) => ![APP_CACHE_NAME, DATA_CACHE_NAME, COMMUNITY_CACHE_NAME, PAGES_CACHE_NAME, HOME_CACHE_NAME].includes(key))
+          .filter((key) => ![APP_CACHE_NAME, DATA_CACHE_NAME, COMMUNITY_CACHE_NAME, PAGES_CACHE_NAME, HOME_CACHE_NAME, HOME_NEXT_NAME].includes(key))
           .map((key) => caches.delete(key))
       );
       await self.clients.claim();

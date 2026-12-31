@@ -2530,6 +2530,17 @@ test.describe("the homepage with no signal", () => {
     assert.equal(nextScript, "v2 /assets/home/story.js");
   });
 
+  test("a next release that is waiting to be taken up outlives the next worker taking over", async () => {
+    const sw = await visited();
+    sw.setNetwork(site("v2"));
+    await sw.request("/", { mode: "navigate" });
+    await sw.settle();
+    await sw.dispatchLifecycle("activate");
+    sw.setNetwork(offline);
+    assert.match(await body((await sw.request("/", { mode: "navigate" })).response), /v2/);
+    assert.equal(await body((await sw.request("/assets/home/story.js")).response), "v2 /assets/home/story.js");
+  });
+
   test("the saved homepage outlives the next worker taking over", async () => {
     const sw = await visited();
     await (await sw.cacheStorage.open(sw.constant("HOME_CACHE_NAME"))).put("./marker", new Response("kept"));
