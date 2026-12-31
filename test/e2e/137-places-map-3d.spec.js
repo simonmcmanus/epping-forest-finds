@@ -4468,7 +4468,7 @@ test.describe("The 3D Places map with a category's pins", () => {
     await expect(pill(page)).toHaveText("Back to Loughton");
   });
 
-  test("a tap on a group of pins comes nearer until it parts, one on a pin opens that place, and Back brings back the town and its pins @desktop", async ({ page, isMobile }) => {
+  test("a tap on a group of pins comes nearer until it parts, one on a pin opens that place, and Back shows all of the town with its pins @desktop", async ({ page, isMobile }) => {
     // Cafés have no paintings, so every one of them has a pin.
     const errors = await openMoving(page, "/places/loughton/cafes/");
     const press = ([x, y]) => (isMobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
@@ -4496,11 +4496,13 @@ test.describe("The 3D Places map with a category's pins", () => {
     expect(decodeURIComponent(one.address.startsWith("/nearby#") ? opened.pathname + opened.hash : opened.pathname)).toBe(decodeURIComponent(one.address));
     await back(page);
     await rest(page, pinned("loughton", "/places/loughton/cafes/"));
-    // The very pins it was left with. From this near the furthest of the town's are off the screen, and are not drawn.
+    // All of the town again, grouped as when it was first seen.
+    const framed = ({ at, dist }) => [...at, dist].map((value) => Number(value.toFixed(2)));
+    expect(framed(await look(page))).toEqual(framed(whole));
     const again = await pinsOf(page);
     expectOnTheirPlaces(again);
     const where = (pins) => pins.map(({ count, link, at }) => [count, link, ...at.map(Math.round)]);
-    expect(where(again)).toEqual(where(near));
+    expect(where(again)).toEqual(where(all));
     expect(await sameMap(page)).toBe(true);
     expect(errors).toEqual([]);
   });
@@ -6155,10 +6157,11 @@ test.describe("The 3D Places map with a town's Nearby tab", () => {
     expect(errors).toEqual([]);
   });
 
-  test("a tap on a mixed group comes nearer until it parts, a place from there opens in 3D, and Back is the same view with the same groups @desktop", async ({ page, isMobile }) => {
+  test("a tap on a mixed group comes nearer until it parts, a place from there opens in 3D, and Back shows all of the town again with its first groups @desktop", async ({ page, isMobile }) => {
     const errors = await openMoving(page, NEARBY);
     await settle(page);
     let pins = await pinsOf(page);
+    const [whole, first] = [await look(page), await names(page)];
     const most = grouped(pins)[0];
     expect(most.count).toBeGreaterThan(20);
     for (let taps = 0; taps < 4 && (taps < 1 || !pins.some(alone)); taps += 1) {
@@ -6175,14 +6178,13 @@ test.describe("The 3D Places map with a town's Nearby tab", () => {
       expect(seen.length, "it has parted").toBeGreaterThan(1);
       expect(Math.max(...seen.map((pin) => pin.count))).toBeLessThan(one.count);
     }
-    const [view, groups] = [await look(page), await names(page)];
     await press(page, isMobile, pins.find(alone).face);
     for (const at of await film(page, atPlace("loughton"))) expect([at.opacity, at.covering, at.slug]).toEqual([1, true, null]);
     expect(await page.evaluate(() => state.selected.type)).toBe("landmark");
     await back(page);
     await rest(page, pinned("loughton", NEARBY));
-    expect(eye(await look(page))).toEqual(eye(view));
-    expect(await names(page)).toEqual(groups);
+    expect(eye(await look(page))).toEqual(eye(whole));
+    expect(await names(page)).toEqual(first);
     expect(await sameMap(page)).toBe(true);
     expect(errors).toEqual([]);
   });
