@@ -1369,12 +1369,61 @@ test.describe("The 3D Places map, real engine", () => {
     expect(errors).toEqual([]);
   });
 
+  test("the decorative sheep paddock is visible only on a close Loughton 3D view", async ({ page }) => {
+    await openReal(page, "/places/loughton/");
+    expect(await page.evaluate(() => placesMap3d.map.state.paddock)).toBe(false);
+    const centre = [0.063, 51.655455];
+    for (let i = 0; i < 8; i++) {
+      if (await page.evaluate(() => placesMap3d.map.state.paddock)) break;
+      await page.evaluate(at => placesMap3d.map.nearer([at]), centre);
+      await expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving)).toBe(false);
+    }
+    await expect.poll(() => page.evaluate(() => placesMap3d.map.state.paddock)).toBe(true);
+    // Scenery is neither a Nearby place nor a tacked-on 3D monument.
+    expect(await page.evaluate(() => placesMap3d.map.spots().some(s => /paddock|jacob-sheep/.test(s.id)))).toBe(false);
+    await page.evaluate(() => placesMap3d.map.home({whole:true}));
+    await expect.poll(() => page.evaluate(() => !placesMap3d.map.state.moving && !placesMap3d.map.state.paddock)).toBe(true);
+  });
+
+  test("the local cab drives on a close Loughton view, and respects reduced motion", async ({ page }) => {
+    await openReal(page, "/places/loughton/");
+    expect(await page.evaluate(() => placesMap3d.map.state.localCab)).toBeNull();
+    const centre = [0.06313, 51.6573];
+    for (let i=0;i<8;i++){
+      if(await page.evaluate(()=>!!placesMap3d.map.state.localCab)) break;
+      await page.evaluate(at=>placesMap3d.map.nearer([at]),centre);
+      await expect.poll(()=>page.evaluate(()=>placesMap3d.map.state.moving)).toBe(false);
+    }
+    await expect.poll(()=>page.evaluate(()=>!!placesMap3d.map.state.localCab)).toBe(true);
+    const initial=await page.evaluate(()=>placesMap3d.map.state.localCab.at);
+    await waitForFrames(page,6);
+    expect(await page.evaluate(()=>placesMap3d.map.state.localCab.at)).toEqual(initial);
+    await page.emulateMedia({reducedMotion:"no-preference"});
+    await page.mouse.move(30,30);
+    await expect.poll(()=>page.evaluate(at=>Math.hypot(...placesMap3d.map.state.localCab.at.map((v,i)=>v-at[i])),initial)).toBeGreaterThan(.001);
+    await expect.poll(()=>page.evaluate(()=>Boolean(placesMap3d.map.state.localCab?.cleaning)), {timeout:20000}).toBe(true);
+    expect(await page.evaluate(()=>placesMap3d.map.spots().some(s=>/local-black-cab/.test(s.id)))).toBe(false);
+  });
+
   test("Loughton station stands as its shape over the whole forest without any town's shapes being asked for", async ({ page }) => {
     const asked = [];
     page.on("request", (request) => { if (request.url().includes("/places-map/shapes/")) asked.push(new URL(request.url()).pathname); });
     await openReal(page, "/places/");
     await expect.poll(() => page.evaluate(() => Boolean(placesMap3d.map.spots().find((spot) => spot.id === "station-loughton")?.shape))).toBe(true);
     expect(asked).toEqual([]);
+    const width = () => page.evaluate(() => {
+      const box = placesMap3d.map.spots().find((spot) => spot.id === "station-loughton").shape.box;
+      return box[2] - box[0];
+    });
+    const distant = await width();
+    const owner = require("../../data/places-map/buildings.json");
+    await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: {
+      ...owner, buildings: owner.buildings.map((row) => row.id === "station-loughton" ? { ...row, overviewScale: 1 } : row),
+    } }));
+    await openReal(page, "/places/");
+    await expect.poll(() => page.evaluate(() => Boolean(placesMap3d.map.spots().find((spot) => spot.id === "station-loughton")?.shape))).toBe(true);
+    expect(distant / await width()).toBeGreaterThan(0.4);
+    expect(distant / await width()).toBeLessThan(0.65);
   });
 
   test("on a place's own page its building keeps the size it has among the others, and the camera comes nearer, so that it does not spread over the road", async ({ page }) => {

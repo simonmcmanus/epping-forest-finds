@@ -12,6 +12,8 @@ import { buildWorld } from './world.js';
 import { adjust, facing, seat } from './buildings.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
+import { CENTRE as PADDOCK_CENTRE, makePaddock, paddockVisible } from './paddock.js';
+import { CAB_START, cabPose, cabVisible, makeLocalCab } from './local-cab.js';
 import { brushes, cliffPaint, ground } from './ground.js';
 import { ENTIRE } from './landmark-detail.js';
 import { mainShapeWanted, standsOverForest } from './monuments.js';
@@ -303,7 +305,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   let life = 1;
   const rouse = () => (lastSeen = performance.now());
   const watching = () => !!kit?.buses.picked && document.visibilityState === 'visible';
-  const asleep = () => !watching() && !grip.busy && performance.now() - lastSeen > (told ? HALTED : tale.on ? STORY_AWAKE : AWAKE);
+  const asleep = () => !watching() && !grip.busy && performance.now() - lastSeen > (told ? HALTED : tale.on ? STORY_AWAKE : localCab?.group.visible && !calm() ? 45000 : AWAKE);
   /* the clock of the waves, which stands still while the scenery sleeps */
   let beat = 0;
   const changed = () => {
@@ -319,6 +321,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   cam.rotation.order = 'YXZ';
   const probe = cam.clone();
   const groups = W.towns.map(() => new T.Group());
+  let paddock = null;
+  let localCab = null, cabTime = CAB_START, cabState = null;
   scene.add(...groups);
   const blind = behindPanel(scene);
   /* the last picture left out what the panel hides, and how many shadows at the feet of buildings it drew */
@@ -3332,7 +3336,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (raised && up && now - upAt <= m.order * 70) stir = Math.max(stir, 1);
       const small = tale.on ? usual : stature.sized(m, ppu, far, framed);
       const large = usual * stature.fullSize(m, ppu, Math.max(framed, ppuOf(rests)));
-      const normal = lerp(small, tale.on ? large : stature.measuredSize(m, large, ppu), m.full);
+      const normal = lerp(stature.overviewSize(m, small, ppu, far, framed), tale.on ? large : stature.measuredSize(m, large, ppu), m.full);
       m.lift = m === one || (visit && visit.m === m) ? lerp(usual / small, 1, m.full) : 1;
       /* A station is not shown while its exaggerated railway is over its
          place. A nearby landmark can explicitly opt into the same clearance
@@ -3521,7 +3525,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
      the town, which leaves less room for the forest, would make its trees shrink before it has sprung up */
   let held = 0;
   /* what stands on the land, with the app's map under it or not */
-  function settle(dt, k) {
+  function settle(dt, k, living) {
     held = !held || calm() ? far : up ? held : lerp(held, far, 1 - Math.exp(-6 * dt));
     const { on, slug, clear } = dive;
     const there = on ? 1 - dive.gone : 1;
@@ -3555,6 +3559,29 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       t.huge = calm() || !fade || t.huge === undefined ? 1 - there1 : clamp(1 - there1, t.huge - dt / LINGER, t.huge + dt / LINGER);
       if (Math.abs(t.huge - 1 + there1) > 0.001) stir = 1;
       close1.show(t, { there: there1, huge: t.huge, ppu, dpr: size().dpr, lean: lean(), tall: Math.max(0.001, grown), roofs: falling ? ROOFS : 0, breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: slimOf(ppu), yards: stature.mapped(ppu, far, framed) < 0.8 ? Math.min(1, slimOf(ppu) / SHOWN) : 0, like: like(), giant: stature.giants(ppu, held) });
+      if (t.slug === 'loughton') {
+        const inView = !tale.on && !clear && ppu >= 150 && there1 > 0.9 && Boolean(sees(PADDOCK_CENTRE[0], heightOf(t), PADDOCK_CENTRE[1], -0.1));
+        const visible = paddockVisible(ppu, there1, dive.on, inView);
+        if (visible && !paddock) {
+          paddock = makePaddock();
+          groups[t.i].add(paddock);
+        }
+        if (paddock) show(paddock, visible);
+        const closeCab = ppu >= 95 && there1 > 0.9 && !dive.on && !tale.on && !plain && !clear;
+        if (closeCab) {
+          if (!calm() && !halted && document.visibilityState === 'visible') cabTime += living;
+          cabState = cabPose(cabTime);
+          const seen = Boolean(sees(cabState.at[0], heightOf(t), cabState.at[1], -0.12));
+          if (cabVisible(ppu, there1, dive.on, seen) && !localCab) {
+            localCab = makeLocalCab();
+            groups[t.i].add(localCab.group);
+          }
+          if (localCab) {
+            show(localCab.group, seen);
+            if (seen) localCab.pose(cabState);
+          }
+        } else if (localCab) show(localCab.group, false);
+      }
       if (t.grazed) t.grazed.near.value = t.near;
       u.grow.value = (near || grown) * coarse * lerp(stature.crowns(ppu, far), 1, near ? dive.settled : 0);
       u.keep.value = keep(k);
@@ -3766,7 +3793,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const whole = !dive.clear;
     if (whole) lifting(dt);
     sizing(dt);
-    settle(dt, k);
+    settle(dt, k, living);
     growing(dt, k);
     unblock(dt);
     if (!grip.busy && (flight || dive.on || !led || (!led.m.hop && led.way === led.m.way))) led = undefined;
@@ -5327,6 +5354,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         /* how much of the ground's sharp painting shows */
         sharp: up ? up.own?.share.value || 0 : land.sharp.share.value,
         herds: W.herds.filter((h) => !h.going).map((h) => h.serials.length),
+        paddock: Boolean(paddock?.visible && paddock.parent?.visible),
+        localCab: localCab?.group.visible && localCab.group.parent?.visible ? { at: cabState.at, cleaning: cabState.cleaning } : null,
       };
     },
     destroy() {

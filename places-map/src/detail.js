@@ -10,6 +10,7 @@ import { S } from './settings.js';
 import { TREE_CELLS } from './constants.js';
 import { townSize } from './frontage.js';
 import { METRE, homesOf, treesOf, without } from './plan.js';
+import { paddockTrees } from './paddock.js';
 import { SHAPE_SIZE, closeness, houseGap, kerb, least, rowGap, rowSize, rows, treeGap, treeSize } from './stature.js';
 import { lived } from './streets.js';
 import { TOWN } from './wayside.js';
@@ -552,7 +553,7 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
           await step();
           const plan = unpack(buffer);
           await step();
-          const whole = plan && (await thicken(plan, t.poly, step, wet));
+          const whole = plan && paddockTrees(t.slug, await thicken(plan, t.poly, step, wet));
           t.plan = whole && t.under ? without(whole, t.under) : whole;
           /* the server's no, or what is no town's file */
           if (!t.plan) failed.set(t, performance.now());
