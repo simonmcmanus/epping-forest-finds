@@ -1369,6 +1369,7 @@ const signTexts = async (page) => (await state(page, "signs"))[0].map(({ text })
 for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
   test(`snapshot: homepage story, the nearest herd by its tagged tree on the 3D forest with the search whole and reduced motion, ${colorScheme} colour scheme`, async ({ page }) => {
     test.setTimeout(180_000);
+    await keepsUp(page);
     await atCows(page, { colorScheme, reducedMotion: "reduce" });
     const rows = cowCard(page).locator(".find:visible");
     await expect(rows).toHaveCount(await page.evaluate(() => (innerWidth < 640 || innerHeight < 700 ? 3 : 4)), { timeout: 30_000 });
