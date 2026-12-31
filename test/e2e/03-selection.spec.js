@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, waitForFrames, openMapSetup, waitForNearbyListStable } = require("./helpers");
+const { openNearbyTab, setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, waitForFrames, openMapSetup, waitForNearbyListStable } = require("./helpers");
 const fs = require("fs");
 const path = require("path");
 
@@ -275,6 +275,7 @@ test.describe("Selection and Inspector", () => {
       await expectFixedHeight();
 
       await page.click("#nearbyToggle");
+      await openNearbyTab(page);
       await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
       await openMapSetup(page);
       await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();

@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, renderedColor, token, transparent, openMapSetup, expandCategoryGroup, waitForNearbyListStable } = require("./helpers");
+const { openNearbyTab, setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, renderedColor, token, transparent, openMapSetup, expandCategoryGroup, waitForNearbyListStable } = require("./helpers");
 
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
@@ -177,6 +177,7 @@ test.describe("Overview / Nearby screen", () => {
     await page.locator('#onboardingOverlay .rail-chip[data-key="trees"]').click();
     await page.getByRole("button", { name: "Close map setup" }).click();
     await page.click("#nearbyToggle");
+    await openNearbyTab(page);
     await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
     await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
   });
@@ -357,6 +358,7 @@ test.describe("Overview / Nearby screen", () => {
     await expect(rail).toBeHidden();
 
     await page.click("#nearbyToggle");
+    await openNearbyTab(page);
     await expect(rail).toBeVisible();
   });
 

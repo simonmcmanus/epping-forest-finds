@@ -772,9 +772,14 @@ async function dragMapFrom(page, from, to, { release = true, steps = 8, frames =
   if (release) await liftMap(page);
 }
 
+/** The Explore tab leaves a phone's panel folded to its tabs: open it as a reader does, with its Nearby tab. Beside the map nothing folds. */
+async function openNearbyTab(page) {
+  if (await page.evaluate(() => isBottomSheetLayout())) await page.getByRole("navigation", { name: "Epping Forest sections" }).getByRole("link", { name: "Nearby" }).click();
+}
+
 module.exports = {
   mapPointer, moveMap, liftMap, dragMapFrom,
-  goNearbyOpen,
+  goNearbyOpen, openNearbyTab,
   steadyConnection,
   slowedConnection,
   openPlacesList,

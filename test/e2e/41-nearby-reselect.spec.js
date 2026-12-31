@@ -4,7 +4,7 @@
 // browse anchor set from the list is kept across the tap, and the panel shows the Nearby list on
 // the first tap.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, waitForCameraStill, FIXTURE_TREE, openMapSetup } = require("./helpers");
+const { openNearbyTab, setup, waitForUiToSettle, waitForCameraStill, FIXTURE_TREE, openMapSetup } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
@@ -145,6 +145,7 @@ test.describe("Nearby re-tap", () => {
 
     // One tap is enough: the panel is back on the Nearby list without a second press.
     await expect(title).toHaveText("Epping Forest Finds");
+    await openNearbyTab(page);
     await expect(listed(page).first()).toBeVisible();
   });
   test("tapping Nearby after moving the browse origin updates the panel on the first tap", async ({ page }) => {

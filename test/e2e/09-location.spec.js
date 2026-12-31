@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { installPhoneMotion, setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, waitForStableBoundingBox } = require("./helpers");
+const { openNearbyTab, installPhoneMotion, setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, waitForStableBoundingBox } = require("./helpers");
 
 // The 3D offer is a phone's: touch screen and a motion sensor once access is granted.
 test.beforeEach(async ({ page }) => {
@@ -1003,6 +1003,7 @@ test.describe("Location and GPS — happy path", () => {
       const isDefault = await page.evaluate(() => Boolean(state.userLocation && state.userLocation.isDefault));
       expect(isDefault).toBe(true);
       await page.locator("#nearbyToggle").click();
+      await openNearbyTab(page);
       await expect(page.locator("#inspectorBody .nearest-list li").first()).toBeVisible();
     });
 
@@ -1949,6 +1950,7 @@ test.describe("A location request that nothing answers", () => {
       await page.locator("#settingsToggle").click();
       await page.locator("#settingsLocateButton").click();
       await page.locator("#nearbyToggle").click();
+      await openNearbyTab(page);
     }],
   ]) {
     test(`a place opened while the request from ${from} is out stays open when the fix lands`, async ({ page }) => {

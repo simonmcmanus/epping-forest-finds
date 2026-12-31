@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { goNearbyOpen, setup, FIXTURE_TREE, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, waitForNearbyListStable, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY, expectAbove, dragMapFrom } = require("./helpers");
+const { openNearbyTab, goNearbyOpen, setup, FIXTURE_TREE, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, waitForNearbyListStable, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY, expectAbove, dragMapFrom } = require("./helpers");
 const businessIndex = require("../../data/business-slugs.json");
 
 const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != null);
@@ -1371,6 +1371,7 @@ test.describe("Nudges to check a tree you are standing next to", () => {
     await page.uncheck("#communityNudgeToggle");
     await standNextToATree(page);
     await page.click("#nearbyToggle");
+    await openNearbyTab(page);
     await expect(page.locator("#inspectorBody .nearest-list .nearest-item").first()).toBeVisible();
     await page.evaluate(() => { localStorage.setItem("ff-community-nudges-off-v1", "1"); communityNudgeCheck(); });
     await expect(page.locator(".nearest-cue")).toHaveCount(0);
