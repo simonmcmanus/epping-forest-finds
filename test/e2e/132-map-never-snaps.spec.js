@@ -341,6 +341,9 @@ for (const { view, pitch, compass } of VIEWS) {
       await page.addInitScript(() => localStorage.setItem("ff-3d-off-v1", "1"));
     }
     await mockCowApi(page);
+    // Settings widens the ring to the nearest find only while nothing is within it: the trees, the nearest finds here, are
+    // held back for the whole test, so they cannot arrive first on a slow runner and leave nothing to widen.
+    await page.route("**/data/trees/**", () => {});
     await page.goto("/nearby/search");
     // No waiting for the screen to settle: the walking radius has not yet been widened to what Settings' slider allows.
     await page.waitForFunction(() => state.dataLoaded && state.searchScreenOpen && state.userLocation);
