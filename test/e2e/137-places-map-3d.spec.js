@@ -2098,7 +2098,24 @@ test.describe("The 3D Places map by day and at night", () => {
   test("at night a building stands out a little from what is round it, with two thirds of its daylight, and the ground at its foot is no lighter than anywhere", async ({ page }) => {
     const { spots, land, ppu } = await forest(page);
     expect(spots.length).toBeGreaterThan(9);
-    const body = spots.map(({ at, top }) => { const high = at[1] - top[1]; return [at[0] - high * 0.2, at[1] - high * 0.6, high * 0.4, high * 0.52]; });
+    const scale = await page.evaluate(() => Math.round(innerWidth * devicePixelRatio) / innerWidth);
+    const bodySamples = spots.map((spot) => {
+      const { at, top } = spot, high = at[1] - top[1];
+      return { spot, box: [at[0] - high * 0.2, at[1] - high * 0.6, high * 0.4, high * 0.52] };
+    }).filter(({ spot, box }) => {
+      const [width, height] = box.slice(2).map((v) => Math.round(v * scale));
+      if (width > 0 && height > 0) return true;
+      // Loughton station is deliberately tiny in the forest overview; a subpixel body has
+      // no wall colour to sample. Keep its ground sample and include its body at any size
+      // where it really has pixels. Any other collapsed landmark is a regression.
+      expect(spot.id, `unmeasurable body region for ${spot.id}: ${width} × ${height} device pixels`).toBe("station-loughton");
+      expect(box[2]).toBeGreaterThan(0);
+      expect(box[3]).toBeGreaterThan(0);
+      test.info().annotations.push({ type: "subpixel body", description: `${spot.id}: ${width} × ${height} device pixels; ground still sampled` });
+      return false;
+    });
+    expect(bodySamples.length).toBeGreaterThan(9);
+    const body = bodySamples.map(({ box }) => box);
     // One map unit in front of each, and eight to either side, where that is on the land and clear of the other buildings.
     const ground = ([x, y]) => [x - ppu, y - ppu * 0.4, ppu * 2, ppu * 0.8];
     const foot = spots.map(({ at }) => [at[0], at[1] + ppu]);
@@ -2106,11 +2123,16 @@ test.describe("The 3D Places map by day and at night", () => {
     const away = spots.flatMap(({ at }) => [-8, 8].map((far) => [at[0] + far * ppu, at[1] + ppu])).filter(clear);
     expect(away.length).toBeGreaterThan(5);
     const seen = await dayAndNight(page, [...body, ...foot.map(ground), ...away.map(ground)]);
-    const [buildings, feet, others] = [seen.slice(0, spots.length), seen.slice(spots.length, spots.length * 2), seen.slice(spots.length * 2)];
+    const split = bodySamples.length, footEnd = split + spots.length;
+    const [buildings, feet, others] = [seen.slice(0, split), seen.slice(split, footEnd), seen.slice(footEnd)];
+    expect(buildings.length).toBe(bodySamples.length);
+    expect(feet.length).toBe(spots.length);
+    expect(others.length).toBe(away.length);
+    test.info().annotations.push({ type: "measured regions", description: `${buildings.length} building bodies, ${feet.length} feet, ${others.length} background regions` });
     expect(kept(buildings)).toBeGreaterThan(0.6);
     expect(kept(buildings)).toBeLessThan(0.74);
-    // Each of them, but for a window with a light in it: Loughton station has a large one.
-    buildings.forEach(({ day, night }, i) => expect(night.walls / day.walls, spots[i].id).toBeLessThan(0.9));
+    // Each measurable building, including Loughton station whenever its body has pixels.
+    buildings.forEach(({ day, night }, i) => expect(night.walls / day.walls, bodySamples[i].spot.id).toBeLessThan(0.9));
     const over = mean(buildings.map(({ night }) => night.much)) / mean(others.map(({ night }) => night.much));
     expect(over).toBeGreaterThan(1.15);
     expect(over).toBeLessThan(1.5);

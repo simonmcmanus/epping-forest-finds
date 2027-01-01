@@ -9,7 +9,7 @@ const smoke = (project, file, title) => ({project, file: `${file}.spec.js`, titl
 const DOMAINS = {
   boot: {rules: [], units: [], smoke: [smoke('mobile', '01-boot-no-init-errors', 'boots the map without start-up script errors')]},
   navigation: {
-    rules: [/^app\.html$/, /^css\/(?:inspector|nav|search|settings|base).*\.css$/, /^js\/(?:nav|router|search|settings|community|inspector|section-tabs).*\.js$/, /^test\/e2e\/(?:02-overview|03-selection|04-filters|05-settings|07-navigation|65-community-points-hud|74-contrast-audit|137-places-map-3d)\.spec\.js$/],
+    rules: [/^app\.html$/, /^css\/(?:inspector|nav|search|settings|base).*\.css$/, /^js\/(?:nav|router|search|settings|community|inspector|section-tabs).*\.js$/, /^test\/e2e\/(?:02-overview|03-selection|04-filters|05-settings|07-navigation|30-find-pages|65-community-points-hud|74-contrast-audit|137-places-map-3d)\.spec\.js$/],
     units: ['test/section-tabs.test.js'], smoke: [
       smoke('mobile', '02-overview', 'labelled navigation stays readable and separate'),
       smoke('mobile', '65-community-points-hud', 'at 320 px the pill stays on screen'),
@@ -17,6 +17,8 @@ const DOMAINS = {
       smoke('mobile', '74-contrast-audit', 'dark, reduced motion: a tab selected from the keyboard'),
       smoke('desktop', '137-places-map-3d', "the town's page is as it was served in every frame"),
       smoke('desktop', '137-places-map-3d', "a member of the beta has Community in the bar"),
+      smoke('desktop', '07-navigation', 'the nav row stays reachable with a place selected, and the rail drops out of the order'),
+      smoke('desktop', '30-find-pages', 'the top-level nav is real links that work with JavaScript disabled'),
     ],
   },
   map: {
