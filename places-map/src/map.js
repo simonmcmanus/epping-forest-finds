@@ -2,7 +2,7 @@
    It shows the whole forest, or one town raised by itself (`up`), and from either can go down into the app's own map
    (dive.js). Each is made when a screen asks for it, in
    short pieces, so the page never stops: a town's page does not make the forest behind it. */
-import STATION_SITES from '../data/station-sites.json';
+import STATION_SITES from '../data/station-sites.json' with { type: 'json' };
 import * as T from 'three';
 import { GUARD, extension, landOf, shownOf, windowOf, wrapped } from './patch.js';
 import SIZES from 'places-map:pictures';
