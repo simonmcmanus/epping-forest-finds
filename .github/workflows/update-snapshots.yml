@@ -93,6 +93,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # The container may have a different owner from the checkout action.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           if [ "$(git rev-parse HEAD)" != "$PINNED_SHA" ] || [ "$(git rev-parse 'HEAD^{tree}')" != "$PINNED_TREE" ]; then
             echo "::error title=Wrong snapshot checkout::Render checkout does not match pinned revision and tree" >&2
             exit 1
