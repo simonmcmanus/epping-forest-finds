@@ -124,20 +124,7 @@ a.nearest-item {
   object-fit: contain;
 }
 
-/* The walking artwork fills only ~23% x 39% of its square (the tree and category art fill ~85%), so on the
-   Everything tile the image is drawn larger than the icon box, centred on it, to read as big as its neighbours.
-   It is taken out of flow so the percentages resolve against the box: in flow the height followed the width and
-   dropped the figure below the title. */
-.nearest-item--everything .nearest-icon { position: relative; overflow: visible; }
-.nearest-item--everything .nearest-icon .app-icon,
-.inspector.nearby-overview .nearest-item--everything .nearest-icon .app-icon {
-  position: absolute;
-  left: -60%;
-  top: -60%;
-  width: 220%;
-  height: 220%;
-  max-width: none;
-}
+
 
 .nearest-name {
   flex: 1;

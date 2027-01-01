@@ -140,7 +140,7 @@ test.describe("Map pins", () => {
           red, upperWindows,
           // Central glazing and door panels of the grey T-Roc, avoiding
           // the metallic trim and windscreen pillar.
-          windows: region(55, 91, 75, 15),
+          windows: region(60, 98, 48, 11),
           body: region(85, 119, 40, 12),
           badgeAlpha: ctx.getImageData(195, 65, 1, 1).data[3],
         };

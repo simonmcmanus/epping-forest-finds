@@ -1166,11 +1166,12 @@ function iconImgHtml(src, className, eager) {
   return `<img class="${className}" src="${image.src}" alt=""${size}${srcset} ${load}>`;
 }
 
-// One approved outlined walker at every size; the detail rendition fills its generous icon box.
+// The natural detail walker is explicitly requested by the Everything card only.
+// Generous icon boxes use a fitted rendition of the same compact outline instead.
 const COMPACT_WALKING_ICONS = new Set(["walking", "walking-small", "walking-large", "walks-walking"]);
 function displayIconSlug(name, className = "") {
   const large = /(?:^|\s)(?:title-icon|walk-title-icon|walk-panel-icon|walk-card-app-icon|walk-next-icon)(?:\s|$)/.test(className);
-  return large && COMPACT_WALKING_ICONS.has(name) ? "walking-detail" : name;
+  return large && COMPACT_WALKING_ICONS.has(name) ? "walking-large" : name;
 }
 function appIconHtml(name, className = "app-icon", options = {}) {
   const src = iconPath(displayIconSlug(name, className));

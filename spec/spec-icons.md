@@ -497,15 +497,18 @@ landscape. The default church, café, restaurant, monument and memorial drawings
 reference the local parish churches, tearooms and stone landmarks; individual place artwork
 continues to take precedence where available. The new masters have transparent
 RGBA backgrounds and the normal fitted and optimised PNGs are the canonical
-served assets. The Parking pin depicts a metallic-grey Volkswagen T-Roc:
-a modern compact SUV with dark windows and a clear grille, without a number
-plate or ground. The web and watch artwork share that illustration.
-The approved pale-blue outlined human walker is the same drawing at every size:
-`walking`, `walking-small`, `walking-large`, `walks-walking` remain byte-for-byte
-unchanged for compact rows and walking-time chips. The larger title, panel and
-walk-card rendition (`walking-detail`) is generated from exactly the same
-master, filling its existing size without changing hit targets. The crossed-out
-too-far figure retains its distinct meaning and the themed walk art is unchanged.
+served assets. The Parking pin depicts a metallic-grey Volkswagen T-Roc with realistic compact
+SUV wheel proportions, dark windows and a clear grille, without a number plate
+or ground. The restaurant icon is a clean empty ivory plate with a blue rim
+and cutlery. The web and watch artwork share these illustrations.
+The approved pale-blue outlined human walker remains the default on all walking
+surfaces: `walking`, `walking-small`, `walking-large`, `walks-walking` remain
+byte-for-byte unchanged; generous title and walk-panel boxes use the fitted
+`walking-large` outline so it stays readable. The earlier natural illustrated person (`walking-detail`)
+is reserved solely for the Everything card in a selected place’s Nearby section;
+the normal row-icon size fits its silhouette without scaling. Small walking
+glyphs animate as a single intact figure, not cut or stretched limbs. The
+crossed-out too-far figure and themed walk art retain their distinct meanings.
 
 The new images have bounded, subject-specific motion in the same selected
 destination renderer: light moving over stone or metal, narrow leaf sway,

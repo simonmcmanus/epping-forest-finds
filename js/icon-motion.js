@@ -47,6 +47,7 @@ const IconMotion = (() => {
     beer: "liquid",
     loading: "spin",
     // Keep the original small icon images. Only their active motion is shared.
+    walking: "small-walker",
     "walking-large": "small-walker",
     "walking-small": "small-walker",
     "walks-walking": "small-walker",
@@ -719,13 +720,12 @@ const IconMotion = (() => {
       // saucer stationary instead of animating the complete icon.
       parts.push(rect(73, 0, 99, 93));
     } else if (a.id === "walking-detail") {
-      // The same outlined walker used by compact chips, fitted to the
-      // generous title box. Keep its head, arms and torso intact; split only
-      // the two legs below the hip for the existing alternating stride.
-      parts.push([[94, 159], [127, 159], [128, 180], [121, 194], [112, 208],
-        [112, 252], [52, 252], [52, 209], [80, 176]]);
-      parts.push([[127, 159], [156, 159], [173, 187], [180, 205], [202, 207],
-        [202, 252], [134, 252], [127, 190], [123, 176]]);
+      // Keep the head, arms, rucksack and jacket intact. Split only the two
+      // trouser legs below the hip; a small stride moves them around the joint.
+      parts.push([[98, 147], [126, 147], [127, 159], [112, 177], [99, 201],
+        [100, 217], [108, 250], [47, 250], [47, 207], [83, 159]]);
+      parts.push([[126, 147], [154, 147], [193, 218], [209, 250],
+        [143, 250], [131, 209], [115, 166]]);
     }
     if (!parts.length) return { image: frame, base: frame, parts: [] };
     const base = canvas(), ctx = base.getContext("2d");
@@ -796,8 +796,12 @@ const IconMotion = (() => {
         part(ctx, img, 128, 128, swing * .065);
         break;
       case "lift":
-      case "small-walker":
         part(ctx, img, 128, 128, 0, 1 + .025 * wave, 1 + .025 * wave, 0, -3.5 * wave);
+        break;
+      case "small-walker":
+        // A gentle whole-person step keeps the small outline intact rather
+        // than twisting or cutting its tiny limbs.
+        part(ctx, img, 128, 128, swing * .025, 1, 1, 0, -3.5 * wave);
         break;
       case "breathe":
         part(ctx, img, 128, 128, 0, 1 + .045 * wave, 1 + .045 * wave);
@@ -817,12 +821,12 @@ const IconMotion = (() => {
         part(ctx, L.parts[0], 195, 175, 0, 1, 1, 0, 8 * wave);
         break;
       case "stride": {
-        // Small alternating stride of the outlined figure in its large box.
-        // The compact walker still keeps its approved, untouched PNG.
+        // Small alternating stride of the approved full figure. The compact
+        // walker is still its untouched PNG, not a downsampled full figure.
         const step = Math.sin(2 * PI * phase(t, 1.35));
         ctx.drawImage(L.base, 0, 0);
-        part(ctx, L.parts[0], 117, 161, step * .13);
-        part(ctx, L.parts[1], 135, 161, -step * .13);
+        part(ctx, L.parts[0], 116, 146, step * .13);
+        part(ctx, L.parts[1], 136, 146, -step * .13);
         break;
       }
       case "lantern":

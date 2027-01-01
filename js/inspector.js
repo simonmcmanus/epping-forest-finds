@@ -779,9 +779,9 @@ function historyClaimLabel(place) {
 }
 
 function showLandmarkDetails(place, distance) {
-  // The detail heading uses the large rendition of the same outlined walker as the pin and rows.
+  // Titles use the well-fitted outline, not the Everything card’s natural figure.
   const emoji = COMPACT_WALKING_ICONS.has(placeIconSlug(place))
-    ? appIconHtml("walking-detail", "app-icon title-icon")
+    ? appIconHtml("walking-large", "app-icon title-icon")
     : landmarkEmoji(place);
   // A redraw of the place already on screen (fresh data arriving) is no navigation: it neither slides nor cuts a slide short.
   const placeKey = placeHashKey(place);
@@ -3593,7 +3593,7 @@ function nearbyWithinWalkHtml(lat, lon, name = null) {
   return `<li>${nearestTileHtml({
     attrs: `data-action="walk-radius" data-lat="${Number(lat)}" data-lon="${Number(lon)}"${nameAttr}`,
     classes: "nearest-item--everything",
-    iconHtml: appIconHtml("walking"),
+    iconHtml: appIconHtml("walking-detail"),
     name: "Everything",
     metaParts: [escapeHtml(copy)],
   })}</li>`;

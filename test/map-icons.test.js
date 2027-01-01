@@ -29,10 +29,10 @@ function renderIcon(name, className) {
 const iconRegistry = loadIconRegistry();
 const mapIcons = mapIconEntries(iconRegistry);
 
-test("every walker size uses the same approved drawing; compact walker files remain unchanged", () => {
+test("only the Everything card explicitly requests the natural walker; all compact walker files remain unchanged", () => {
   for (const slug of ["walking", "walking-small", "walking-large", "walks-walking"]) {
-    assert.match(renderIcon(slug, "app-icon title-icon"), /src="data\/icons\/walking-detail\.png"/);
-    assert.match(renderIcon(slug, "app-icon walk-panel-icon"), /src="data\/icons\/walking-detail\.png"/);
+    assert.match(renderIcon(slug, "app-icon title-icon"), /src="data\/icons\/walking-large\.png"/);
+    assert.match(renderIcon(slug, "app-icon walk-panel-icon"), /src="data\/icons\/walking-large\.png"/);
     assert.ok(renderIcon(slug, "app-icon walk-icon").includes(`src="data/icons/${slug}.png"`));
     assert.ok(renderIcon(slug, "app-icon").includes(`src="data/icons/${slug}.png"`));
   }
@@ -46,9 +46,11 @@ test("every walker size uses the same approved drawing; compact walker files rem
   for (const [file, hash] of Object.entries(approvedCompact)) {
     assert.equal(crypto.createHash("sha256").update(fs.readFileSync(path.join(APP_ROOT, "data/icons", file))).digest("hex"), hash, file);
   }
-  assert.deepEqual(fs.readFileSync(path.join(APP_ROOT, "data/icons/src/walking-detail.png")),
-    fs.readFileSync(path.join(APP_ROOT, "data/icons/src/walking.png")), "the large detail master is exactly the approved outlined walker");
+  assert.equal(crypto.createHash("sha256").update(fs.readFileSync(path.join(APP_ROOT, "data/icons/src/walking-detail.png"))).digest("hex"),
+    "f95ff3107352f4272e854b2c990510b4137557f7f38f961572ff40412ddff7a0", "the Everything card restores the exact approved natural figure master");
+  assert.match(renderIcon("walking-detail", "app-icon"), /src="data\/icons\/walking-detail\.png"/);
   const detail = fs.readFileSync(path.join(APP_ROOT, "data/icons/walking-detail.png"));
+  assert.equal(crypto.createHash("sha256").update(detail).digest("hex"), "f19f75e53d96a5f8f2f4929073d1552999852c2af9e662d86b19203a10236848");
   const { width, height } = pngPixels(detail);
   assert.equal(width, 256);
   assert.equal(height, 256);
@@ -56,15 +58,27 @@ test("every walker size uses the same approved drawing; compact walker files rem
     "the large rendition remains legible and fits its icon box");
 });
 
-test("the grey parking car has one artwork across the map, homepage and watches", () => {
+test("parking and restaurant art are consistent across the map, homepage and watches", () => {
   const read = file => fs.readFileSync(path.join(APP_ROOT, file));
-  assert.deepEqual(read("image-originals/data/icons/landmark-parking.png"),
-    read("image-originals/assets/home/map-icons/parking.png"));
-  const android = read("native/android/wear/src/main/res/drawable-nodpi/place_landmark_parking.png");
-  const ios = read("native/ios/App/ForestWatch/Assets.xcassets/Place-landmark-parking.imageset/landmark-parking.png");
-  assert.deepEqual(android, ios);
-  assert.equal(pngPixels(android).width, 96);
-  assert.equal(pngPixels(android).height, 96);
+  for (const [slug, home] of [["landmark-parking", "parking"], ["restaurant", "restaurant"]]) {
+    assert.deepEqual(read(`image-originals/data/icons/${slug}.png`),
+      read(`image-originals/assets/home/map-icons/${home}.png`));
+    const android = read(`native/android/wear/src/main/res/drawable-nodpi/place_${slug.replace(/-/g, "_")}.png`);
+    const ios = read(`native/ios/App/ForestWatch/Assets.xcassets/Place-${slug}.imageset/${slug}.png`);
+    assert.deepEqual(android, ios);
+    assert.equal(pngPixels(android).width, 96);
+    assert.equal(pngPixels(android).height, 96);
+  }
+});
+
+test("the restaurant plate has an empty ivory centre rather than food", () => {
+  const { width, data } = pngPixels(fs.readFileSync(path.join(APP_ROOT, "data/icons/restaurant.png")));
+  let ivory = 0;
+  for (let y = 96; y < 160; y++) for (let x = 96; x < 160; x++) {
+    const [r, g, b, a] = data.subarray((y * width + x) * 4, (y * width + x) * 4 + 4);
+    if (a > 200 && r > 210 && g > 195 && b > 155 && r - b < 75) ivory++;
+  }
+  assert.ok(ivory / (64 * 64) > 0.95, "the visible centre is clean cream ceramic");
 });
 
 test("walk badges render three responsive image sizes", () => {
