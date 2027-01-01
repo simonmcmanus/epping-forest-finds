@@ -1,0 +1,49 @@
+name: Render 3D stills (temporary PR 1615 artifact)
+
+on:
+  push:
+    branches: [codex/render-stills-1615-temp]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: render-stills-1615-temp
+  cancel-in-progress: true
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    container:
+      image: mcr.microsoft.com/playwright:v1.61.1-noble
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: f565e64b093f05bb8370844bd89a9058a7a7a16e
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Generate forest and town pages
+        run: node -e 'const g=require("./scripts/generate-find-pages.js");g.generateTownsIndexPage();g.generateTownHubPages()'
+      - name: Render stale WebGL loading assets
+        run: npm run picture:places-map -- stale
+      - name: Rebuild bundles and verify generated assets
+        run: |
+          npm run build:places-map
+          node --test test/places-map-stills.test.js test/places-map-bundle.test.js
+      - name: Archive generated files only
+        run: |
+          git diff --name-only -z > /tmp/render-files.list
+          test -s /tmp/render-files.list
+          tar --null -T /tmp/render-files.list -czf /tmp/rendered-stills.tar.gz
+          git diff --stat
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rendered-stills-1615
+          path: /tmp/rendered-stills.tar.gz
+          retention-days: 3
+          if-no-files-found: error
