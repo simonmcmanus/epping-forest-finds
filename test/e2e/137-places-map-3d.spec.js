@@ -153,7 +153,8 @@ const elementAt = (page, point) => page.evaluate(({ x, y }) => {
   return el.closest("#placesMapStage") ? "3d" : el.id;
 }, point);
 const tapMap = (page) => page.mouse.click(onTheMap(page).x, onTheMap(page).y);
-const tab = (page, name) => page.getByRole("tab", { name }).or(page.getByRole("link", { name, exact: true })).first();
+// The town section tabs are distinct from the global navigation; e.g. both have a Nearby link.
+const tab = (page, name) => page.locator("#inspectorBody .town-tabs").getByRole("link", { name, exact: true });
 // The list of places, up from a phone's peek if that is where it is.
 async function placesList(page) {
   if (await page.locator("#inspector.minimized").count()) await page.locator("#inspectorDragHandle").click();
@@ -9069,13 +9070,13 @@ test.describe("The Explore tab with the 3D map", () => {
     await expect(page.locator("#inspectorTitle")).toHaveText(title);
   });
 
-  test("from Nearby it goes to the forest, and the Nearby tab on the panel is the way back @desktop", async ({ page }) => {
+  test("from Nearby it goes to the forest, and the global Nearby tab is the way back @desktop", async ({ page }) => {
     await open(page, "/nearby");
     await tapExplore(page);
     await placesList(page);
-    await tab(page, "Nearby").click();
+    await page.locator("#nearbyToggle").click();
     await expect(page).toHaveURL(/\/nearby$/);
-    await expect(explore(page)).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
     await page.goBack();
     await expectForest(page);
     await page.goBack();

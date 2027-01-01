@@ -998,7 +998,7 @@ button.settings-toggle.has-update::after {
 /* The points total (js/points-hud.js): a pill above the Community tab, a child of the nav card (not of the tab), with a small coin
    before the number. It is centred over the rightmost tab and straddles the card's top edge (14px above it, 6px in), so it floats
    in the space above the bar and stays clear of the icon (the icon starts about 15px below the card's top). It takes the nav
-   grid's fifth cell (the Community tab's own) as its containing block and centres itself on its middle (even when wider than the cell), so it is exact at every width,
+   grid's sixth cell (the Community tab's own) as its containing block and centres itself on its middle (even when wider than the cell), so it is exact at every width,
    gap and text size with no arithmetic. Absolutely positioned, so the tab, the icon and the bar keep their size. 20px high,
    a circle for one digit growing to a pill (growing both ways from the centre), a 1px ring, weight 900 at 0.77rem. A tap on the
    pill opens Community, as the tab does (js/points-hud.js). The ring sits under the number and the sparks above the pill body
@@ -1006,7 +1006,7 @@ button.settings-toggle.has-update::after {
 .nav-points {
   position: absolute;
   top: -16px;
-  grid-column: 5 / 6;
+  grid-column: 6 / 7;
   grid-row: 1;
   left: 50%;
   width: max-content;
