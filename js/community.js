@@ -3989,7 +3989,7 @@ function communityNewTreeKey(local, tag) {
 }
 function communityTagKnownText(tag, known) {
   const matches = Array.isArray(known) ? known : [known];
-  if (matches.length > 1) return `Tag ${tag} is recorded on ${matches.length} different trees. Compare the matching locations in Search before checking a tree.`;
+  if (matches.length > 1) return `Tag ${tag} appears on ${matches.length} tree records. Compare the matching locations in Search before checking a tree.`;
   return `Tag ${tag} is already on the map (${treeDisplayName(matches[0])}). Open that tree and check it instead.`;
 }
 

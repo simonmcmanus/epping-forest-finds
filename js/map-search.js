@@ -496,7 +496,10 @@ function* searchMapFeatureSteps(query) {
       }
       continue;
     }
-    if (results.length >= SEARCH_RESULT_LIMIT) break;
+    // Once a physical number is found, the reader is identifying that tag, not asking for
+    // unrelated records whose register number happens to match (including untagged trees).
+    // If there is no physical match the ordinary search and its limits still apply.
+    if (tagged || results.length >= SEARCH_RESULT_LIMIT) break;
     const name = normalizeSearchText(match.name ?? searchResultName(match.type, match.item));
     if (name) {
       const nameKey = `${match.type}|${name}`;
@@ -587,7 +590,7 @@ function searchResultItemsHtml(results) {
       attrs: `data-search-type="${escapeHtml(result.type)}" data-search-key="${escapeHtml(result.key)}"`,
       iconHtml: searchResultIconHtml(result.type, result.item),
       name: searchResultName(result.type, result.item),
-      metaParts: [searchResultOffMap(result) ? "Off the map" : "", walkInfo, `${escapeHtml(typeLabel)}${treeTagChip}${recordChip}`],
+      metaParts: [!result.tagMatch && searchResultOffMap(result) ? "Off the map" : "", walkInfo, `${escapeHtml(typeLabel)}${treeTagChip}${recordChip}`],
       arrow: { lat: position ? position.latitude : "", lon: position ? position.longitude : "", hidden: isFarFromForest() },
     })}</li>`;
   }).join("");
@@ -674,11 +677,11 @@ function searchResultsHtml(query, found, { refit = true } = {}) {
   const tagMatches = results.filter((match) => match.tagMatch);
   if (tagMatches.length) _displayedTagSearch = { query, results, origin: searchTagOrigin() };
   const tagNote = tagMatches.length > 1
-    ? `<p class="search-species-count">${tagMatches.length} different trees share this tag. ${searchTagOrigin()
+    ? `<p class="search-species-count">${tagMatches.length} tree records share this tag. ${searchTagOrigin()
       ? "Closest to your GPS estimate first (straight-line distances)." : "Share your location to order them nearest first."}</p>`
     : "";
   updateSearchHighlight(results, { refit });
-  const townsHtml = searchPhysicalTagKey(needle).length === 1 ? "" : searchTownsHtml(needle);
+  const townsHtml = tagMatches.length || searchPhysicalTagKey(needle).length === 1 ? "" : searchTownsHtml(needle);
   if (!results.length && townsHtml) return `${noticeHtml}${loadingHtml}${tabsHtml}<div class="nearby-heading"><strong>Places</strong></div>${townsHtml}`;
   if (!results.length && walks.length) return `${noticeHtml}${loadingHtml}${tabsHtml}<p class="empty">No places or trees match “${escapeHtml(query.trim())}”. Walks do.</p>`;
   if (!results.length) {

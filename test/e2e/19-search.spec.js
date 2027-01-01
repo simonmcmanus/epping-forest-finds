@@ -919,14 +919,26 @@ test.describe("Repeated physical tree tags", () => {
     await page.evaluate(pos => { state.nearbyAnchor={...pos,point:projectLonLat(pos.longitude,pos.latitude)}; },far);
     await page.click("#searchToggle");
     const input = page.locator("#mapSearchInput");
-    await input.fill("02159");
     const rows = page.locator("#mapSearchResults [data-search-type='tree'][data-search-key]");
-    await expect(page.locator("#mapSearchResults")).toContainText("2 different trees share this tag");
+    // Real Loughton tag reported by the owner. The third old result was an untagged Hornbeam
+    // whose register record happens to be 15597, not another tree physically carrying the tag.
+    await page.waitForFunction(() => state.trees.some(t=>String(t.recordNumber)==="15597") && state.trees.some(t=>String(t.recordNumber)==="24055") && state.trees.some(t=>String(t.recordNumber)==="430"));
+    await input.fill("15597");
+    await expect(rows).toHaveCount(2);
+    await expect(page.locator("#mapSearchResults")).toContainText("2 tree records share this tag");
+    expect((await rows.evaluateAll(elements=>elements.map(row=>row.dataset.searchKey))).sort()).toEqual(["r24055","r430"]);
+    await expect(page.locator("#mapSearchResults")).not.toContainText("Off the map");
+    await expect(page.locator("#mapSearchResults")).not.toContainText("Hornbeam");
+    await page.screenshot({path:testInfo.outputPath("loughton-15597-exact.png")});
+    await input.fill("02159");
+    await expect(rows).toHaveCount(2);
+    await expect(page.locator("#mapSearchResults")).toContainText("2 tree records share this tag");
     await expect(rows.first()).toHaveAttribute("data-search-key","r19370");
     await expect(rows.nth(1)).toHaveAttribute("data-search-key","r22859");
     await expect(rows.first()).toContainText("Hornbeam");
     await expect(rows.first()).toContainText("Record 19370");
     await expect(rows.first()).toContainText("from you");
+    await expect(page.locator("#mapSearchResults")).not.toContainText("Off the map");
     await input.focus();
     // Accept a real new fix while the input remains untouched. It is the same query, with the
     // opposite record now nearest; the Search list, not just the direction arrow, must refresh.
@@ -961,7 +973,9 @@ test.describe("Repeated tags with no location", () => {
     const input=page.locator("#mapSearchInput");
     await input.fill("15031");
     const rows=page.locator("#mapSearchResults [data-search-type='tree'][data-search-key]");
-    await expect(page.locator("#mapSearchResults")).toContainText("3 different trees share this tag");
+    await expect(page.locator("#mapSearchResults")).toContainText("3 tree records share this tag");
+    await expect(rows).toHaveCount(3);
+    await expect(page.locator("#mapSearchResults")).not.toContainText("Off the map");
     await expect(page.locator("#mapSearchResults")).toContainText("Share your location to order them nearest first");
     // Every physical tag match has a stable exact record key and no imaginary distance.
     for (const [i,key] of ["r25","r24082","r24083"].entries()) {
@@ -973,7 +987,7 @@ test.describe("Repeated tags with no location", () => {
     expect(await page.evaluate(()=>state.selected)).toBeNull();
     await page.screenshot({path:testInfo.outputPath("reused-tag-no-location.png")});
     await input.fill("9");
-    await expect(page.locator("#mapSearchResults")).toContainText("2 different trees share this tag");
+    await expect(page.locator("#mapSearchResults")).toContainText("2 tree records share this tag");
     await expect(rows).toHaveCount(2);
     await expect(rows.first()).toHaveAttribute("data-search-key","r24675");
     await expect(rows.nth(1)).toHaveAttribute("data-search-key","r24676");

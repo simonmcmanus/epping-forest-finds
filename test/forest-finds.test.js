@@ -10048,7 +10048,7 @@ test("a multi-word query no single field answers still matches when every word i
   assert.equal(app.searchEntryRank(entry, "oak 9999", ["oak", "9999"]), null);
 });
 
-test("the tree with the tag that was typed is found first, before a nearer one that only has that number in the register", () => {
+test("a physical tag lookup lists exact tagged records only, otherwise a nearer record-number match still works", () => {
   resetSearchData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   addSearchFixtures(app);
@@ -10059,9 +10059,10 @@ test("the tree with the tag that was typed is found first, before a nearer one t
   );
   const found = (query) => app.searchMapFeatures(query).map(({ item }) => item.id).join(" ");
 
-  assert.equal(found("6664"), "oak-tagged beech-near holly-near");
-  assert.equal(found("06664"), "oak-tagged beech-near holly-near", "as it is printed on the tag");
-  assert.match(app.searchResultsHtml("6664"), /English Oak[\s\S]*Beech[\s\S]*Holly/);
+  assert.equal(found("6664"), "oak-tagged");
+  assert.equal(found("06664"), "oak-tagged", "as it is printed on the tag");
+  assert.match(app.searchResultsHtml("6664"), /English Oak/);
+  assert.doesNotMatch(app.searchResultsHtml("6664"), /Beech|Holly/, "unrelated register-number matches are not tag matches");
 
   // With no tree of that tag the nearest comes first, as ever, whichever of their numbers it is, and so do trees of one kind.
   app.state.trees = app.state.trees.filter(({ id }) => id !== "oak-tagged");
@@ -10087,7 +10088,7 @@ test("duplicate physical tags use real GPS, never the browse anchor, and keep di
   assert.equal(a.findTreeByHashKey(found[0].key), near);
   assert.equal(a.findTreeByHashKey(found[1].key), far);
   const html = a.searchResultsHtml("2159", found);
-  assert.match(html, /2 different trees share this tag/);
+  assert.match(html, /2 tree records share this tag/);
   assert.match(html, /Closest to your GPS estimate first/);
   assert.match(html, /Hornbeam[\s\S]*Record 19370[\s\S]*Common Beech[\s\S]*Record 22859/);
 
@@ -10098,6 +10099,23 @@ test("duplicate physical tags use real GPS, never the browse anchor, and keep di
   const returned = a.searchMapFeatures("2159");
   assert.equal(returned[0].key, "r22859");
   assert.equal(returned[0].metres, 0);
+});
+
+test("real Loughton #15597 shows the two physically tagged records, not untagged record 15597 or a stale viewport label", () => {
+  const a = loadAppForTests();
+  resetSearchData(a);
+  const oak = {id:"15597",tagNumber:"15597",recordNumber:24055,commonName:"English Oak",...makePoint(a,51.6501168,.0446525)};
+  const beech = {id:"15597",tagNumber:"15597",recordNumber:430,commonName:"Common Beech",...makePoint(a,51.6576215,.0543738)};
+  const untagged = {id:"0",tagNumber:"0",recordNumber:15597,commonName:"Hornbeam",...makePoint(a,51.6824256,.0628873)};
+  a.state.trees = [untagged,oak,beech];
+  a.state.userLocation = makePoint(a,beech.latitude,beech.longitude);
+  const matches = a.searchMapFeatures("15597");
+  assert.deepEqual(Array.from(matches,m=>m.key),["r430","r24055"]);
+  const html = a.searchResultsHtml("15597",matches);
+  assert.match(html,/2 tree records share this tag/);
+  assert.doesNotMatch(html,/Hornbeam|Off the map/);
+  a.state.trees = [untagged];
+  assert.equal(a.searchMapFeatures("15597")[0].key,"r15597","no physical match retains ordinary record-number search");
 });
 
 test("the real three English oaks sharing #15031 remain three independent records and ambiguous reports say so", () => {
@@ -10111,12 +10129,12 @@ test("the real three English oaks sharing #15031 remain three independent record
   a.state.searchQuery = "15031";
   const matches = a.searchMapFeatures("15031");
   assert.deepEqual(Array.from(matches,r=>r.key),["r24082","r24083","r25"]);
-  assert.match(a.searchResultsHtml("15031",matches),/3 different trees share this tag/);
+  assert.match(a.searchResultsHtml("15031",matches),/3 tree records share this tag/);
   assert.equal(a.searchTagSelectionNeedsChoice(), true);
   const known = a.communityKnownTreesForTag("015031");
   assert.equal(known.length,3);
   assert.equal(a.communityKnownTreeForTag("15031"),undefined,"no arbitrary species/record from a reused number");
-  assert.match(a.communityTagKnownText("15031", known),/3 different trees.*Search/);
+  assert.match(a.communityTagKnownText("15031", known),/3 tree records.*Search/);
   assert.doesNotMatch(a.communityTagKnownText("15031", known),/Open that tree/);
 });
 
@@ -10133,7 +10151,7 @@ test("tag search without a real GPS fix has no fake distance, a stable record or
   assert.deepEqual(Array.from(found, r => r.key), ["r101", "r102", "r103", "r104", "r105"]);
   assert.ok(found.every(r => r.metres === null && r.sharedTag));
   const html = a.searchResultsHtml("15031", found);
-  assert.match(html, /5 different trees share this tag/);
+  assert.match(html, /5 tree records share this tag/);
   assert.match(html, /Share your location to order them nearest first/);
   assert.doesNotMatch(html, /from you/);
   assert.equal(a.searchMapFeatures("english oak").length, 3, "ordinary same-name search remains capped");
@@ -10158,7 +10176,7 @@ test("a single-digit physical tag finds every exact record, never the thousands 
   a.state.userLocation = makePoint(a, 51.640704, .0123703);
   for (const query of ["9", "#09", "0009"]) {
     assert.deepEqual(Array.from(a.searchMapFeatures(query), r => r.key), ["r24676", "r24675"]);
-    assert.match(a.searchResultsHtml(query), /2 different trees share this tag/);
+    assert.match(a.searchResultsHtml(query), /2 tree records share this tag/);
   }
   assert.equal(a.searchMapFeatures("90")[0].key, "r99", "the next keystroke is not narrowed to the one-digit exact-only matches");
   const rows = a.nativeTreeTags().rows;

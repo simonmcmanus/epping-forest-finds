@@ -1781,17 +1781,60 @@ test.describe("The 3D Places map, real engine", () => {
     await expect(page).toHaveURL(new RegExp(link));
   });
 
+  // The same landmarks still each get a real shape, hover/tap and destination assertion.
+  // A bounded group shares the town's initial load, then returns to its settled whole-town
+  // view between locations. Keep at least one cold entry for each town and keep groups small
+  // enough for the ordinary test timeout; named steps retain per-landmark diagnostics.
+  // Independent declared destinations (local records and the eight main landmarks).
+  // A rendered mark with a wrong-but-valid link must not pass merely by navigating
+  // to that wrong link; these are the exact locations the fixture promises.
+  const expectedLandmarkLinks = new Map([
+    ...require("../../places-map/data/locals.json").map(({ id, link }) => [id, link]),
+    ["church-epping", "/find/st-john-the-baptist-cm16/"],
+    ["church-leytonstone", "/find/st-john-the-baptist-leytonstone/"],
+    ["church-wanstead", "/find/st-mary-the-virgin-e11/"],
+    ["church-waltham-abbey", "/find/waltham-abbey-church-church-of-the-holy-cross-and-st-lawrence/"],
+    ["church-all-saints", "/find/all-saints-woodford-wells/"],
+    ["church-chingford", "/find/all-saints-the-old-church/"],
+    ["ancient-house", "/nearby#place=id:manual/the-ancient-house"],
+    ["abbey-gateway", "/nearby#place=id:manual/abbey-gateway"],
+  ]);
+  const landmarkBatches = new Map();
   for (const [id, town, named] of [["church-loughton-baptist", "loughton", "Loughton"], ["church-st-mary-loughton", "loughton", "Loughton"], ["church-loughton-methodist", "loughton", "Loughton"], ["church-woodford-methodist", "woodford", "Woodford"], ["church-theydon-baptist", "theydon-bois", "Theydon Bois"], ["church-trinity-loughton", "loughton", "Loughton"], ["church-midnight-chapel", "waltham-abbey", "Waltham Abbey"], ["church-buckhurst-hill-baptist", "buckhurst-hill", "Buckhurst Hill"], ["church-st-elisabeth", "buckhurst-hill", "Buckhurst Hill"], ["church-st-james-urc", "buckhurst-hill", "Buckhurst Hill"], ["church-st-stephen-buckhurst-hill", "buckhurst-hill", "Buckhurst Hill"], ["church-immaculate-conception", "epping", "Epping"], ["church-epping-friends", "epping", "Epping"], ["church-gilwell-synagogue", "high-beach", "High Beach"], ["church-epping", "epping", "Epping"], ["church-leytonstone", "leytonstone", "Leytonstone"], ["church-wanstead", "wanstead", "Wanstead"], ["church-winchester-road-methodist-church", "chingford", "Chingford"], ["church-united-free", "chingford", "Chingford"], ["church-waltham-abbey", "waltham-abbey", "Waltham Abbey"], ["church-all-saints", "woodford", "Woodford"], ["church-chingford", "chingford", "Chingford"], ["church-st-peter-s-and-st-paul-s", "chingford", "Chingford"], ["church-epping-urc-church", "epping", "Epping"], ["church-christ-church", "wanstead", "Wanstead"], ["church-wanstead-united-reformed-church", "wanstead", "Wanstead"], ["church-wanstead-baptist-church", "wanstead", "Wanstead"], ["church-hermon-hill-methodist-church", "wanstead", "Wanstead"], ["church-st-peter-in-the-forest", "walthamstow", "Walthamstow"], ["church-st-edmund-of-canterbury", "loughton", "Loughton"], ["church-holy-trinity-with-st-augustine", "leytonstone", "Leytonstone"], ["church-leytonstone-methodist-church", "leytonstone", "Leytonstone"], ["church-st-andrew-s-church", "leytonstone", "Leytonstone"], ["church-saint-thomas-upshire", "high-beach", "High Beach"], ["church-all-saints-church-of-england-highams-park", "chingford", "Chingford"], ["church-aldersbrook-baptist-church", "wanstead", "Wanstead"], ["church-cann-hall-methodist-church", "leytonstone", "Leytonstone"], ["church-double-edge-church", "walthamstow", "Walthamstow"], ["church-gospel-generation", "leytonstone", "Leytonstone"], ["church-grove-hill-evangelical-church", "woodford", "Woodford"], ["church-international-pentecostal-city-mission", "leytonstone", "Leytonstone"], ["church-moreia-leytonstone", "leytonstone", "Leytonstone"], ["church-our-lady-and-st-george", "walthamstow", "Walthamstow"], ["church-our-lady-of-lourdes-church", "wanstead", "Wanstead"], ["church-saint-anne-line-roman-catholic-church", "woodford", "Woodford"], ["church-salway-evangelical-church", "woodford", "Woodford"], ["church-shern-hall-methodist-church", "walthamstow", "Walthamstow"], ["church-st-gabriel-s-church", "wanstead", "Wanstead"], ["church-st-margaret-with-saint-columba", "leytonstone", "Leytonstone"], ["church-the-cornerstone-st-catherine-and-st-paul", "leytonstone", "Leytonstone"], ["church-the-salvation-army", "leytonstone", "Leytonstone"], ["church-wesleyan-christian-centre", "leytonstone", "Leytonstone"], ["church-woodford-spiritualist-church", "woodford", "Woodford"], ["church-cann-hall-masjid", "leytonstone", "Leytonstone"], ["church-leytonstone-mosque", "leytonstone", "Leytonstone"], ["church-qurani-murkuz", "woodford", "Woodford"], ["church-shree-nathji-sanatan", "leytonstone", "Leytonstone"], ["church-sukkat-shalom-reform-synagogue", "wanstead", "Wanstead"], ["church-wanstead-quaker-meeting-house", "wanstead", "Wanstead"], ["church-epping-forest-community-church", "loughton", "Loughton"], ["church-forest-hall", "loughton", "Loughton"], ["church-kings-road-baptist-church-chingford", "chingford", "Chingford"], ["church-north-chingford-methodist-church", "chingford", "Chingford"], ["church-our-lady-of-grace-and-st-teresa", "chingford", "Chingford"], ["church-saint-andrew", "chingford", "Chingford"], ["church-sewardstone-evangelical-church", "chingford", "Chingford"], ["church-st-anne-s", "chingford", "Chingford"], ["church-roman-catholic-chapel", "high-beach", "High Beach"], ["church-gilwell-mosque", "high-beach", "High Beach"], ["ancient-house", "walthamstow", "Walthamstow"], ["pub-raglan", "walthamstow", "Walthamstow"], ["pub-linkside-lawn-tennis-club", "wanstead", "Wanstead"], ["abbey-gateway", "waltham-abbey", "Waltham Abbey"]]) {
-    test(`${id} stands as a shape of its pictures on raised ${named}, and opens its page`, async ({ page }) => {
-      const church = () => page.evaluate((wanted) => placesMap3d.map.spots().find((spot) => spot.id === wanted), id);
-      await openReal(page, `/places/${town}/`);
-      await expect.poll(async () => Boolean((await church())?.shape)).toBe(true);
-      const { link } = await church();
-      // One on its real place by a line is held back until the town is near enough for it to be clear of the line as that is drawn.
-      if (SPOTS[id]?.[3] > 0) await comeToSee(page, id);
-      await clickShown(page, id);
-      await expect(page).toHaveURL(new RegExp(link));
-    });
+    if (!landmarkBatches.has(town)) landmarkBatches.set(town, {named, ids: []});
+    landmarkBatches.get(town).ids.push(id);
+  }
+  for (const [town, {named, ids}] of landmarkBatches) {
+    for (let start = 0; start < ids.length; start += 4) {
+      const group = ids.slice(start, start + 4);
+      test(`shapes and their place pages on raised ${named}: ${group.join(", ")}`, async ({ page }) => {
+        const townPath = `/places/${town}/`;
+        await openReal(page, townPath);
+        for (const [index, id] of group.entries()) {
+          await test.step(id, async () => {
+            if (index) {
+              // A visit after the previous place starts again on the whole town's map,
+              // including the same initial visibility of landmarks held back by the railway.
+              await page.goBack();
+              await expect(page).toHaveURL(new RegExp(townPath + "$"));
+              await settled(page, townPath);
+              await waitForUiToSettle(page);
+            }
+            const church = () => page.evaluate((wanted) => placesMap3d.map.spots().find((spot) => spot.id === wanted), id);
+            await expect.poll(async () => Boolean((await church())?.shape), { message: id + " has a drawn shape" }).toBe(true);
+            const { link } = await church();
+            const expectedLink = expectedLandmarkLinks.get(id);
+            expect(expectedLink, id + " has a declared fixture destination").toEqual(expect.any(String));
+            expect(expectedLink, id + " has a nonempty fixture destination").not.toBe("");
+            expect(link, id + " opens its declared location, not another one").toBe(expectedLink);
+            // One on its real place by a line is held back until the town is near enough for it to be clear of the line as that is drawn.
+            if (SPOTS[id]?.[3] > 0) await comeToSee(page, id);
+            await clickShown(page, id);
+            await expect(page).toHaveURL(new RegExp(link));
+          });
+        }
+      });
+    }
   }
 
   test("a building springs and squashes as it comes up by its bounce in data/places-map/buildings.json, and holds still at 0", async ({ page }) => {
