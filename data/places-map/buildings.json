@@ -60,7 +60,7 @@
     { "id": "snaresbrook-crown-court", "name": "Snaresbrook Crown Court", "scale": 1, "eastMetres": 0, "northMetres": 0, "sizes": { "zoomedOut": 1.7, "closeUp": 2.3 } },
     { "id": "theydon-hall", "name": "Theydon Hall", "scale": 0.85, "eastMetres": 0, "northMetres": 0 },
     { "id": "wanstead-grotto", "name": "Wanstead Grotto", "scale": 1, "eastMetres": 0, "northMetres": 0 },
-    {"id": "station-loughton", "name": "Loughton Station", "scale": 1, "overviewScale": 0.5, "eastMetres": 0, "northMetres": 0, "sizes": {"pointed": 1}, "turnDegrees": 0, "realWidthMetres": 32.25, "fixedRealWidth": true, "bounce": 0.15, "surveyedSpot": [12.48626, -1.61479, 1, 1.296, 0, 0, 0.149555]},
+    {"id": "station-loughton", "name": "Loughton Station", "scale": 1, "eastMetres": 0, "northMetres": 0, "sizes": {"pointed": 1}, "turnDegrees": 0, "realWidthMetres": 32.25, "fixedRealWidth": true, "bounce": 0.15, "surveyedSpot": [12.48626, -1.61479, 1, 1.296, 0, 0, 0.149555]},
     {"id": "church-midnight-chapel", "name": "Midnight Chapel", "scale": 1, "eastMetres": 0, "northMetres": 0, "settled": 0.598, "sizes": {"zoomedOut": 0.399, "closeUp": 0.368}, "surveyedSpot": [-23.23016, -48.105, 0.598, 0]},
     { "id": "church-st-barnabas-st-james", "name": "Church of St Barnabas and St James the Greater", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "church-st-thomas-woodford", "name": "St Thomas of Canterbury Church", "scale": 1, "eastMetres": 0, "northMetres": 0 },
