@@ -904,3 +904,78 @@ test.describe("Search's Walks tab", () => {
     await expect(page.locator("#mapSearchResults .walk-card")).toHaveCount(0);
   });
 });
+
+
+// Physical tags are not unique identifiers: the exact register record, not a shared number,
+// is what each result opens. Real examples from the shipped register span kilometres.
+test.describe("Repeated physical tree tags", () => {
+  const near = {latitude:51.6316917, longitude:.0148862, accuracy:8};
+  const far = {latitude:51.6846509, longitude:.0650528, accuracy:8};
+  test.use({geolocation: near, permissions:["geolocation"]});
+  test("GPS wins over a browse anchor for a reused tag, a later fix reorders and Enter does not choose for me", async ({page,context},testInfo) => {
+    await setup(page);
+    await page.waitForFunction(() => hasRealLocation() && state.trees.some(t => t.recordNumber === 19370 || String(t.recordNumber) === "19370") && state.trees.some(t => String(t.recordNumber) === "22859"));
+    // The same state a deliberate pan/browse point leaves behind, at the other tree with the tag.
+    await page.evaluate(pos => { state.nearbyAnchor={...pos,point:projectLonLat(pos.longitude,pos.latitude)}; },far);
+    await page.click("#searchToggle");
+    const input = page.locator("#mapSearchInput");
+    await input.fill("02159");
+    const rows = page.locator("#mapSearchResults [data-search-type='tree'][data-search-key]");
+    await expect(page.locator("#mapSearchResults")).toContainText("2 different trees share this tag");
+    await expect(rows.first()).toHaveAttribute("data-search-key","r19370");
+    await expect(rows.nth(1)).toHaveAttribute("data-search-key","r22859");
+    await expect(rows.first()).toContainText("Hornbeam");
+    await expect(rows.first()).toContainText("Record 19370");
+    await expect(rows.first()).toContainText("from you");
+    await input.focus();
+    // Accept a real new fix while the input remains untouched. It is the same query, with the
+    // opposite record now nearest; the Search list, not just the direction arrow, must refresh.
+    await context.setGeolocation(far);
+    await expect.poll(() => page.evaluate(() => state.rawUserLocation?.latitude)).toBeCloseTo(far.latitude,5);
+    await expect(rows.first()).toHaveAttribute("data-search-key","r22859",{timeout:15000});
+    await expect(input).toHaveValue("02159");
+    await expect(input).toBeFocused();
+    await input.press("Enter");
+    await expect(page).toHaveURL(/\/nearby\/search/);
+    expect(await page.evaluate(() => state.selected)).toBeNull();
+    await expect(rows.first()).toBeFocused();
+    await page.screenshot({path:testInfo.outputPath("reused-tag-matches.png")});
+    await rows.nth(1).click();
+    await expect.poll(() => page.evaluate(() => String(state.selected?.item?.recordNumber))).toBe("19370");
+    await expect(page.locator("#inspectorTitle")).toContainText("Hornbeam");
+  });
+});
+
+test.describe("Repeated tags with no location", () => {
+  test.use({permissions:[]});
+  test("three same-species records and a shared single-digit tag show all matches without invented distances", async ({page},testInfo) => {
+    await page.addInitScript(() => {
+      const denied = (_good,bad) => { bad?.({code:1,message:"No location permission"}); };
+      navigator.geolocation.getCurrentPosition=denied;
+      navigator.geolocation.watchPosition=(_good,bad)=>{denied(null,bad);return 1;};
+    });
+    await setup(page);
+    await page.waitForFunction(() => state.trees.filter(t => String(t.tagNumber) === "15031").length === 3 && state.trees.filter(t => String(t.tagNumber) === "9").length === 2);
+    expect(await page.evaluate(() => hasRealLocation())).toBe(false);
+    await page.click("#searchToggle");
+    const input=page.locator("#mapSearchInput");
+    await input.fill("15031");
+    const rows=page.locator("#mapSearchResults [data-search-type='tree'][data-search-key]");
+    await expect(page.locator("#mapSearchResults")).toContainText("3 different trees share this tag");
+    await expect(page.locator("#mapSearchResults")).toContainText("Share your location to order them nearest first");
+    // Every physical tag match has a stable exact record key and no imaginary distance.
+    for (const [i,key] of ["r25","r24082","r24083"].entries()) {
+      await expect(rows.nth(i)).toHaveAttribute("data-search-key",key);
+      await expect(rows.nth(i)).not.toContainText("from you");
+    }
+    await input.press("Enter");
+    await expect(page).toHaveURL(/\/nearby\/search/);
+    expect(await page.evaluate(()=>state.selected)).toBeNull();
+    await page.screenshot({path:testInfo.outputPath("reused-tag-no-location.png")});
+    await input.fill("9");
+    await expect(page.locator("#mapSearchResults")).toContainText("2 different trees share this tag");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toHaveAttribute("data-search-key","r24675");
+    await expect(rows.nth(1)).toHaveAttribute("data-search-key","r24676");
+  });
+});
