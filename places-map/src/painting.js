@@ -54,7 +54,7 @@ export async function painting({ index, base, tile = 660, over = 2 }) {
   scene.add(...groups);
   const art = pictures({ R, base, aniso: 8, turn });
   const none = { value: 0 };
-  const close = details({ art, groups, routes: W.routes.filter((r) => r.trains), base, night: none, dusk: none, turn });
+  const close = details({ art, groups, routes: W.routes.filter((r) => r.trains), base, night: none, dusk: none, turn, wet: W.inWater });
   await art.load(['trees']);
   for (const t of W.towns) {
     t.grazed = { map: { value: nowhere }, box: { value: new T.Vector4() }, near: none };

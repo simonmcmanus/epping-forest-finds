@@ -395,7 +395,7 @@ async function sources() {
   for (const [kind, flat] of extra.areas) lies(AREAS[kind], pairs(flat));
   sports(areas, JSON.parse(fs.readFileSync(OSM_SPORTS)));
   for (const [kind, name, flat] of extra.ways || []) add(kind, name, pairs(flat));
-  const trees = fs.readdirSync(path.join(ROOT, "data/trees")).filter((f) => /^chunk-/.test(f)).flatMap((f) => read(`trees/${f}`).trees.map((t) => ({ p: xy([t.location.wgs84.longitude, t.location.wgs84.latitude]), latin: t.latinName || "" })))
+  const trees = fs.readdirSync(path.join(ROOT, "data/trees")).filter((f) => /^chunk-/.test(f)).flatMap((f) => read(`trees/${f}`).trees.map((t) => ({ p: xy([t.location.wgs84.longitude, t.location.wgs84.latitude]), latin: t.latinName || "", veteran: true })))
     .concat(fs.readdirSync(path.join(ROOT, "data/town-trees")).flatMap((f) => read(`town-trees/${f}`).trees || []).map((t) => ({ p: xy([t.lon, t.lat]), latin: t.species?.latin || "", street: true, tall: parseFloat(t.attributes?.heightM) || 0, age: t.attributes?.ageCategory || "" })));
   const { rows: lined, single } = JSON.parse(fs.readFileSync(ROWS, "utf8"));
   trees.push(...single.at.map((at) => ({ p: xy(at), latin: "", kind: TREES.indexOf(single.kind) })));
@@ -760,7 +760,7 @@ async function town(slug, { noYards = false } = {}) {
     /* one of which only the position was known takes what an order says of its crown, and of the two an order for one tree says more */
     const said = q.loose && crown?.latin && (!q.latin || (q.by !== "single" && crown.by === "single")) ? crown : q;
     const [x, y] = stoodAt(q.p);
-    return { x, y, at: q.p, kind: q.kind ?? kindOf(said.latin), by: said.by, size: sizeOf(crown ? { tall: crown.tall } : q), tall: crown?.tall || q.tall || 0, wood: !!wood.at(x, y), real: true };
+    return { x, y, at: q.p, kind: q.kind ?? kindOf(said.latin), by: said.by, size: sizeOf(crown ? { tall: crown.tall } : q), tall: crown?.tall || q.tall || 0, wood: !!wood.at(x, y), real: true, veteran: !!q.veteran };
   });
   // one of which no kind is said takes that of a neighbour
   const mix = new Near(2);
@@ -844,7 +844,13 @@ async function town(slug, { noYards = false } = {}) {
   const there = new Set(all);
   /* but none on a yard's tracks, which are drawn wider than they are */
   const close = dried.filter((q) => !there.has(q) && !onSidings([[q.x, q.y]]));
-  return { slug, i, box: reach, homes: spaced, shapes, ways: lines, areas: fields, trees: all, close, lost, soak, real: dried.length + rowed.length };
+  // Veteran-register locations are places, not decorative 3D scenery. Keep them in the
+  // source and spacing/deduplication pass above, so a matching lidar crown or another
+  // decorative tree is not drawn instead; omit them from both rendered zoom layers.
+  const scenery = (list) => list.filter((q) => !q.veteran);
+  const treesFar = scenery(all), treesClose = scenery(close);
+  return { slug, i, box: reach, homes: spaced, shapes, ways: lines, areas: fields, trees: treesFar, close: treesClose, lost, soak,
+    real: scenery(dried).length + rowed.length, veteransOmitted: { far: all.length - treesFar.length, close: close.length - treesClose.length } };
 }
 
 /* Says of each pitch what sport it is, by where its middle is. A cricket ground that has no cricket pitch mapped on it
