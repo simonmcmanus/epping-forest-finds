@@ -232,9 +232,6 @@ const NATIVE_HEADING_TRUSTED_ACCURACY_DEG = 25;
 // treats the loop that asked for it as wedged. A frame runs within ~16ms; two seconds is
 // far past any plausible scheduling delay on a loaded phone.
 const ANIMATION_FRAME_WEDGED_MS = 2000;
-// Full 3D (the steeper perspective and pin collapse) is not offered to users. Pitch gives
-// only the gentle tilt. Nothing reads or writes a stored choice any more.
-const FULL_3D_ENABLED = false;
 const STORED_COMPASS_PERMISSION = (() => {
   try {
     const stored = localStorage.getItem(COMPASS_PERMISSION_KEY) || "unknown";
@@ -524,8 +521,8 @@ const state = {
   tiltTuning: {}, // developer `?tilt=` overrides of the tilt constants, read once at boot; empty (shipped values) otherwise
   tiltBetaVelocity: 0, // deg/s the smoothed pitch is moving at (the pitch spring's speed); 0 whenever tiltBetaSmoothed is reset
   tiltLimitBounceSeconds: null, // seconds since the tilt last reached its cap; null when no bounce is running
-  // Full 3D is fixed off (see FULL_3D_ENABLED): gentle tilt is the only tilt.
-  map3dEnabled: FULL_3D_ENABLED,
+  // The legacy full-perspective path is not offered in the UI; gentle tilt is always used.
+  map3dEnabled: false,
   // rotateX angle baked into the main canvas by the last draw() -- see tiltRenderStale().
   renderedTiltRotateXDeg: 0,
   tiltWasActive: false,

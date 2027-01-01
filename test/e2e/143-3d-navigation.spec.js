@@ -1064,6 +1064,19 @@ test.describe("Camera handoff continuity", () => {
       await isFlat(page);
       if (compass) await expect.poll(() => bearingUp(page)).toBe(90);
       const townOut = await stopWatching(page);
+      // Project the landed 2D map after it is really uncovered, not the frozen 2D
+      // frame below the 3D canvas. Heading-up cannot jump to its live bearing after
+      // the fall already seemed to land.
+      {
+        const last3d = townOut.findLast(f => valid(f) && f.fade > 0);
+        const uncovered = townOut.filter(f => f.mode === "hidden" && !f.fade);
+        expect(last3d).toBeTruthy();
+        expect(uncovered.length).toBeGreaterThan(0);
+        for (const frame of uncovered) {
+          const displacement = Math.max(...frame.flat.map((p, i) => Math.hypot(p[0] - last3d.raised[i][0], p[1] - last3d.raised[i][1])));
+          expect(displacement, "no final heading jump after the 3D ground has landed").toBeLessThan(40);
+        }
+      }
       await waitForUiToSettle(page);
       await page.waitForFunction(() => state.viewportAnimationFrame == null && state.headingUpEntryAnim == null);
       await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
@@ -1111,6 +1124,19 @@ test.describe("Camera handoff continuity", () => {
       await expect(stage(page)).toHaveAttribute("data-mode", "town", { timeout: 90_000 });
       await page.waitForFunction(() => placesMap3d.map?.state.fade === 1 && !placesMap3d.map.state.moving, null, { timeout: 90_000 });
       const townBack = await stopWatching(page);
+      const beforeTown = townOut.find(f => valid(f) && f.mode === "town");
+      const afterTown = townBack.findLast(f => valid(f) && f.mode === "town");
+      expect(beforeTown).toBeTruthy();
+      expect(afterTown).toBeTruthy();
+      expect(Math.max(...beforeTown.raised.map((p, i) => Math.hypot(p[0] - afterTown.raised[i][0], p[1] - afterTown.raised[i][1]))), "Back finishes at the same whole-town framing").toBeLessThan(4);
+      // The selected pub is on screen in both endpoint framings. It must not
+      // swing far down behind the panel and then back out as the ground rises.
+      if (testInfo.project.name === "mobile") for (const [name, samples] of [["selection", townOut], ["Back", townBack]]) {
+        const points = samples.flatMap(f => valid(f) && f.fade > 0 ? [f.raised[1]] : [f.flat[1]]);
+        const low = Math.min(points[0][1], points.at(-1)[1]), high = Math.max(points[0][1], points.at(-1)[1]);
+        const overshoot = Math.max(0, ...points.map(p => Math.max(low - p[1], p[1] - high)));
+        expect(overshoot, name + ": no large ground-anchor reversal").toBeLessThan(60);
+      }
       expect(await page.evaluate(() => nav3d.key)).toBe("");
       if (process.env.FF_HANDOFF_DRAWN) await page.screenshot({ path: testInfo.outputPath("town-back.png") });
       const result = { townOut: summary(townOut), into: summary(into), out: summary(out), townBack: summary(townBack) };
@@ -1130,6 +1156,100 @@ test.describe("Camera handoff continuity", () => {
       expect(result.out.last.ratio).toBeGreaterThan(0.8);
       expect(result.out.last.ratio).toBeLessThan(1.2);
       expect(result.out.maxGroundStep, "the close route must not kick up through the camera").toBeLessThan(page.viewportSize().width * 0.35);
+    });
+  }
+});
+
+// The phone is raised while walking. Use projected ground and panel positions rather than
+// illustration pixels, and the actual reader interaction path (no direct router calls).
+test.describe("Raised-phone camera continuity", () => {
+  const sampleGround = page => page.evaluate(points => {
+    window.__routeAuditFrames = [];
+    window.__routeAuditAt = performance.now();
+    window.__routeAuditRunning = true;
+    const snap = () => {
+      if (!window.__routeAuditRunning) return;
+      const s = placesMap3d, stage = document.getElementById("placesMapStage");
+      const canvas = stage.querySelector("canvas");
+      const fade = canvas && canvas.style.visibility !== "hidden" && stage.dataset.mode !== "hidden" ? Number(canvas.style.opacity || "0") : 0;
+      const dpr = pixelRatio();
+      const flat = points.map(([lon, lat]) => { const at = worldToScreen(projectLonLat(lon, lat)); return [at.x / dpr, at.y / dpr]; });
+      const raised = s.map && fade > 0 ? points.map(([lon, lat]) => s.map.place(lon, lat)) : null;
+      const box = selector => { const at = document.querySelector(selector).getBoundingClientRect(); return [at.x, at.y, at.width, at.height]; };
+      const nav = box(".inspector-actions"), panel = box("#inspector");
+      const lens = s.map?.lens;
+      window.__routeAuditFrames.push({ t: performance.now() - window.__routeAuditAt, mode: stage.dataset.mode, fade, p: s.map?.state?.p, moving: Boolean(state.viewportAnimationFrame), cover: placesMapCovering(),
+        flat, raised, heading: navigationMapRotationDegrees(), tilt: tiltRotateXDeg(), beta: state.tiltBetaSmoothed, scale: state.viewport.scale, yaw: lens?.yaw, pitch: s.map?.state?.pitch,
+        panel, nav, gap: nav[1] - panel[1] - panel[3], backCanvas: els.canvas.width > 0 && els.canvas.height > 0 && getComputedStyle(els.canvas).visibility !== "hidden" });
+      requestAnimationFrame(snap);
+    };
+    snap();
+  }, [[HERE.longitude, HERE.latitude], [PUB.longitude, PUB.latitude], [PUB.longitude - 0.0007, PUB.latitude + 0.0002]]);
+  const collect = page => page.evaluate(() => { window.__routeAuditRunning = false; return window.__routeAuditFrames; });
+  const still3d = page => page.waitForFunction(() => placesMap3d.map?.state.fade === 1 && !placesMap3d.map.state.moving, null, { timeout: 90_000 });
+  const stillFlat = async page => { await isFlat(page); await waitForUiToSettle(page); await page.waitForFunction(() => state.viewportAnimationFrame == null && state.headingUpEntryAnim == null); };
+  const tap = (locator, mobile) => mobile ? locator.tap() : locator.click();
+  for (const beta of [55]) {
+    test("a raised-phone route stays continuous from selection through both modes and Back", async ({ page, isMobile }, testInfo) => {
+      test.setTimeout(240_000);
+      await page.route("**/.netlify/functions/transport-departures?**", route => route.fulfill({ json: { departures: [] } }));
+      await open(page, "/places/loughton/pubs/", { engine: "real", drawn: Boolean(process.env.FF_HANDOFF_DRAWN), view: "auto" });
+      await page.waitForFunction(() => canGuideToPlaces());
+      await expect(stage(page)).toHaveAttribute("data-mode", "town", { timeout: 90_000 });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.evaluate(value => {
+        const orient = () => window.dispatchEvent(Object.assign(new Event("deviceorientation"), { alpha: null, beta: value, gamma: 0 }));
+        orient(); window.__auditOrient = setInterval(orient, 500);
+      }, beta);
+      await still3d(page);
+      const frames = {};
+      const saveAudit = () => require("node:fs").writeFileSync(testInfo.outputPath("route-journey-frames.json"), JSON.stringify(frames));
+      const row = page.locator('#inspectorBody [data-overview-type="landmark"]').filter({ hasText: PUB.name }).first();
+      await expect(row).toBeVisible();
+      await sampleGround(page); await tap(row, isMobile); await routed(page); await stillFlat(page);
+      if (beta) { await expect.poll(() => page.evaluate(() => tiltRotateXDeg())).toBeGreaterThan(45); await page.waitForFunction(() => !tiltBetaInMotion()); }
+      await waitForUiToSettle(page); frames.select = await collect(page); saveAudit();
+      const routeState = () => page.evaluate(() => ({ depth: navDepth(), key: nav3dKeyOf(), target: selectedCompassTarget().point, fix: state.userLocation.point }));
+      const before = await routeState();
+      await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
+      await sampleGround(page); await tap(offer(page), isMobile); await navigating3d(page); await rested(page); frames.manualIn = await collect(page); saveAudit();
+      await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
+      await sampleGround(page); await tap(flat(page), isMobile); await stillFlat(page); frames.manualOut = await collect(page); saveAudit();
+      expect(await routeState()).toEqual(before);
+      await sampleGround(page); await page.waitForTimeout(500); frames.noOp = await collect(page); saveAudit();
+      await sampleGround(page); await tap(page.locator("#inspectorBack"), isMobile); await expect(page).toHaveURL(/\/places\/loughton\/pubs\/$/); await expect(stage(page)).toHaveAttribute("data-mode", "town", { timeout: 90_000 }); await still3d(page); frames.back = await collect(page); saveAudit();
+      await page.evaluate(() => clearInterval(window.__auditOrient));
+      require("node:fs").writeFileSync(testInfo.outputPath("route-journey-frames.json"), JSON.stringify(frames));
+      const usable = s => s.raised && s.raised.every(p => p && p.every(Number.isFinite));
+      const error = (a, b) => Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1])));
+      const projected = s => s.fade > 0 && usable(s) ? s.raised : s.flat;
+      for (const [path, samples] of Object.entries(frames)) {
+        expect(samples.filter(s => !s.backCanvas && (!s.fade || !usable(s))), path + ": no frame with neither map visible").toHaveLength(0);
+        // All three points are within this route's intended scene. A camera
+        // going through the land must not lose those points behind itself.
+        expect(samples.filter(s => s.fade > 0 && s.mode !== "leaving" && !usable(s)), path + ": route ground remains in front of the camera").toHaveLength(0);
+        if (isMobile) {
+          const gap = samples[0].gap;
+          expect(Math.max(...samples.map(s => Math.abs(s.gap - gap))), path + ": panel and nav keep their gap").toBeLessThan(2);
+        }
+      }
+      const lastFalling = frames.select.findLast(s => usable(s) && s.fade > 0);
+      const firstFlat = frames.select.find(s => s.mode === "hidden" && !s.fade);
+      const firstIn = frames.manualIn.find(s => usable(s) && s.fade > 0);
+      const lastOut = frames.manualOut.findLast(s => usable(s) && s.fade > 0);
+      const firstBack = frames.back.findIndex(s => usable(s) && s.fade > 0);
+      expect(lastFalling && firstFlat && firstIn && lastOut && firstBack > 0).toBeTruthy();
+      expect(error(lastFalling.raised, firstFlat.flat), "selection lands into the flat camera without jumping to the phone tilt").toBeLessThan(40);
+      expect(error(firstIn.raised, firstIn.flat), "manual 3D first visible projection matches the tilted map").toBeLessThan(40);
+      expect(error(lastOut.raised, lastOut.flat), "manual flat last visible projection matches the tilted map").toBeLessThan(35);
+      expect(error(frames.back[firstBack].raised, frames.back[firstBack - 1].flat), "Back begins with the actual previously drawn tilted camera").toBeLessThan(40);
+      expect(error(frames.select[0].raised, frames.back.at(-1).raised), "the whole town ends at the same framing").toBeLessThan(4);
+      expect(Math.max(...frames.noOp.map(s => error(projected(s), projected(frames.noOp[0])))), "nothing moves without another interaction").toBeLessThan(1);
+      if (isMobile) for (const name of ["select", "back"]) {
+        const points = frames[name].map(s => projected(s)[1]);
+        const low = Math.min(points[0][1], points.at(-1)[1]), high = Math.max(points[0][1], points.at(-1)[1]);
+        expect(Math.max(0, ...points.map(p => Math.max(low - p[1], p[1] - high))), name + ": no large overshoot beyond the endpoint ground").toBeLessThan(60);
+      }
     });
   }
 });

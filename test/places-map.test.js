@@ -181,6 +181,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     clusterFaceScale: () => 1,
     markerPaintedRects: (x, y) => [{ left: x - 20, right: x + 20, top: y - 60, bottom: y - 10 }, { left: x - 5, right: x + 5, top: y - 10, bottom: y }],
     hasRealLocation: () => false,
+    startCompassSmoothing: () => calls.push(["compassSmoothing"]),
     appHaptic: (name) => calls.push(["haptic", name]),
     chooseTown: (slug) => { calls.push(["chooseTown", slug]); context.goTo(`/places/${slug}/`); },
     navigateInApp: (link) => { calls.push(["navigate", link]); context.goTo(link); },
@@ -949,8 +950,12 @@ test("a deliberate Auto route from a turned town lands into the heading-up map, 
   await app.settle();
   assert.equal(app.stage.dataset.mode, "falling");
   assert.equal(app.moved().at(-1)[0], "drop");
+  assert.equal(app.moved().at(-1)[1].gentle, true);
+  assert.equal(app.run("placesMap3d.routePitchHeld"), true);
   await app.land();
   assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(app.run("placesMap3d.routePitchHeld"), false);
+  assert.ok(app.calls.some(([name]) => name === "compassSmoothing"));
   assert.equal(app.context.state.selected, selected);
   assert.equal(app.context.history.state.ffTapDirections, true);
 });
@@ -2617,4 +2622,30 @@ test("opening the 3D map has the base saves stand aside, and the save is looked 
   heard.length = 0;
   await app.show("/places/loughton/");
   assert.ok(heard.includes("signal, map"), "when the screen changes");
+});
+
+// A location transition follows the same ground plane as the rising/falling land.
+// The destination's projected position must not fly out and back as the land changes height.
+test("a route trajectory preserves its ground anchor and is reversible across a large change of scale", async () => {
+  const { routeTrajectory, routeTravelTime } = await engine("dive.js");
+  const start = { x: 0, z: -8, dist: 34, yaw: 0, pitch: Math.PI / 2, free: 1 };
+  const goal = { x: 9, z: 4, dist: 1.5, yaw: 0, pitch: Math.PI / 2, free: 0 };
+  const high = 4;
+  const samples = Array.from({ length: 101 }, (_, i) => routeTrajectory(start, goal, high, 0, i / 100));
+  assert.deepEqual(samples[0].pose, start);
+  assert.deepEqual(samples.at(-1).pose, goal);
+  assert.ok(routeTravelTime(start, goal, high, 0) > 1, "a 20x move is not squeezed into the old short leap");
+  for (let i = 1; i < samples.length; i++) {
+    const a = samples[i - 1], b = samples[i];
+    assert.ok(b.far <= a.far && b.far > 0, "distance to the actual land is monotone and in front of the camera");
+    assert.ok(b.high <= a.high && b.high >= 0, "the town's height never kicks up before going down");
+    const point = sample => (goal.x - sample.pose.x) / sample.far;
+    assert.ok(point(b) <= point(a) + 1e-10 && point(b) >= -1e-10, "destination approaches smoothly without crossing the ground anchor");
+  }
+  const near = samples[1], far = samples.at(-2);
+  assert.ok(Math.abs(Math.log(near.far / samples[0].far)) < 0.002, "the move does not start at full speed");
+  assert.ok(Math.abs(Math.log(far.far / samples.at(-1).far)) < 0.002, "the move eases into its destination");
+  const reverse = Array.from({ length: 101 }, (_, i) => routeTrajectory(start, goal, high, 0, 1 - i / 100));
+  assert.deepEqual(reverse[0].pose, goal);
+  assert.deepEqual(reverse.at(-1).pose, start);
 });

@@ -3656,17 +3656,23 @@ test.describe("The 3D Places map, moving", () => {
     expect(errors).toEqual([]);
   });
 
-  // The small trees of a wood are painted on the land. Its first ones stand live on that, larger than life, and make a forest of it.
-  test("from far off the woods stand tall and alive, a tap on their town sends a ripple through them, and by the time it is in view they are as large as its other trees @desktop", async ({ page, isMobile }) => {
+  // Low, scattered decorative groves stand on painted woodland, and still ripple as the camera approaches.
+  test("from far off the woods stand in low scattered groves, a tap sends a ripple through them, and as the town comes into view other trees fill in @desktop", async ({ page, isMobile }) => {
     const errors = await openMoving(page, "/places/", { made: "forest" });
     const wood = () => page.evaluate(() => ({ ppu: placesMap3d.map.state.ppu, there: placesMap3d.map.state.streets.find(({ slug }) => slug === "loughton")?.there || 0, moving: placesMap3d.map.state.moving, trees: placesMap3d.map.woods("loughton") }));
     const middle1 = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
     const first = (now) => now.trees.filter((tree) => tree.first);
     const rest = await wood();
-    // About two map units each, which is 5 pixels and more on a phone and 7 on a laptop. As they are painted they would be half of that at most.
-    expect(first(rest).length).toBeGreaterThan(200);
-    expect(middle1(first(rest).map((tree) => tree.high))).toBeGreaterThan(isMobile ? 2.1 : 1.75);
-    expect(middle1(first(rest).map((tree) => tree.tall))).toBeGreaterThan(isMobile ? 5 : 6.5);
+    // The former overview had over 200 first trees. The low-grove treatment keeps roughly a quarter before path/water clearance,
+    // with a median crown smaller than the previous 1.75/2.1 map units. They must still be present and visible.
+    expect(first(rest).length).toBeGreaterThanOrEqual(20);
+    expect(first(rest).length).toBeLessThanOrEqual(60);
+    const height = middle1(first(rest).map((tree) => tree.high));
+    const pixels = middle1(first(rest).map((tree) => tree.tall));
+    expect(height).toBeGreaterThan(0.5);
+    expect(height).toBeLessThan(isMobile ? 2.1 : 1.75);
+    expect(pixels).toBeGreaterThan(2);
+    expect(pixels).toBeLessThan(isMobile ? 5 : 6.5);
     const all = await page.evaluate(() => placesMap3d.map.slugs.reduce((sum, slug) => sum + placesMap3d.map.woods(slug).length, 0));
     expect(all).toBeLessThan(isMobile ? 3000 : 5000);
 
@@ -3692,14 +3698,29 @@ test.describe("The 3D Places map, moving", () => {
     const when = (list) => list.reduce((sum, tree) => sum + tree.when, 0) / list.length;
     expect(when(lively.slice(-third))).toBeGreaterThan(when(lively.slice(0, third)) + 2);
 
-    // On the way in none of them goes, and the town's own trees come up between until those that stood for them are no larger.
+    // On the way in, preserve the grove positions across the coarse-to-fine transition. The smaller crowns below the draw
+    // threshold can disappear, so keep at least four fifths of the first trees while the town's other trees come up.
     let now = frames.at(-1);
     for (let i = 0; i < 200 && (now.moving || now.there < 1); i += 1) {
       await page.clock.fastForward(34);
       now = await wood();
-      expect(first(now).length, `at ${now.ppu.toFixed(1)} pixels to a unit`).toBeGreaterThanOrEqual(first(rest).filter((tree) => tree.high > 0).length * 0.95);
+      const positions = new Set(first(now).map((tree) => tree.from.join()));
+      expect(first(rest).filter((tree) => positions.has(tree.from.join())).length, `at ${now.ppu.toFixed(1)} pixels to a unit`).toBeGreaterThanOrEqual(first(rest).length * 0.8);
     }
     expect(now.there).toBe(1);
+    // A phone settles at about 8 CSS pixels per map unit, rather than the desktop's 18. The detail threshold
+    // is a function of that scale, not the town transition. Bring both views to a comparable detail level.
+    if (isMobile) {
+      const { width, height } = page.viewportSize();
+      const x = width / 2, y = height * 0.25;
+      await fingers(page, along([[x - 35, y], [x + 35, y]], [[x - 90, y], [x + 90, y]], 8));
+      await film(page, (at) => !at.moving, 200);
+      now = await wood();
+      expect(now.ppu).toBeGreaterThanOrEqual(17);
+      expect(now.there).toBe(1);
+      expect(now.moving).toBe(false);
+      expect((await look(page)).mode).toBe("town:loughton");
+    }
     expect(now.trees.length).toBeGreaterThan(rest.trees.length * 2);
     const others = middle1(now.trees.filter((tree) => !tree.first).map((tree) => tree.high));
     expect(middle1(first(now).map((tree) => tree.high)) / others).toBeLessThan(1.45);
@@ -9388,10 +9409,10 @@ test.describe("London on the 3D Places map", () => {
 test.describe("The 3D Places map's recorded trees", () => {
   test.use({ deviceScaleFactor: 1 });
 
-  test("on raised Walthamstow from close to, the pin of each single tree has a drawn tree at its foot @desktop", async ({ page, isMobile }) => {
+  test("on raised Walthamstow from close to, each single non-veteran town tree pin has a drawn tree at its foot @desktop", async ({ page, isMobile }) => {
     await openMoving(page, "/places/walthamstow/nearby/?show=trees");
     await rest(page, (at) => at.mode === "town:walthamstow" && !at.moving);
-    // Nearer and nearer to the middle of it, until a few trees stand by themselves and it is close to: all of its recorded trees are there from
+    // Nearer and nearer to the middle of it, until a few trees stand by themselves and it is close to: the non-veteran town trees are there from
     // 140 pixels to a map unit ("3D Places map").
     const { width, height } = page.viewportSize();
     let [lone, ppu] = [0, 0];
@@ -9399,23 +9420,24 @@ test.describe("The 3D Places map's recorded trees", () => {
       await page.mouse.move(width / 2, height * 0.3);
       await page.mouse.wheel(0, -400);
       await rest(page, (at) => !at.moving);
-      lone = (await pinsOf(page)).filter((pin) => pin.count === 1).length;
+      lone = await page.evaluate(() => placesMap3d.painted.filter((pin) => pin.items.length === 1 && pin.itemType === "town-tree").length);
       ppu = await page.evaluate(() => placesMap3d.map.state.ppu);
     }
     expect(ppu).toBeGreaterThanOrEqual(140);
     // where each single tree with a pin is, and the drawn tree nearest to it: how far off, in metres, and how tall it is drawn
     const feet = await page.evaluate(() => {
       const drawn = placesMap3d.map.woods("walthamstow");
-      return placesMap3d.painted.filter((pin) => pin.items.length === 1).map(({ items }) => {
-        const { longitude, latitude } = items[0].item ?? items[0];
+      return placesMap3d.painted.filter((pin) => pin.items.length === 1 && pin.itemType === "town-tree").map(({ items }) => {
+        const { longitude, latitude, townTree } = items[0];
         const [x, y] = [(longitude - 0.035) * Math.cos((51.65 * Math.PI) / 180) * 1000, (51.64 - latitude) * 1000];
         const near = drawn.map((tree) => ({ off: Math.hypot(tree.from[0] - x, tree.from[1] - y) * 111.2, tall: tree.tall })).sort((a, b) => a.off - b.off)[0];
         // A station's platforms have taken the place of the trees right by it.
         const station = placesMap3d.map.spots().some((spot) => spot.id.startsWith("station-") && Math.hypot(spot.on[0] - x, spot.on[1] - y) * 111.2 < 60);
-        return { off: Math.round(near.off), tall: near.tall, station };
+        return { off: Math.round(near.off), tall: near.tall, station, townTree };
       });
     });
     expect(feet.length).toBeGreaterThanOrEqual(3);
+    expect(feet.every((foot) => foot.townTree === true), "each pin is a non-veteran town tree").toBe(true);
     expect(feet.filter((foot) => foot.off > 8 && !foot.station), JSON.stringify(feet.map((foot) => foot.off))).toEqual([]);
     expect(Math.min(...feet.map((foot) => foot.tall)), "each to be seen").toBeGreaterThan(8);
   });

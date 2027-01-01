@@ -39,17 +39,38 @@ const PATIENCE = 0.7;
 /* no more than one copy of the app's map in this many ms */
 const COPY_EVERY = 200;
 
+// A route should travel over the ground, not through the raised town. The endpoints are
+// ordinary camera poses measured from world y=0; interpolate their view of the local
+// ground plane, then put the camera above the very same height as the rendered land.
+const under = (v, height) => ({ x: v.x + Math.sin(v.yaw) * height / Math.tan(v.pitch), z: v.z + Math.cos(v.yaw) * height / Math.tan(v.pitch), far: Math.max(0.001, v.dist - height / Math.sin(v.pitch)) });
+export function routeTrajectory(start, goal, startHigh, goalHigh, progress) {
+  const e = smooth(0, 1, progress);
+  const a = under(start, startHigh), b = under(goal, goalHigh);
+  const far = a.far * Math.pow(b.far / a.far, e);
+  const w = b.far < a.far ? 1 - ((1 - e) * far) / a.far : e * far / b.far;
+  const yawGoal = goal.yaw + Math.round((start.yaw - goal.yaw) / (2 * Math.PI)) * 2 * Math.PI;
+  const yaw = lerp(start.yaw, yawGoal, e), pitch = lerp(start.pitch, goal.pitch, e);
+  const high = lerp(startHigh, goalHigh, e), by = high / Math.tan(pitch);
+  return { pose: { x: lerp(a.x, b.x, w) - Math.sin(yaw) * by, z: lerp(a.z, b.z, w) - Math.cos(yaw) * by, dist: far + high / Math.sin(pitch), yaw, pitch, free: lerp(start.free, goal.free, e) }, high, far };
+}
+// More ground needs a little more time. Short moves still finish in the familiar time.
+export function routeTravelTime(start, goal, startHigh, goalHigh) {
+  const a = under(start, startHigh), b = under(goal, goalHigh);
+  return clamp(0.64 + 0.20 * Math.abs(Math.log(b.far / a.far)), 0.76, 1.28);
+}
+
 /* the app's world is longitude across and mercator degrees down */
 const latitude = (y) => (Math.atan(Math.exp((-y * Math.PI) / 180)) * 360) / Math.PI - 90;
 
-export function dives({ scene, R, cam, view, size, host, calm, homeward, landed, left }) {
+export function dives({ scene, R, cam, view, size, host, calm, homeward, landed, left, groundHeight, homeHeight }) {
   const { mapCanvas } = host;
+  const standardFov = cam.fov;
   /* where the app's camera is, as ours: looking straight down, k pixels to a map unit */
   function above(v, yaw = v.yaw || 0) {
     const { w, h } = size();
     const k = v.scale / (KX * 1000);
     const c = xy((w / 2 - v.tx) / v.scale, latitude((h / 2 - v.ty) / v.scale));
-    return { k, yaw, pitch: Math.PI / 2, dist: h / (2 * k * Math.tan((cam.fov * Math.PI) / 360)), x: c[0], z: c[1], free: 0 };
+    return { k, yaw, pitch: v.pitch || Math.PI / 2, dist: (v.optical?.focal || h / (2 * Math.tan((standardFov * Math.PI) / 360))) / k, x: c[0], z: c[1], free: 0, optical: v.optical || null };
   }
 
   /* ---------- the app's map as a sheet on the ground ---------- */
@@ -152,9 +173,12 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
 
   /* ---------- the move ---------- */
   let going = null;
+  let routeGround = null;
   /* `mark` is the building whose page is opening */
-  function go({ slug, mark = null }) {
-    going = { slug, mark, p: 0, dir: 1, start: { ...view }, ready: same(drawn, here()), asked: performance.now() };
+  function go({ slug, mark = null, gentle = false }) {
+    const start = { ...view }, high = gentle ? groundHeight(slug) : 0;
+    going = { slug, mark, p: 0, dir: 1, start, ready: same(drawn, here()), asked: performance.now(), gentle, high, first: gentle };
+    if (gentle) going.duration = routeTravelTime(start, above(here()), high, 0);
     /* the app has just painted where this goes: take it now, before anything moves */
     if (going.ready) copy();
   }
@@ -164,7 +188,7 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     sheet.visible = false;
   }
   /* back up: `start` is where the camera ends. `rise`: into one town, from the app's map whatever that shows */
-  function home(rise = false) {
+  function home(rise = false, gentle = false) {
     if (!going || going.dir < 0) return;
     const half = going.p < 1;
     if (!half) copy();
@@ -173,23 +197,32 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     going.rise = rise && !half;
     going.speed = half ? 1.3 : going.rise ? OUT / RISE : 1;
     going.back = above(held || drawn || here());
-    if (!half) going.start = homeward();
+    if (!half) {
+      going.start = homeward();
+      going.gentle ||= gentle;
+      if (going.gentle) Object.assign(going, { high: homeHeight(), first: true, speed: 1, duration: routeTravelTime(going.start, going.back, homeHeight(), 0) });
+    }
     /* turned round on the way into the app's map: it still ends where the map rests, so where it goes back to shifts there as it goes */
-    else going.shift = { from: going.start, to: homeward(), p: going.p };
+    else going.shift = { from: going.start, to: homeward(), p: going.p, highFrom: going.high, highTo: homeHeight() };
     if (calm()) going.p = 0;
   }
   /* changed their mind on the way back: in again from here. From the way out that is a new move, from where the camera has
      got to, and what is left of the picture stays */
   function turn() {
-    if (going.out) Object.assign(going, { start: { ...view }, p: 0, out: false, left: u.tones.value });
+    if (going.out) {
+      Object.assign(going, { start: { ...view }, p: 0, out: false, left: u.tones.value });
+      if (going.gentle) Object.assign(going, { high: groundHeight(going.slug), duration: routeTravelTime(view, above(here()), groundHeight(going.slug), 0), first: true });
+    }
     Object.assign(going, { dir: 1, ready: true, speed: 1, shift: null });
   }
-  function stop() {
+  function stop({ landed = false } = {}) {
+    if (!landed) routeGround = null;
     going = null;
     sheet.visible = false;
   }
 
   function step(dt) {
+    routeGround = null;
     if (!going) return;
     const o = going;
     if (!o.ready && o.dir > 0 && (same(drawn, here()) || performance.now() - o.asked > PATIENCE * 1000)) {
@@ -199,27 +232,31 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     const landing = o.p < 1;
     if (o.now) Object.assign(o, { p: 1, now: false });
     else if (calm()) o.p = o.dir > 0 && o.ready ? 1 : 0;
+    else if (o.first) o.first = false;
     else {
-      o.p = clamp(o.p + (o.dir * dt * (o.speed || 1)) / (o.dir > 0 ? IN : OUT), 0, 1);
+      o.p = clamp(o.p + (o.dir * dt * (o.speed || 1)) / (o.gentle ? o.duration : o.dir > 0 ? IN : OUT), 0, 1);
       if (o.dir > 0 && !o.ready) o.p = Math.min(o.p, LINES[0]);
     }
     if (o.shift) {
-      const { from, to, p } = o.shift;
+      const { from, to, p, highFrom, highTo } = o.shift;
       const f = o.p / p;
       /* the shortest way round from however far it had been turned */
       const turns = Math.round((from.yaw - to.yaw) / (2 * Math.PI)) * 2 * Math.PI;
       o.start = { ...to };
       for (const k of ['x', 'z', 'dist', 'yaw', 'pitch', 'free']) o.start[k] = lerp(k === 'yaw' ? to[k] + turns : to[k], from[k], f);
+      if (o.gentle) o.high = lerp(highTo, highFrom, f);
     }
     if (o.dir < 0 && o.p <= 0) {
       Object.assign(view, o.start);
-      stop();
+      if (o.gentle) routeGround = { slug: o.slug, high: o.high };
+      stop({ landed: true });
       left();
       return;
     }
     const goal = o.dir > 0 ? above(host.viewport()) : o.back;
     if (o.dir > 0 && o.p >= 1) {
       Object.assign(view, goal);
+      if (o.gentle) routeGround = { slug: o.slug, high: 0 };
       sheet.visible = false;
       if (landing) landed(o);
       return;
@@ -237,6 +274,11 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     view.free = lerp(start.free, goal.free, e);
     view.yaw = lerp(start.yaw, yaw, t);
     view.pitch = lerp(start.pitch, goal.pitch, t);
+    if (o.gentle) {
+      const { pose, high } = routeTrajectory(start, goal, o.high, 0, p);
+      Object.assign(view, pose);
+      routeGround = { slug: o.slug, high };
+    }
     if (!held) return;
     if (o.out) {
       const { w, h } = size();
@@ -296,6 +338,7 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     get on() {
       return !!going;
     },
+    get routeGround() { return routeGround; },
     get slug() {
       return going?.slug || null;
     },

@@ -9,6 +9,7 @@ import SIZES from 'places-map:pictures';
 import { DEPTH, GW, GH, PAD, YAW, CAR, BED } from './constants.js';
 import { OPENING, S } from './settings.js';
 import { buildWorld } from './world.js';
+import { groveAt, groveScales } from './groves.js';
 import { adjust, facing, seat } from './buildings.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
@@ -35,7 +36,7 @@ import { busAt, shownAs } from './buses.js';
 import { lineOf, targetsFor, trainAt } from './live.js';
 import { busfleet } from './busfleet.js';
 import { youMarker } from './you.js';
-import { dives } from './dive.js';
+import { dives, routeTravelTime } from './dive.js';
 import { hands } from './hands.js';
 import { nearness as givenWay, thinned, worthDrawing } from './wayside.js';
 import { changed as otherWay, guide, headed, middleOf, outline as rounds } from './guide.js';
@@ -317,6 +318,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   const scene = new T.Scene();
   scene.fog = new T.Fog(HAZE[0], 1, 2);
   const cam = new T.PerspectiveCamera(24, 1, 1, 1400);
+  const standardFov = cam.fov;
   const TAN = Math.tan((cam.fov * Math.PI) / 360);
   cam.rotation.order = 'YXZ';
   const probe = cam.clone();
@@ -486,6 +488,16 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const [ax, ay] = [Math.sin(YAW) / Math.tan(like().pitch), Math.cos(YAW) / Math.tan(like().pitch)];
     const over = (q, v) => q.x > v.box[0] - 4 && q.x < v.box[2] + 4 && q.y > v.box[1] - 1 && q.y < v.box[3] + 5 && [0.3, 0.6, 0.9].some((k) => distLine(q.x - ax * q.h * k, q.y - ay * q.h * k, v.p) < q.w * 0.42);
     t.wood = t.wood.filter((q) => q.flat || !main.some((v) => over(q, v)));
+    // The large decorative woodland stand-ins follow the same low-grove rule as the town's own trees.
+    t.wood = t.wood.filter((q) => {
+      if (!q.wood || q.bush || q.side) return true;
+      const scale = groveAt(t.sketch, W.inWater, q.x, q.y);
+      if (!scale) return false;
+      q.h *= scale;
+      q.w *= scale;
+      q.z0 *= scale;
+      return true;
+    });
     standing(t, { W, art, sizes: SIZES, group: groups[t.i], night: cutNight, thin: woodsWay });
     tale.dress(t.trees);
     windy.push(t.uniforms[0].time);
@@ -973,7 +985,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const { of, by, least } = crownsNow();
     const large = tall[i] * of * by;
     /* those of the open land are a little smaller than the woods' (detail.js) */
-    return wood[i] ? Math.max(least, large) : large * 0.74;
+    return (wood[i] ? Math.max(least, large) : large * 0.74) * groveScales(t.sketch, W.inWater)[i];
   };
   /* the same for every tree in a frame */
   let crowns = {};
@@ -1725,7 +1737,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     return { x: w / 2 - a.x - a.w / 2, y: h / 2 - a.y - a.h / 2 };
   };
   const off = { x: 0, y: 0 };
-  function aim(c, v, m = middle()) {
+  // Only a tilted flat-to-textured handoff has a nonstandard optical centre/focal length.
+  // It is eased back to the ordinary camera with the flight, never the gesture camera.
+  let handoffLens = null;
+  const focal = (lens) => lens?.focal || size().h / (2 * TAN);
+  const mixLens = (from, to, e) => !from && !to ? null : {
+    focal: focal(from) * Math.pow(focal(to) / focal(from), e),
+    x: lerp(from?.x || 0, to?.x || 0, e), y: lerp(from?.y || 0, to?.y || 0, e),
+  };
+  function aim(c, v, m = middle(), lens = null) {
     const { w, h } = size();
     const cosP = v.pitch >= Math.PI / 2 ? 0 : Math.cos(v.pitch);
     c.position.set(v.x + Math.sin(v.yaw) * cosP * v.dist, Math.sin(v.pitch) * v.dist, v.z + Math.cos(v.yaw) * cosP * v.dist);
@@ -1735,7 +1755,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     /* but from close to over a raised town, whose land is that much nearer than `dist` says, it cuts nothing of that away */
     c.near = Math.min(Math.max(Math.min(1, v.dist * 0.25), v.dist * 0.1), Math.max(0.2, (v.dist - high0() / Math.sin(v.pitch)) * 0.4));
     c.far = Math.max(1400, v.dist * 1.6);
-    c.setViewOffset(w, h, m.x * v.free, m.y * v.free, w, h);
+    c.fov = lens ? (360 / Math.PI) * Math.atan(h / (2 * lens.focal)) : standardFov;
+    c.setViewOffset(w, h, m.x * v.free + (lens?.x || 0), m.y * v.free + (lens?.y || 0), w, h);
     c.updateMatrixWorld();
   }
   const V = new T.Vector3();
@@ -1787,8 +1808,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function lensOf(v, m, c, y) {
     const { x, z, far: off0 } = under0(v, S.lift);
     return {
-      key: [v.x, v.z, v.dist, v.yaw, v.pitch, m.x, m.y].map((n) => Math.round(n * 500)).join(),
-      scale: up ? ppuAt(Math.max(4, off0)) : ppuOf(v),
+      key: [v.x, v.z, v.dist, v.yaw, v.pitch, m.x, m.y, c.fov, c.view?.offsetX || 0, c.view?.offsetY || 0].map((n) => Math.round(n * 500)).join(),
+      scale: (up ? ppuAt(Math.max(4, off0)) : ppuOf(v)) * TAN / Math.tan((c.fov * Math.PI) / 360),
       lean: Math.sin(v.pitch),
       round: 1 - alone,
       nearer: v.dist / nearest0,
@@ -1804,7 +1825,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     if (!up || !shown || (!flight && !back)) return null;
     const v = back ? back.view : to;
     const m = middle();
-    aim(lastCam, v, m);
+    aim(lastCam, v, m, flight?.lensTo || null);
     return { ...lensOf(v, m, lastCam, S.lift), left: 1000 * (back ? back.left : flight.secs - flight.t) };
   }
   /* the middle of where these places stand thickest, counting those no further than `r` from it */
@@ -1895,7 +1916,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const c = keep?.length ? around(keep) : null;
       let k = Math.max((b[2] - b[0]) / (a.w * share[0]), (b[3] - b[1]) / (a.h * share[1]));
       if (c) k = Math.max(k, (c[2] - c[0]) / (a.w * PHONE_TOWN.painted[0]), (c[3] - b[1]) / (a.h * PHONE_TOWN.painted[1]));
-      const per = (2 * v.dist * Math.tan((cam.fov * Math.PI) / 360)) / h;
+      const per = (2 * v.dist * TAN) / h;
       /* how far what is seen is to move across, and no less than it takes to have all of `keep` in its part */
       let across = (b[0] + b[2]) / 2 - (a.x + a.w * (0.5 + (share[2] || 0)));
       if (c) {
@@ -1968,7 +1989,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* a view of the raised town as the app's pins are grouped by it (`lensOf`), whatever the camera does */
   function lensAt(v) {
     const m = middle();
-    aim(lastCam, v, m);
+    aim(lastCam, v, m, flight?.lensTo || null);
     return lensOf(v, m, lastCam, S.lift);
   }
   /* The view of the raised town from `dist` with the land at `mid` in the middle of the clear part, or as near to that as it may rest */
@@ -2575,13 +2596,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* The camera's way from one framing to another, with an even start and a soft end. `to` can change on the way (a panel
      that opens): it still ends there */
   let flight = null;
-  function fly(secs, home = false) {
+  function fly(secs, home = false, lensTo = null) {
     anchored = false;
     /* the shortest way round from however far it has been turned */
     const turns = Math.round((view.yaw - to.yaw) / (2 * Math.PI)) * 2 * Math.PI;
     view.yaw -= turns;
-    flight = calm() ? null : { from: { ...view }, t: 0, secs, home };
-    if (calm()) Object.assign(view, to);
+    flight = calm() ? null : { from: { ...view }, t: 0, secs, home, lensFrom: handoffLens, lensTo };
+    if (calm()) { Object.assign(view, to); handoffLens = lensTo; }
   }
   function flying(dt) {
     flight.t += dt;
@@ -2590,8 +2611,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const { from } = flight;
     for (const k of PARTS) view[k] = lerp(from[k], to[k], e);
     view.dist = from.dist * Math.pow(to.dist / from.dist, e);
+    handoffLens = mixLens(flight.lensFrom, flight.lensTo, e);
     if (flight.low) lower(from, e);
     if (u >= 1) {
+      handoffLens = flight.lensTo;
       flight = null;
       Object.assign(view, to);
     }
@@ -2602,7 +2625,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const [h0, h1] = flight?.high || [high0(), high0()];
     const [a, b] = [under0(from, h0), under0(to, h1)];
     const far = a.far * Math.pow(b.far / a.far, e);
-    const w = b.far < a.far ? 1 - ((1 - e) * far) / a.far : (e * far) / b.far;
+    const aNorm = a.far / focal(flight.lensFrom), bNorm = b.far / focal(flight.lensTo), fNorm = far / focal(handoffLens);
+    const w = bNorm < aNorm ? 1 - ((1 - e) * fNorm) / aNorm : (e * fNorm) / bNorm;
     // The ground stays under the same point as we move from screen centre to the clear part of the panel.
     // over0's default free=1 would otherwise jump to the panel's centre on the very first frame.
     const free = view.free;
@@ -2646,6 +2670,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     host,
     calm,
     homeward,
+    groundHeight: (slug) => { const t = townBy(slug); return t ? heightOf(t) : 0; },
+    homeHeight: high0,
     /* on the app's map the scene stays as glass, or there is nothing left of it but the building whose page has opened */
     landed(o) {
       letLandGo();
@@ -3051,6 +3077,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (growth) {
         a.y = FLAT * (1 - LAND.at(age));
         a.v = -FLAT * LAND.speed(age);
+      } else if (dive.routeGround?.slug === t.slug) {
+        // Route camera and ground traverse the same plane, with no independent spring kick.
+        a.y = dive.routeGround.high;
+        a.v = 0;
       } else if (falls) {
         a.top ??= a.y / Math.max(dive.fall, 0.3);
         a.y = a.top * dive.fall;
@@ -3068,7 +3098,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         }
         if (lands && a.y < 0) a.y = a.v = 0;
       }
-      if (!falls && Math.abs(a.v) + Math.abs(goal - a.y) < 0.004) {
+      if (!falls && dive.routeGround?.slug !== t.slug && Math.abs(a.v) + Math.abs(goal - a.y) < 0.004) {
         a.y = goal;
         a.v = 0;
       }
@@ -3801,6 +3831,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       opacity(canvas, 0);
       opacity(over, 0);
       dive.stop();
+      handoffLens = null;
+      cam.fov = standardFov;
+      cam.updateProjectionMatrix();
       finish(true);
       masked = false;
       /* the next that it shows is not this walk */
@@ -3825,7 +3858,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     } else opacity(over, 0);
     graze(dt, living, k);
     const seenFrom = swayedView();
-    aim(cam, seenFrom, off);
+    aim(cam, seenFrom, off, handoffLens);
     makeRoom(real);
     if (whole && tale.step(dt, veil * (dive.on ? 1 - dive.gone : 1) * (up ? 1 - alone : 1), view.dist, halted)) stir = Math.max(stir, 0.03);
     const { share } = land.sharp;
@@ -4691,6 +4724,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
        On the homepage it takes the place of a picture of the standing forest, and wakes up there (`wakes`, and `until`, story/story.js) */
     open({ animate = false, still = false, wakes = false, until = null } = {}) {
       reset();
+      handoffLens = null;
       dive.stop();
       stage(null, true);
       glass(false);
@@ -4714,7 +4748,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     },
     /* One town raised by itself. From the forest, or from another town, it springs up where it was tapped as the camera
        moves in and the others drop away; from the app's map it comes up out of it, or (not `animate`) fades in */
-    enter({ slug, x, y, animate = true, keep = false, stay = false, fromFlat = null }) {
+    enter({ slug, x, y, animate = true, keep = false, stay = false, fromFlat = null, gentle = false, townHandoff = false }) {
       const t = townBy(slug);
       const showing = shown || fade;
       /* up among the app's own places, with what is in the middle of the view staying put: its land rises under the camera */
@@ -4779,13 +4813,21 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         Object.assign(off, middle());
         for (const m of t.marks) Object.assign(m, { pop: TOWN_POP, full: 1, speed: 0 });
         anim[t.i].y = S.lift;
+        handoffLens = null;
         if (fromFlat && !calm()) {
           const flat = dive.above(fromFlat);
           // The ground is raised but the camera's first view of it must be the same as the flat picture.
           // The following visit is a single flight from this view, not from a whole-town intermediate shot.
           Object.assign(view, over0({ x: flat.x, z: flat.z, far: flat.dist }, flat.yaw, fromFlat.pitch || flat.pitch, S.lift), { free: 0 });
+          handoffLens = flat.optical;
+          if (townHandoff) {
+            // The previous, tilted picture is still underneath. The very first
+            // textured view has the same projection, then rises to the town.
+            fly(routeTravelTime(view, to, S.lift, S.lift));
+            if (flight) Object.assign(flight, { low: true, firstFrame: true });
+          }
         }
-        if (!animate) fade = 0;
+        if (!animate) fade = townHandoff ? 1 : 0;
         return landing();
       }
       if (!same) {
@@ -4795,12 +4837,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       }
       fade = 1;
       if (dive.clear) buried(t.c);
-      dive.home(true);
+      dive.home(true, gentle);
       return landing();
     },
     /* Into the app's map: the raised town falls, or from the forest `slug` does. `link` is a page being opened: its building shrinks towards
        its pin and goes */
-    drop({ slug, link } = {}) {
+    drop({ slug, link, gentle = false } = {}) {
       const t = (dive.on && townBy(dive.slug)) || up || visit?.town || townBy(slug);
       if (!t || !shown || (slug && t.slug !== slug) || dive.clear) return Promise.resolve(false);
       reset();
@@ -4808,7 +4850,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const mark = (link && every.find((m) => m.town === t && m.link === link)) || null;
       if (!up && !dive.on) resume = strayed && !visit ? { ...view } : null;
       visit = null;
-      if (!dive.on) dive.go({ slug: t.slug, mark });
+      if (!dive.on) dive.go({ slug: t.slug, mark, gentle });
       else {
         if (dive.back) dive.turn();
         dive.focus({ mark });
@@ -5090,7 +5132,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         // during the existing fade, so the two maps agree about the ground, scale and bearing.
         const flat = dive.above(toFlat);
         Object.assign(to, over0({ x: flat.x, z: flat.z, far: flat.dist }, flat.yaw, toFlat.pitch || flat.pitch), { free: 0 });
-        fly(FADE);
+        fly(FADE, false, flat.optical);
         if (flight) flight.low = true;
       }
       const mark = dive.clear && link ? every.find((m) => m.t === dive.slug && m.link === link) : null;
@@ -5188,13 +5230,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (!screen) {
         /* a move that was on its way to the old framing sets off again for this one from where it has got to */
         if (flight && Math.abs(to.dist - dist) + Math.abs(to.x - x) > 0.5) {
-          const { low, high, kept, secs, t, firstFrame } = flight;
-          fly(Math.max(INTO / 2, secs - t));
+          const { low, high, kept, secs, t, firstFrame, lensTo } = flight;
+          fly(Math.max(INTO / 2, secs - t), false, lensTo);
           if (flight) Object.assign(flight, { low, kept, firstFrame, high: high && [lerp(...high, ease(t / secs)), high[1]] });
         }
         return;
       }
       flight = null;
+      handoffLens = null;
       Object.assign(view, to);
       Object.assign(off, middle());
     },

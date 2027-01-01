@@ -398,13 +398,13 @@ test.describe("Community on the 3D map", () => {
 
   // A check of the reader's at Loughton station, well inside its town.
   const STATION = { lat: 51.6417, lon: 0.0555 };
-  const checked = (page, others = true) => page.evaluate(({ at, others }) => {
+  const checked = (page, others = true, at = STATION) => page.evaluate(({ at, others }) => {
     const log = others ? JSON.parse(localStorage.getItem("ff-community-local-v1") || "{}") : {};
     log["tree:999998"] = { id: "r3", status: "VERIFIED", ts: Date.now() - 30000, ...at, name: "A tree" };
     localStorage.setItem("ff-community-local-v1", JSON.stringify(log));
     communityMarksInvalidate();
     communityMarksChanged();
-  }, { at: STATION, others });
+  }, { at, others });
   const where = (page, at) => page.evaluate(({ lon, lat }) => {
     const [x, y] = placesMap3d.map.place(lon, lat);
     const { left, top } = placesMapStage().getBoundingClientRect();
@@ -467,16 +467,16 @@ test.describe("Community on the 3D map", () => {
   });
 
   // Community with Loughton raised among one pin of the reader's, at the station.
-  const raised = async (page) => {
+  const raised = async (page, at = STATION) => {
     await open(page, "/community", { engine: "real", history: [] });
     await expect(stage(page)).toHaveAttribute("data-mode", "forest", { timeout: 60000 });
-    await checked(page, false);
+    await checked(page, false, at);
     await expect.poll(() => town(page), { timeout: 90000 }).toBe("town:loughton");
     await resting(page);
     await expect.poll(() => page.evaluate(() => placesMap3d.map.monuments("loughton").length), { timeout: 60000 }).toBeGreaterThan(0);
   };
   // How the town is seen: from how far, and where the reader's check at the station is on the screen.
-  const look = async (page) => ({ dist: await page.evaluate(() => placesMap3d.map.state.dist), at: await where(page, STATION) });
+  const look = async (page, at = STATION) => ({ dist: await page.evaluate(() => placesMap3d.map.state.dist), at: await where(page, at) });
   // Buildings of the raised town that are painted, clear of the panel and of every pin: where each is tapped, and its page.
   const buildings = (page) => page.evaluate(() => {
     const box = placesMapStage().getBoundingClientRect();
@@ -488,13 +488,13 @@ test.describe("Community on the 3D map", () => {
       // The ones in the middle of what shows first: each is there whole.
       .sort((a, b) => Math.hypot(a.sx - box.width / 2, a.sy - box.height / 3) - Math.hypot(b.sx - box.width / 2, b.sy - box.height / 3));
   });
-  const backOnCommunity = async (page, before) => {
+  const backOnCommunity = async (page, before, anchor = STATION) => {
     await page.goBack();
     await expect(page).toHaveURL(/\/community$/);
     await expect.poll(() => town(page), { timeout: 60000 }).toBe("town:loughton");
     await resting(page);
-    await expect.poll(async () => Math.abs(Math.log((await look(page)).dist / before.dist)), { timeout: 30000 }).toBeLessThan(0.03);
-    const after = await look(page);
+    await expect.poll(async () => Math.abs(Math.log((await look(page, anchor)).dist / before.dist)), { timeout: 30000 }).toBeLessThan(0.03);
+    const after = await look(page, anchor);
     expect(Math.hypot(after.at[0] - before.at[0], after.at[1] - before.at[1])).toBeLessThan(12);
     expect((await pins(page)).length).toBe(1);
   };
@@ -515,33 +515,37 @@ test.describe("Community on the 3D map", () => {
     await backOnCommunity(page, before);
   });
 
-  test("a tap on a tree of the raised town opens the town's trees as on Explore, and Back returns to the raised town @desktop", async ({ page }) => {
+  test("a tap on woodland of the raised town opens its tree pointers, and Back returns to the raised town @desktop", async ({ page, isMobile }) => {
     test.slow();
-    await raised(page);
-    const before = await look(page);
-    // The first spot that the engine says is a tree.
-    const tree = await page.evaluate(() => {
+    // The tagged oak 18236 is inside the actual woodland, unlike the station's streets.
+    const anchor = { lat: 51.6532421, lon: 0.0544114 };
+    await raised(page, anchor);
+    const before = await look(page, anchor);
+    // Find exposed woodland ground using real tree coordinates, not the density or size of painted trees.
+    const wood = await page.evaluate(({ lat, lon }) => {
       const stageEl = placesMapStage();
       const box = stageEl.getBoundingClientRect();
       const canvas = stageEl.querySelector("canvas");
-      const marks = placesMap3d.map.spots();
       const pins = placesMapPinBoxes();
-      for (let y = 40; y < box.height; y += 9) {
-        for (let x = 12; x < box.width - 12; x += 9) {
-          if (document.elementFromPoint(box.left + x, box.top + y) !== canvas) continue;
-          if (marks.some(({ at, top }) => Math.abs(at[0] - x) < 50 && y > top[1] - 30 && y < at[1] + 30)) continue;
-          if (pins.some((pin) => x > pin.x - 12 && x < pin.x + pin.w + 12 && y > pin.y - 12 && y < pin.y + pin.h + 12)) continue;
-          canvas.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", clientX: box.left + x, clientY: box.top + y, bubbles: true }));
-          if (canvas.style.cursor === "pointer") return { x: box.left + x, y: box.top + y };
-        }
+      const candidates = state.trees.filter((tree) => Math.abs(tree.latitude - lat) < 0.002 && Math.abs(tree.longitude - lon) < 0.003);
+      for (const tree of candidates) {
+        const at = placesMap3d.map.place(tree.longitude, tree.latitude);
+        if (!at) continue;
+        const [x, y] = at;
+        if (document.elementFromPoint(box.left + x, box.top + y) !== canvas) continue;
+        if (pins.some((pin) => x > pin.x - 12 && x < pin.x + pin.w + 12 && y > pin.y - 12 && y < pin.y + pin.h + 12)) continue;
+        if (placesMap3d.map.hit(x, y)?.kind === "trees") return { x: box.left + x, y: box.top + y };
       }
       return null;
-    });
-    expect(tree).not.toBeNull();
-    await page.mouse.click(tree.x, tree.y);
-    await expect.poll(() => new URL(page.url()).pathname).toBe("/places/loughton/nearby/");
+    }, anchor);
+    expect(wood, "exposed woodland ground reachable from Community").not.toBeNull();
+    if (isMobile) await page.touchscreen.tap(wood.x, wood.y);
+    else await page.mouse.click(wood.x, wood.y);
+    await expect(page).toHaveURL(/\/places\/loughton\/nearby\/\?show=trees$/);
     await expect(stage(page)).toHaveAttribute("data-mode", "town");
-    await backOnCommunity(page, before);
+    await expect.poll(() => page.evaluate(() => placesMap3d.painted
+      .some((pin) => pin.itemType === "tree" && pin.items.some((tree) => tree.recordNumber != null)))).toBe(true);
+    await backOnCommunity(page, before, anchor);
   });
 
   test("a pin of the reader's keeps the tap from a building beneath it @desktop", async ({ page }) => {
