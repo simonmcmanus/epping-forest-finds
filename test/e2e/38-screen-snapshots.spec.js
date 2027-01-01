@@ -329,9 +329,18 @@ test("snapshot: usage analytics card on the map", async ({ page }) => {
     localStorage.removeItem("ff-track-v1");
     localStorage.setItem("ff-location-v1", "declined");
   });
-  await setup(page, "/nearby/search");
-  await expect(page.locator("#consentBanner")).toContainText("Help improve the map?");
+  // setup() deliberately hides all permission cards for ordinary map tests. This
+  // capture is of the card itself: allow the normal boot to show it.
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await gotoAndWaitForMap(page, "/nearby/search");
+  const card = page.locator("#consentBanner");
+  await expect(card).toContainText("Help improve the map?");
   await settle(page);
+  await expect(card).toBeVisible();
+  await expect(card).toBeInViewport({ ratio: 1 });
+  await expect(card.getByRole("button", { name: "Share usage data" })).toBeInViewport({ ratio: 1 });
+  await expect(card.getByRole("button", { name: "No thanks" })).toBeInViewport({ ratio: 1 });
   await expect(page).toHaveScreenshot("analytics-card.png", { fullPage: false });
 });
 
