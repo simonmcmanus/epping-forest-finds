@@ -138,6 +138,7 @@
 
   function tokenGroup(name) {
     if (/^--you-blue/.test(name)) return "Reader";
+    if (name === "--compass-north") return "Map controls";
     if (/status|^--ok-|warn|surface-warning|reported-amber|tint-ok|amber-line|moved-line|error-ink|recover-ink/.test(name)) return "Status";
     if (/^--walk-(map|route|crease)/.test(name)) return "Walk map";
     if (/^--tile-/.test(name) || /verified-green/.test(name)) return "Tile";
@@ -149,7 +150,7 @@
   function colours() {
     const names = rootTokenNames().filter((n) => !/-rgb$/.test(n));
     const values = readTokens(names);
-    const groups = new Map(["Surface", "Ink and lines", "Accent", "Status", "Tile", "Walk map", "Reader"].map((g) => [g, []]));
+    const groups = new Map(["Surface", "Ink and lines", "Accent", "Status", "Tile", "Walk map", "Reader", "Map controls"].map((g) => [g, []]));
     for (const name of names) {
       if (!COLOUR_VALUE.test(values.light[name]) && !COLOUR_VALUE.test(values.dark[name])) continue;
       groups.get(tokenGroup(name)).push(name);

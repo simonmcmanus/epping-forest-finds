@@ -114,7 +114,7 @@ test("a place's distance is measured from the town centre, in the app's own dist
   }
 });
 
-test("a place with a painting of its own has it on its row, and the rows round it keep the icon of their kind", () => {
+test("static town Nearby and category rows keep their category icons, even for painted places", () => {
   const rows = cardsHtml(readPage(TOWNS.find(({ slug }) => slug === "walthamstow"), CATEGORIES.find(({ slug }) => slug === "history")));
   const icon = (name) => {
     const row = rows.find((card) => decode(/class="nearest-name">([^<]*)</.exec(card)[1]).startsWith(name));
@@ -123,10 +123,15 @@ test("a place with a painting of its own has it on its row, and the rows round i
     assert.ok(fs.existsSync(path.join(ROOT, src)), `${name}: ${src} is a picture we ship`);
     return src;
   };
-  assert.equal(icon("The Water House"), "data/icons/places/william-morris-gallery.webp");
-  assert.equal(icon("The Ancient House"), "data/icons/places/ancient-house.webp");
+  assert.equal(icon("The Water House"), "data/icons/landmark-museum.png");
+  assert.equal(icon("The Ancient House"), "data/icons/historic.png");
   const plaque = icon("Blue Plaque: Winns Terrace");
   assert.ok(!plaque.startsWith("data/icons/places/"), `a plaque keeps its own sign, not ${plaque}`);
+  const loughton = cardsHtml(readPage(TOWNS.find(({ slug }) => slug === "loughton"), CATEGORIES.find(({ slug }) => slug === "pubs")));
+  const pub = loughton.find((card) => card.includes("The Plume of Feathers"));
+  assert.ok(pub, "Plume of Feathers is present in server-rendered Loughton pubs");
+  assert.match(pub, /src="data\/icons\/beer\.png"[^>]*alt=""/, "decorative category icon, with the pub name already written in the row");
+  assert.doesNotMatch(pub, /data\/icons\/places\//, "no venue painting in a Nearby card");
 });
 
 test("a place row shows no street address: name, distance and category only", () => {

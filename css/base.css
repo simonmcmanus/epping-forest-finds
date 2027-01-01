@@ -94,6 +94,7 @@
   --current-ink: #806100;
   --current-soft: #fff8e7;
   --status-error: #b34733;
+  --compass-north: #b9483d; /* map north needle, not a status or travel direction */
   /* Transport's own colours, as the 3D map paints them: the Central line and London buses red, the Overground orange. */
   --line-central: #dc241f; --line-overground: #ee7c10; --bus-red: #dc241f; --bus-red-ink: #ffffff;
   --roundel-bar: #0019a8;
@@ -279,6 +280,7 @@
   --current-ink: #f0c85a;
   --current-soft: #3a3114;
   --status-error: #ff8f7a;
+  --compass-north: #ef796a;
   --paper: #111417;
   --panel: #1c2025;
   --tile-accent-rgb: 96, 184, 129;

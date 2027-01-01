@@ -3,7 +3,7 @@
 // town shows the way. The journeys use a stand-in engine where it is what the app asks of it that counts, and the real one for
 // what the reader sees. Headless Chromium draws in software, so these set window.__placesMap3dForce.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, waitForUiToSettle, waitForFrames, settleMapIconsAndDraw, steadyConnection } = require("./helpers");
+const { skipOnboarding, mockCowApi, waitForUiToSettle, waitForFrames, settleMapIconsAndDraw, steadyConnection, tapCanvasPoint } = require("./helpers");
 const FAKE_ENGINE = require("./fixtures/fake-places-map");
 
 const ENGINE = /\/js\/places-map-3d\.js/;
@@ -22,6 +22,7 @@ test.use({ geolocation: HERE, permissions: ["geolocation"], deviceScaleFactor: 1
 
 const stage = (page) => page.locator("#placesMapStage");
 const button = (page) => page.locator("#recentreMapButton");
+const modeButton = (page) => page.locator("#mapModeButton");
 const offer = (page) => page.getByRole("button", { name: "Navigate in 3D" });
 const flat = (page) => page.getByRole("button", { name: "Back to the flat map" });
 const calls = (page) => page.evaluate(() => window.__fake3d.calls.slice());
@@ -29,7 +30,13 @@ const toggle = (page) => page.getByRole("checkbox", { name: /3D navigation/ });
 const mode = (page) => page.evaluate(() => placesMap3d.mode);
 const goTo = (page, path) => page.evaluate((href) => navigateInApp(href), path);
 
-async function open(page, path, { engine = "fake", on = true, hold = false, community = true, drawn = false, unseen = false, arrival = null } = {}) {
+async function open(page, path, { engine = "fake", on = true, hold = false, community = true, drawn = false, unseen = false, arrival = null, view = "always" } = {}) {
+  // The existing manual-navigation journeys start from an explicitly chosen static 3D look.
+  // Fresh Auto and actual one-tap navigation are exercised separately below.
+  if (view === "always") await page.addInitScript(() => {
+    if (!sessionStorage.getItem("test-3d-choice") && localStorage.getItem("ff-3d-off-v1") === null) localStorage.setItem("ff-3d-off-v1", "0");
+    sessionStorage.setItem("test-3d-choice", "1");
+  });
   await skipOnboarding(page);
   await mockCowApi(page);
   await page.route("**/api/features*", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community }) }));
@@ -120,7 +127,7 @@ const isFlat = (page) => expect(stage(page)).toHaveAttribute("data-mode", "hidde
 // The close view of a place that is only looked at: the 3D map, with no navigation and so no way back to a flat one.
 const closeUp = async (page) => {
   await navigating3d(page);
-  await expect(flat(page)).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => nav3dOn())).toBe(false);
 };
 const rested = (page) => page.waitForFunction(() => { const { map } = placesMap3d; return Boolean(map?.state) && map.state.fade === 1 && !map.state.moving && map.state.led; }, null, { timeout: 30_000, polling: 100 });
 // A finger or the mouse moves the 3D map.
@@ -150,15 +157,316 @@ const painted = async (page, { led = true } = {}) => {
 const bearingUp = (page) => page.evaluate(() => Math.round((360 - navigationMapRotationDegrees()) % 360 + 360) % 360);
 const camera = (page) => page.evaluate(() => ({ ...state.viewport }));
 
+test("map controls stay individually tappable and keyboard navigation works on a raised town", async ({ page }) => {
+  await open(page, "/places/loughton/", { engine: "real", drawn: true });
+  await page.waitForFunction(() => {
+    const map = placesMap3d.map;
+    return map?.bearing != null && map.state.fade === 1 && !map.state.moving;
+  }, null, { timeout: 60_000 });
+  await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
+  const control = async (id) => {
+    const el = page.locator(id);
+    await expect(el).toBeVisible();
+    expect(await el.evaluate((node) => {
+      const { left, top, width, height } = node.getBoundingClientRect();
+      return width >= 44 && height >= 44 && node.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+    }), id + " receives its own tap").toBe(true);
+  };
+  await control("#recentreMapButton");
+  await control("#northButton");
+  await expect(page.locator("#northButton .north-letter")).toHaveText("N");
+  await expect.poll(() => page.evaluate(() => {
+    const m = new DOMMatrix(getComputedStyle(els.northButton.firstElementChild).transform);
+    return Math.abs(shortestCompassDelta(Math.atan2(m.b, m.a) * 180 / Math.PI, placesMap3d.map.bearing));
+  })).toBeLessThan(0.6);
+  await control("#mapModeButton");
+  await control("#mapZoomIn");
+  await control("#mapZoomOut");
+  await page.locator("#northButton").click();
+  await expect.poll(() => page.evaluate(() => Math.abs((placesMap3d.map.bearing + 180) % 360 - 180))).toBeLessThan(0.6);
+  await expect(page.locator("#northButton")).toBeHidden();
+  const distance = await page.evaluate(() => placesMap3d.map.state.dist);
+  await page.locator("#mapZoomIn").click();
+  await expect.poll(() => page.evaluate(() => placesMap3d.map.state.dist)).toBeLessThan(distance * 0.95);
+  await page.waitForFunction(() => !placesMap3d.map.state.moving);
+  await control("#walkBackButton");
+  await control("#recentreMapButton");
+  const centre = await page.evaluate(() => placesMap3d.map.state.at);
+  await page.locator(".map-stage").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => page.evaluate(([x, z]) => Math.hypot(placesMap3d.map.state.at[0] - x, placesMap3d.map.state.at[1] - z), centre)).toBeGreaterThan(0.01);
+  await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
+  await page.locator("#mapModeButton").click();
+  await isFlat(page);
+  await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
+  await expect(page.locator("#mapModeButton")).toHaveAccessibleName("Show 3D map");
+  await control("#mapZoomIn");
+  const flatScale = (await camera(page)).scale;
+  await page.locator("#mapZoomIn").click();
+  await expect.poll(async () => (await camera(page)).scale).toBeGreaterThan(flatScale * 1.1);
+  await page.waitForFunction(() => !state.viewportAnimationTo);
+  const flatCentre = await camera(page);
+  await page.locator(".map-stage").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(async () => Math.abs((await camera(page)).tx - flatCentre.tx)).toBeGreaterThan(8);
+  await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
+  await page.locator("#mapModeButton").click();
+  await expect(stage(page)).toHaveAttribute("data-mode", "town", { timeout: 30_000 });
+});
+
+test("GPS outside a raised town centres the same town panel on the flat renderer", async ({ page }) => {
+  await open(page, "/places/epping/", { engine: "real", drawn: true });
+  await page.waitForFunction(() => placesMap3d.map?.bearing != null && placesMap3d.map.state.fade === 1 && !placesMap3d.map.state.moving, null, { timeout: 60_000 });
+  await expect(page.locator("#inspectorTitle")).toHaveText("Epping");
+  const href = page.url();
+  const preference = await page.evaluate(() => map3dPreferenceAlways());
+  await page.locator("#recentreMapButton").click();
+  await isFlat(page);
+  await expect(page.locator("#inspectorTitle")).toHaveText("Epping");
+  expect(page.url()).toBe(href);
+  expect(await page.evaluate(() => map3dPreferenceAlways())).toBe(preference);
+  await expect.poll(() => page.evaluate(() => {
+    const p = worldToScreen(state.userLocation.point), r = bestVisibleCanvasRect();
+    return Math.hypot(p.x - (r.x + r.width / 2), p.y - (r.y + r.height / 2)) / r.width;
+  })).toBeLessThan(0.25);
+  await expect(page.locator("#mapModeButton")).toBeVisible();
+});
+
+test("without a GPS fix the map does not ask until the actual location control is pressed", async ({ page, context }) => {
+  await context.clearPermissions();
+  await page.addInitScript((here) => {
+    localStorage.setItem("ff-location-v1", "declined");
+    window.__gpsRequests = 0;
+    window.__gpsFix = false;
+    Object.defineProperty(navigator, "geolocation", { configurable: true, value: {
+      getCurrentPosition(onFix, onError) {
+        window.__gpsRequests++;
+        if (window.__gpsFix) onFix({ coords: here, timestamp: Date.now() });
+        else onError({ code: 1, message: "Permission denied" });
+      },
+      watchPosition() { return 1; },
+      clearWatch() {},
+    }});
+    const query = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = (options) => options.name === "geolocation" ? Promise.resolve({ state: "prompt" }) : query(options);
+  }, HERE);
+  await open(page, "/nearby?show=pubs", { view: "auto", on: null });
+  const gps = page.getByRole("button", { name: "Use GPS to show my location" }).and(page.locator("#recentreMapButton"));
+  await expect(gps).toBeVisible();
+  expect(await page.evaluate(() => window.__gpsRequests)).toBe(0);
+  await gps.click();
+  await expect.poll(() => page.evaluate(() => window.__gpsRequests)).toBe(1);
+  await expect(gps).toBeVisible();
+  await expect(page.locator("#inspectorTitle")).toHaveText("Pubs & bars");
+  expect(await page.evaluate(() => state.selected)).toBeNull();
+
+  // A subsequent deliberate place tap is still not permission to request GPS.
+  // With permission denied, the list is based on the High Beach fallback, not the granted Loughton fix.
+  const fallbackPub = "Kings Oak Hotel (2009)";
+  await page.locator('#inspectorBody [data-overview-type="landmark"]').filter({ hasText: fallbackPub }).first().click();
+  await expect(page.locator("#inspectorTitle")).toHaveText(fallbackPub);
+  expect(await page.evaluate(() => window.__gpsRequests)).toBe(1);
+  const depth = await page.evaluate(() => navDepth());
+  await page.evaluate(() => { window.__gpsFix = true; });
+  await gps.click();
+  await expect.poll(() => page.evaluate(() => window.__gpsRequests)).toBe(2);
+  await expect.poll(() => page.evaluate(() => [hasRealLocation(), Boolean(history.state?.ffTapDirections), navDepth(), nav3d.key])).toEqual([true, true, depth, ""]);
+  await expect(page.locator("#inspectorTitle")).toHaveText(fallbackPub);
+});
+
+test("the Saved for offline notice leaves accessible map controls tappable", async ({ page }) => {
+  await open(page, "/nearby?show=pubs", { view: "auto", on: null });
+  await page.waitForFunction(() => !els.recentreMapButton.hidden);
+  await settleMapIconsAndDraw(page);
+  await waitForUiToSettle(page);
+  await page.evaluate(() => {
+    localStorage.removeItem(OFFLINE_SAVED_TOAST_KEY);
+    showOfflineSavedToastOnce();
+  });
+  const banner = page.locator("#offlineSavedBanner");
+  await expect(banner).toBeVisible();
+  const overlaps = await page.evaluate(() => {
+    const B = document.getElementById("offlineSavedBanner").getBoundingClientRect();
+    return ["recentreMapButton", "northButton", "mapModeButton", "mapZoomIn", "mapZoomOut"].flatMap(id => {
+      const el = document.getElementById(id), b = el.getBoundingClientRect();
+      if (!b.width || !b.height) return [];
+      const hit = el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
+      const overlap = b.left < B.right && B.left < b.right && b.top < B.bottom && B.top < b.bottom;
+      return hit && !overlap ? [] : [id];
+    });
+  });
+  expect(overlaps).toEqual([]);
+  await banner.locator("button").click();
+  await expect(banner).toBeHidden();
+});
+
+test.describe("Location tap directions", () => {
+  test.beforeEach(async ({ page }) => {
+    // The selection and route tests have no dependency on live departure calls.
+    await page.route("**/.netlify/functions/transport-departures?**", (route) => route.fulfill({ json: { departures: [] } }));
+  });
+  async function assertPubPointer(page) {
+    // Observe the actual overlay paint, for precisely this landmark. The page's own image stays in
+    // the heading, distinct from the beer glyph drawn in the pointer on either renderer.
+    const sources = () => page.evaluate((href) => {
+      const found = [];
+      const landmark = drawLandmarkIcon, image = drawPngMapIcon, read = getMapImage;
+      let pub = false;
+      window.drawLandmarkIcon = function (ctx, place, ...args) { const before = pub; pub = placePagePath(place) === href; try { return landmark(ctx, place, ...args); } finally { pub = before; } };
+      window.drawPngMapIcon = function (ctx, src, ...args) { if (pub) found.push(src); return image(ctx, src, ...args); };
+      window.getMapImage = function (src) { if (pub && src.includes("/places/")) found.push(src); return read(src); };
+      try { drawOverlay(); } finally { window.drawLandmarkIcon = landmark; window.drawPngMapIcon = image; window.getMapImage = read; }
+      return [...new Set(found)];
+    }, PUB.page);
+    await expect.poll(sources, { message: "actual pub pointer uses beer, never its individual building painting" }).toEqual(["data/icons/beer.png"]);
+    await expect(page.locator("#inspectorTitleEmoji img").first()).toHaveAttribute("src", /data\/icons\/places\/pub-plume-of-feathers\.webp/);
+  }
+  async function assertPicked(page, depth, in3d) {
+    await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
+    await expect(page).toHaveURL(new RegExp(PUB.page));
+    await expect.poll(() => page.evaluate(() => ({ depth: navDepth(), walking: history.state?.ffWalk, key: nav3d.key, automatic: nav3d.automatic }))).toEqual({ depth: depth + 1, walking: true, key: in3d ? await page.evaluate(() => nav3dKeyOf()) : "", automatic: in3d });
+    await routed(page);
+    if (in3d) await navigating3d(page);
+    else await isFlat(page);
+    await expect(page.getByRole("button", { name: /^Start walking there, / })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Recentre directions, / })).toBeVisible();
+  }
+  for (const view of ["auto", "always"]) {
+    test(`${view}: tapping a 3D town location starts directions and Back is one step`, async ({ page }) => {
+      await open(page, "/places/loughton/nearby/", { view, on: null });
+      await expect(stage(page)).toHaveAttribute("data-mode", "town");
+      await page.waitForFunction(() => canGuideToPlaces());
+      const depth = await page.evaluate(() => navDepth());
+      // A real renderer supplies this event after hit testing the building. This stand-in
+      // exercises that same host entry point (the fake canvas has no real buildings).
+      await page.evaluate((link) => window.__fake3d.host.onOpen({ kind: "place", slug: "loughton", link }), PUB.page);
+      await assertPicked(page, depth, view === "always");
+      await page.goBack();
+      await expect(page).toHaveURL(/\/places\/loughton\/nearby\/$/);
+      await expect(stage(page)).toHaveAttribute("data-mode", "town");
+      expect(await page.evaluate(() => nav3d.key)).toBe("");
+      await page.goForward();
+      await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
+      await isFlat(page);
+      expect(await page.evaluate(() => nav3d.key)).toBe("");
+    });
+  }
+  for (const back of ["browser", "in-app"]) test(`Auto: tapping Nearby's place row starts 2D directions with phone-driven perspective and ${back} Back restores its category`, async ({ page }) => {
+    await open(page, "/nearby?show=pubs", { view: "auto", on: null });
+    await page.waitForFunction(() => canGuideToPlaces());
+    const depth = await page.evaluate(() => navDepth());
+    await page.locator('#inspectorBody [data-overview-type="landmark"]').filter({ hasText: PUB.name }).first().click();
+    await assertPicked(page, depth, false);
+    // The ordinary canvas can still be tilted, independently of the full textured renderer.
+    const lift = (beta) => page.evaluate((b) => {
+      window.dispatchEvent(Object.assign(new Event("deviceorientation"), { alpha: null, beta: b, gamma: 0 }));
+    }, beta);
+    await lift(55);
+    await expect.poll(() => page.evaluate(() => state.renderedTiltRotateXDeg)).toBeGreaterThan(55);
+    await isFlat(page);
+    await routed(page);
+    expect(await page.evaluate(() => [nav3d.key, navDepth(), Boolean(history.state?.ffWalk)])).toEqual(["", depth + 1, true]);
+    await lift(0);
+    await expect.poll(() => page.evaluate(() => state.renderedTiltRotateXDeg)).toBe(0);
+    await isFlat(page);
+    if (back === "browser") await page.goBack();
+    else await page.locator("#inspectorBack").click();
+    await expect(page).toHaveURL(/\/nearby\?show=pubs$/);
+    await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
+    await expect.poll(() => page.evaluate(() => [...state.overviewFilters])).toEqual(["pubs"]);
+    await expect(page.locator("#inspectorTitle")).toContainText("Pubs & bars");
+  });
+  test("a deliberate Settings change applies to the same active route when returning, without another history step", async ({ page }, testInfo) => {
+    await open(page, "/nearby?show=pubs", { view: "auto", on: null });
+    await page.waitForFunction(() => canGuideToPlaces());
+    const depth = await page.evaluate(() => navDepth());
+    const row = page.locator('#inspectorBody [data-overview-type="landmark"]').filter({ hasText: PUB.name }).first();
+    await expect(row.locator(".nearest-icon img")).toHaveAttribute("src", "data/icons/beer.png");
+    await expect(row.locator(".nearest-icon img")).toHaveAttribute("alt", "");
+    await expect(row).toContainText(PUB.name);
+    await row.click();
+    await assertPicked(page, depth, false);
+    await assertPubPointer(page);
+    if (process.env.FF_NAV_PREVIEW) await page.screenshot({ path: testInfo.outputPath("auto-navigation.png") });
+    await page.locator("#settingsToggle").click();
+    await page.locator('input[name="settingsMap3d"][value="always"]').check();
+    await page.goBack();
+    await assertPicked(page, depth, true);
+    await assertPubPointer(page);
+    await page.locator("#settingsToggle").click();
+    await page.locator('input[name="settingsMap3d"][value="auto"]').check();
+    await page.goBack();
+    await assertPicked(page, depth, false);
+    // History traversal away and back is no new permission or request to resume 3D.
+    await page.goBack();
+    await page.goForward();
+    await isFlat(page);
+    expect(await page.evaluate(() => nav3d.key)).toBe("");
+  });
+  test("Always with 3D navigation disabled: tapping a Search result starts flat directions", async ({ page }) => {
+    await open(page, "/nearby/search", { view: "always", on: false });
+    await page.waitForFunction(() => canGuideToPlaces());
+    await page.locator("#mapSearchInput").fill(PUB.name);
+    const depth = await page.evaluate(() => navDepth());
+    await page.locator('#inspectorBody [data-search-type="landmark"]').filter({ hasText: PUB.name }).first().click();
+    await assertPicked(page, depth, false);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/nearby\/search/);
+  });
+  test("Always: tapping a flat map pin starts 3D navigation", async ({ page }) => {
+    await open(page, "/nearby?show=pubs", { view: "always", on: null });
+    await page.waitForFunction(() => canGuideToPlaces());
+    await waitForUiToSettle(page);
+    // Find the actual hit-tested marker, not a synthetic call to the selection handler.
+    const pin = await page.evaluate((pagePath) => {
+      const item = state.landmarks.find((p) => placePagePath(p) === pagePath);
+      if (!item) return null;
+      stopViewportAnimation();
+      fitToPoints([item.point], false, { animate: false, focusVisibleArea: true });
+      draw();
+      const size = MAP_PNG_ICON_SIZE * pixelRatio() * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED;
+      const marker = buildMapMarkers(activeIconLookup(), worldToScreen).find((mark) => mark.items.length === 1 && mark.items[0] === item);
+      if (!marker) return null;
+      const pt = { x: marker.screenPt.x, y: marker.screenPt.y - size * 0.416 };
+      return findHit(pt, screenToWorld(pt.x, pt.y))?.item === item ? pt : null;
+    }, PUB.page);
+    expect(pin, "actual unclustered pub marker is hit-testable").not.toBeNull();
+    const depth = await page.evaluate(() => navDepth());
+    await tapCanvasPoint(page, pin);
+    await assertPicked(page, depth, true);
+  });
+  test("a location tapped without a fix shows details and does not ask for location", async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-location-v1", "denied");
+      const query = navigator.permissions.query.bind(navigator.permissions);
+      navigator.permissions.query = (what) => what?.name === "geolocation" ? Promise.resolve({ state: "denied", onchange: null }) : query(what);
+      window.__positionAsks = 0;
+      navigator.geolocation.getCurrentPosition = () => { window.__positionAsks += 1; };
+      navigator.geolocation.watchPosition = () => { window.__positionAsks += 1; return 1; };
+    });
+    await open(page, "/places/loughton/", { view: "auto", on: null });
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    const before = await page.evaluate(() => window.__positionAsks);
+    await page.evaluate((link) => window.__fake3d.host.onOpen({ kind: "place", slug: "loughton", link }), PUB.page);
+    await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
+    await isFlat(page);
+    await page.evaluate(() => window.dispatchEvent(Object.assign(new Event("deviceorientation"), { alpha: null, beta: 55, gamma: 0 })));
+    await expect.poll(() => page.evaluate(() => state.tiltBetaSensor)).toBe(55);
+    // A pitch reading alone, without a position, cannot tilt the 2D camera.
+    expect(await page.evaluate(() => [hasRealLocation(), tiltActive(), state.renderedTiltRotateXDeg, Boolean(history.state?.ffWalk), nav3d.key, window.__positionAsks])).toEqual([false, false, 0, false, "", before]);
+    await expect(page.getByRole("button", { name: /Use my location/ })).toBeVisible();
+  });
+});
+
 test.describe("3D navigation", () => {
   test("is on under 3D view for everyone who never touched it, goes with 3D view, and stays off once switched off @desktop", async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(window, "__FF_DEV_TOOLS_ALLOWED__", { value: false, writable: false }));
-    await open(page, "/settings", { on: null, community: false });
+    await open(page, "/settings", { on: null, community: false, view: "auto" });
     await expect(toggle(page)).toBeChecked();
     await expect(page.locator("#settingsNav3dRow")).not.toContainText("Beta");
-    await page.getByRole("checkbox", { name: /3D view/ }).click();
+    await page.locator('input[name="settingsMap3d"][value="off"]').check();
     await expect(toggle(page)).toBeHidden();
-    await page.getByRole("checkbox", { name: /3D view/ }).click();
+    await page.locator('input[name="settingsMap3d"][value="auto"]').check();
     await toggle(page).click();
     await page.reload();
     await loaded(page);
@@ -203,14 +511,15 @@ test.describe("3D navigation", () => {
     await openPub(page);
     await isFlat(page);
     await expect(offer(page)).toHaveText("3D");
-    await expect(button(page)).not.toHaveAttribute("aria-pressed", /.*/);
-    const size = await button(page).boundingBox();
+    await expect(modeButton(page)).not.toHaveAttribute("aria-pressed", /.*/);
+    await expect(button(page)).toHaveAttribute("aria-pressed", "true");
+    const size = await modeButton(page).boundingBox();
     expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(44);
-    await button(page).focus();
+    await modeButton(page).focus();
     await page.keyboard.press("Enter");
     await navigating3d(page);
     expect((await calls(page)).at(-1)).toBe(`visit:${PUB.page}`);
-    await expect(flat(page)).toHaveText("Flat");
+    await expect(flat(page)).toHaveText("2D");
     await expect(flat(page)).toBeFocused();
     await expect(page.locator("#walkBackButton")).toBeHidden();
     await page.keyboard.press("Enter");
@@ -260,14 +569,14 @@ test.describe("3D navigation", () => {
   test("while 3D is made ready the flat map stays usable and the button is busy, and choosing another place cancels it", async ({ page }) => {
     await openPub(page, { hold: true });
     await offer(page).click();
-    await expect(button(page)).toHaveAttribute("aria-busy", "true");
-    await expect(button(page).locator(".walk-chip-spinner")).toBeVisible();
+    await expect(modeButton(page)).toHaveAttribute("aria-busy", "true");
+    await expect(modeButton(page).locator(".walk-chip-spinner")).toBeVisible();
     await isFlat(page);
     await expect(page.locator(".places-map-still")).toHaveCount(0);
     // The engine is in and making the town when the reader goes elsewhere.
     await page.waitForFunction(() => Boolean(window.__fake3d));
     await goTo(page, "/find/gunmakers-arms/");
-    await expect(button(page)).not.toHaveAttribute("aria-busy", /.*/);
+    await expect(modeButton(page)).not.toHaveAttribute("aria-busy", /.*/);
     await page.evaluate(() => window.__fake3d.finish());
     await waitForFrames(page, 10);
     // The other place is only looked at: the wait did not turn into navigation to it.
@@ -279,7 +588,7 @@ test.describe("3D navigation", () => {
   test("once made ready it goes into 3D in one move", async ({ page }) => {
     await openPub(page, { hold: true });
     await offer(page).click();
-    await expect(button(page)).toHaveAttribute("aria-busy", "true");
+    await expect(modeButton(page)).toHaveAttribute("aria-busy", "true");
     await page.waitForFunction(() => Boolean(window.__fake3d));
     await page.evaluate(() => window.__fake3d.finish());
     await navigating3d(page);
@@ -475,6 +784,19 @@ test.describe("3D navigation on the real 3D map", () => {
     await expect.poll(async () => around(await yaw(page) + Math.PI / 2)).toBeLessThan(0.05);
     await face(page, 180);
     await expect.poll(async () => around(await yaw(page) + Math.PI)).toBeLessThan(0.05);
+    // Even when already facing due north, the compass is available to lock north without stopping the route.
+    await face(page, 0);
+    await expect.poll(() => page.evaluate(() => Math.abs(shortestCompassDelta(placesMap3d.map.bearing, 0)))).toBeLessThan(0.2);
+    await expect.poll(() => page.evaluate(() => placesMap3d.map.canFollowHeading)).toBe(true);
+    await expect(page.getByRole("button", { name: "Face north", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Face north" }).click();
+    await face(page, 180);
+    await expect.poll(() => page.evaluate(() => Math.abs(shortestCompassDelta(state.compassHeading, 180)))).toBeLessThan(1);
+    await expect.poll(async () => around(await yaw(page))).toBeLessThan(0.05);
+    expect(await page.evaluate(() => [placesMap3d.map.northLocked, placesMap3d.map.state.led, Boolean(nav3d.key)])).toEqual([true, true, true]);
+    await page.getByRole("button", { name: "Follow phone heading" }).click();
+    await expect.poll(async () => around(await yaw(page) + Math.PI)).toBeLessThan(0.05);
+    expect(await page.evaluate(() => placesMap3d.map.state.led)).toBe(true);
     const before = await you(page);
     const ground = await page.evaluate(([latitude, longitude]) => placesMap3d.map.place(longitude, latitude), [PUB.latitude, PUB.longitude]);
     await walkTo(page, context, at(51.6547, 0.0653));
@@ -487,7 +809,8 @@ test.describe("3D navigation on the real 3D map", () => {
     await drag(page, isMobile);
     const back = page.getByRole("button", { name: "Back to route" });
     await expect(back).toBeVisible();
-    await expect(page.locator("#walkBackButton")).toBeHidden();
+    await expect(page.locator("#walkBackButton")).toBeVisible();
+    await expect(button(page)).toBeVisible();
     await back.click();
     await expect(flat(page)).toBeVisible();
 
@@ -533,11 +856,11 @@ test.describe("3D navigation on the real 3D map", () => {
       const there = await page.evaluate(() => placesMap3d.map.state.dist);
       await watch(page);
       const busy = await page.evaluate(() => new Promise((done) => {
-        els.recentreMapButton.click();
+        document.getElementById("mapModeButton").click();
         let n = 0;
         const frame = () => {
           if ((n += 1) < 3) requestAnimationFrame(frame);
-          else { els.recentreMapButton.click(); done(els.recentreMapButton.getAttribute("aria-busy")); }
+          else { document.getElementById("mapModeButton").click(); done(document.getElementById("mapModeButton").getAttribute("aria-busy")); }
         };
         requestAnimationFrame(frame);
       }));
@@ -559,8 +882,14 @@ test.describe("3D navigation on the real 3D map", () => {
       expect(entries.map((entry) => entry.app), "from the flat map").toEqual(["hidden"]);
       if (compass) expect(entries[0].fade, "faded right off").toBe(0);
       expect(pairs(within).filter(([now, was]) => now.fade < was.fade), "it only fades in").toEqual([]);
-      expect(pairs(within).filter(([now, was]) => now.dist > was.dist * 1.01), "the camera only comes nearer").toEqual([]);
-      expect(await page.evaluate(() => placesMap3d.map.state.dist) / there).toBeCloseTo(1, 1);
+      const finalDistance = await page.evaluate(() => placesMap3d.map.state.dist);
+      // The old whole-town starting shot always zoomed in. The actual flat route can be closer
+      // than the 3D framing, so require the same unbroken move toward the real endpoint in either direction.
+      const firstDistance = within[0].dist;
+      const nearer = finalDistance <= firstDistance;
+      expect(pairs(within).filter(([now, was]) => nearer ? now.dist > was.dist * 1.01 : now.dist < was.dist / 1.01), "one move toward the final framing").toEqual([]);
+      expect(within.filter(frame => frame.dist < Math.min(firstDistance, finalDistance) / 1.01 || frame.dist > Math.max(firstDistance, finalDistance) * 1.01), "no overshoot or intermediate wider shot").toEqual([]);
+      expect(finalDistance / there).toBeCloseTo(1, 1);
     });
   }
 
@@ -588,7 +917,7 @@ test.describe("3D navigation on the real 3D map", () => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await offer(page).click();
     await rested(page);
-    await page.evaluate(() => { for (let i = 0; i < 3; i += 1) els.recentreMapButton.click(); });
+    await page.evaluate(() => { for (let i = 0; i < 3; i += 1) document.getElementById("mapModeButton").click(); });
     await isFlat(page);
     await waitForUiToSettle(page);
     await isFlat(page);
@@ -650,7 +979,7 @@ test.describe("3D navigation screens", () => {
   test("snapshot: a place, 3D being made ready", async ({ page }) => {
     await openPub(page, { hold: true });
     await offer(page).click();
-    await expect(button(page)).toHaveAttribute("aria-busy", "true");
+    await expect(modeButton(page)).toHaveAttribute("aria-busy", "true");
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("3d-nav-waiting.png");
   });
@@ -699,7 +1028,7 @@ test.describe("3D navigation screens", () => {
     await walkTo(page, context, at(51.698, 0.082));
     await isFlat(page);
     await glided(page);
-    await expect(page.getByRole("button", { name: "Stop 3D navigation" })).toHaveText("Stop 3D");
+    await expect(page.getByRole("button", { name: "Stop 3D navigation" })).toHaveText("2D");
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("3d-nav-stop.png");
@@ -820,4 +1149,269 @@ test.describe("what 3D navigation costs, and the trees round the walker", () => 
     expect(rate, "it is drawn as they walk").toBeGreaterThan(5);
     expect(rate, "and no oftener than about thirty times a second").toBeLessThan(36);
   });
+});
+
+test.describe("Camera handoff continuity", () => {
+  // Use the actual renderer and real route, with movement enabled. Sampling three fixed landmarks says
+  // where the two pictures disagree, independently of their different illustration styles.
+  const watchGround = page => page.evaluate((points) => {
+    window.__handoffTrace = [];
+    window.__handoffStart = performance.now();
+    window.__handoffRunning = true;
+    const sample = () => {
+      if (!window.__handoffRunning) return;
+      const s = placesMap3d;
+      const stage = document.getElementById("placesMapStage");
+      const canvas = stage.querySelector("canvas");
+      const fade = canvas && canvas.style.visibility !== "hidden" && stage.dataset.mode !== "hidden" ? Number(canvas.style.opacity || "0") : 0;
+      const still = stage.querySelector(".places-map-still img.is-there");
+      const dpr = pixelRatio();
+      const flat = points.map(([lon, lat]) => { const p = worldToScreen(projectLonLat(lon, lat)); return [p.x / dpr, p.y / dpr]; });
+      const lens = s.map && s.mode !== "hidden" ? s.map.lens : null;
+      const raised = s.map && fade > 0 ? points.map(([lon, lat]) => s.map.place(lon, lat)) : null;
+      window.__handoffTrace.push({
+        t: performance.now() - window.__handoffStart, mode: stage.dataset.mode, fade, melted: s.map?.melted || 0,
+        flat, raised, yaw: lens?.yaw, scale: lens?.scale,
+        heading: navigationMapRotationDegrees(), flatScale: state.viewport.scale,
+        moving: Boolean(state.viewportAnimationFrame), cover: placesMapCovering(),
+        backCanvas: (els.canvas.width > 0 && els.canvas.height > 0 && getComputedStyle(els.canvas).visibility !== "hidden") || Boolean(still?.naturalWidth),
+      });
+      requestAnimationFrame(sample);
+    };
+    sample();
+  }, [[HERE.longitude, HERE.latitude], [PUB.longitude, PUB.latitude], [PUB.longitude - 0.0007, PUB.latitude + 0.0002]]);
+  const stopWatching = page => page.evaluate(() => { window.__handoffRunning = false; return window.__handoffTrace; });
+  const error = (f) => Math.max(...f.flat.map((p, i) => Math.hypot(p[0] - f.raised[i][0], p[1] - f.raised[i][1])));
+  const ratio = (f) => Math.hypot(f.raised[0][0] - f.raised[1][0], f.raised[0][1] - f.raised[1][1]) / Math.hypot(f.flat[0][0] - f.flat[1][0], f.flat[0][1] - f.flat[1][1]);
+  const valid = f => f.raised && f.raised.every(p => p && p.every(Number.isFinite));
+  const summary = frames => {
+    const overlap = frames.filter(f => valid(f) && f.fade > 0 && (f.fade < 1 || f.mode === "falling"));
+    const steps = frames.slice(1).flatMap((f, i) => {
+      const prev = frames[i];
+      if (!valid(prev) || !valid(f) || prev.mode !== f.mode) return [];
+      return f.raised.map((p, k) => Math.hypot(p[0] - prev.raised[k][0], p[1] - prev.raised[k][1]));
+    });
+    return {
+      frames: frames.length, maxGroundStep: Math.max(0, ...steps), blankFrames: frames.filter(f => !f.backCanvas && (!f.raised || !f.fade)).length,
+      first: overlap[0] && { t: overlap[0].t, mode: overlap[0].mode, fade: overlap[0].fade, melted: overlap[0].melted, error: error(overlap[0]), ratio: ratio(overlap[0]) },
+      last: overlap.at(-1) && { t: overlap.at(-1).t, mode: overlap.at(-1).mode, fade: overlap.at(-1).fade, melted: overlap.at(-1).melted, error: error(overlap.at(-1)), ratio: ratio(overlap.at(-1)) },
+      final: frames.at(-1) && { t: frames.at(-1).t, mode: frames.at(-1).mode, fade: frames.at(-1).fade, error: valid(frames.at(-1)) ? error(frames.at(-1)) : null, ratio: valid(frames.at(-1)) ? ratio(frames.at(-1)) : null },
+      worstFrameMs: Math.max(...frames.slice(1).map((f, i) => f.t - frames[i].t))
+    };
+  };
+  for (const { compass, delayed } of [{ compass: false, delayed: false }, { compass: true, delayed: false }, { compass: false, delayed: true }]) {
+    test(`navigation stays on the same ground as it changes renderer, ${compass ? "heading-up" : delayed ? "north-up with a delayed first frame @desktop" : "north-up @desktop"}`, async ({ page }, testInfo) => {
+      test.setTimeout(240_000);
+      await page.route("**/.netlify/functions/transport-departures?**", route => route.fulfill({ json: { departures: [] } }));
+      await open(page, "/places/loughton/pubs/", { engine: "real", drawn: Boolean(process.env.FF_HANDOFF_DRAWN), view: "auto" });
+      await page.waitForFunction(() => canGuideToPlaces());
+      await expect(stage(page)).toHaveAttribute("data-mode", "town", { timeout: 90_000 });
+      await page.waitForFunction(() => placesMap3d.map?.state.fade === 1 && !placesMap3d.map.state.moving, null, { timeout: 90_000 });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await waitForUiToSettle(page);
+      if (compass) {
+        await face(page, 90);
+        await page.evaluate(() => {
+          window.__handoffCompass = setInterval(() => {
+            state.compassLastEventAt = performance.now();
+            state.compassHeadingTarget = 90;
+            startCompassSmoothing();
+          }, 500);
+        });
+      }
+      if (process.env.FF_HANDOFF_DRAWN) await page.screenshot({ path: testInfo.outputPath("town-before.png") });
+      await watchGround(page);
+      await page.locator('#inspectorBody [data-overview-type="landmark"]').filter({ hasText: PUB.name }).first().click();
+      await routed(page);
+      await isFlat(page);
+      if (compass) await expect.poll(() => bearingUp(page)).toBe(90);
+      const townOut = await stopWatching(page);
+      // Project the landed 2D map after it is really uncovered, not the frozen 2D
+      // frame below the 3D canvas. Heading-up cannot jump to its live bearing after
+      // the fall already seemed to land.
+      {
+        const last3d = townOut.findLast(f => valid(f) && f.fade > 0);
+        const uncovered = townOut.filter(f => f.mode === "hidden" && !f.fade);
+        expect(last3d).toBeTruthy();
+        expect(uncovered.length).toBeGreaterThan(0);
+        for (const frame of uncovered) {
+          const displacement = Math.max(...frame.flat.map((p, i) => Math.hypot(p[0] - last3d.raised[i][0], p[1] - last3d.raised[i][1])));
+          expect(displacement, "no final heading jump after the 3D ground has landed").toBeLessThan(40);
+        }
+      }
+      await waitForUiToSettle(page);
+      await page.waitForFunction(() => state.viewportAnimationFrame == null && state.headingUpEntryAnim == null);
+      await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
+      await expect(offer(page)).toBeVisible();
+      const before = await page.evaluate(() => ({ depth: navDepth(), key: nav3dKeyOf(), target: selectedCompassTarget().point, fix: state.userLocation.point }));
+      if (process.env.FF_HANDOFF_DRAWN) await page.screenshot({ path: testInfo.outputPath("before-flat.png") });
+      if (delayed) await page.evaluate(() => {
+        // Busy main-thread work between the actual flat-camera seed and the
+        // renderer's next frame is what reproduced the hosted regression.
+        const map = placesMap3d.map;
+        const enter = map.enter;
+        map.enter = function(options) {
+          const result = enter.call(this, options);
+          if (options.fromFlat) {
+            const until = performance.now() + 220;
+            while (performance.now() < until) {}
+            window.__handoffDelayApplied = true;
+          }
+          return result;
+        };
+      });
+      await watchGround(page);
+      await offer(page).click();
+      await navigating3d(page);
+      await rested(page);
+      const into = await stopWatching(page);
+      if (delayed) {
+        expect(await page.evaluate(() => window.__handoffDelayApplied)).toBe(true);
+        expect(summary(into).worstFrameMs).toBeGreaterThan(120);
+      }
+      await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
+      if (process.env.FF_HANDOFF_DRAWN) await page.screenshot({ path: testInfo.outputPath("settled-3d.png") });
+      await watchGround(page);
+      await flat(page).click();
+      await isFlat(page);
+      await waitForUiToSettle(page);
+      const out = await stopWatching(page);
+      await expect(offer(page)).toBeVisible();
+      await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
+      expect(await page.evaluate(() => ({ depth: navDepth(), key: nav3dKeyOf(), target: selectedCompassTarget().point, fix: state.userLocation.point }))).toEqual(before);
+      if (process.env.FF_HANDOFF_DRAWN) await page.screenshot({ path: testInfo.outputPath("after-flat.png") });
+      await watchGround(page);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/places\/loughton\/pubs\/$/);
+      await expect(stage(page)).toHaveAttribute("data-mode", "town", { timeout: 90_000 });
+      await page.waitForFunction(() => placesMap3d.map?.state.fade === 1 && !placesMap3d.map.state.moving, null, { timeout: 90_000 });
+      const townBack = await stopWatching(page);
+      const beforeTown = townOut.find(f => valid(f) && f.mode === "town");
+      const afterTown = townBack.findLast(f => valid(f) && f.mode === "town");
+      expect(beforeTown).toBeTruthy();
+      expect(afterTown).toBeTruthy();
+      expect(Math.max(...beforeTown.raised.map((p, i) => Math.hypot(p[0] - afterTown.raised[i][0], p[1] - afterTown.raised[i][1]))), "Back finishes at the same whole-town framing").toBeLessThan(4);
+      // The selected pub is on screen in both endpoint framings. It must not
+      // swing far down behind the panel and then back out as the ground rises.
+      if (testInfo.project.name === "mobile") for (const [name, samples] of [["selection", townOut], ["Back", townBack]]) {
+        const points = samples.flatMap(f => valid(f) && f.fade > 0 ? [f.raised[1]] : [f.flat[1]]);
+        const low = Math.min(points[0][1], points.at(-1)[1]), high = Math.max(points[0][1], points.at(-1)[1]);
+        const overshoot = Math.max(0, ...points.map(p => Math.max(low - p[1], p[1] - high)));
+        expect(overshoot, name + ": no large ground-anchor reversal").toBeLessThan(60);
+      }
+      expect(await page.evaluate(() => nav3d.key)).toBe("");
+      if (process.env.FF_HANDOFF_DRAWN) await page.screenshot({ path: testInfo.outputPath("town-back.png") });
+      const result = { townOut: summary(townOut), into: summary(into), out: summary(out), townBack: summary(townBack) };
+      if (process.env.FF_HANDOFF_TRACE || process.env.FF_HANDOFF_DRAWN) {
+        require("node:fs").writeFileSync(testInfo.outputPath("handoff-samples.json"), JSON.stringify({ townOut, into, out, townBack }));
+        console.log("HANDOFF", testInfo.project.name, compass ? "headed" : "north", JSON.stringify(result));
+      }
+      expect(Object.values(result).map(r => r.blankFrames), "the previous map remains visible through every handoff").toEqual([0, 0, 0, 0]);
+      // At the first visible 3D frame, the same three ground points are still on the same scale and near their
+      // flat positions, not far away in a view of the whole town. The last visible frame on return meets the flat map.
+      expect(result.into.first, "the moving entry is observable").toBeTruthy();
+      expect(result.into.first.error, "no intermediate whole-town framing").toBeLessThan(40);
+      expect(result.into.first.ratio).toBeGreaterThan(0.8);
+      expect(result.into.first.ratio).toBeLessThan(1.2);
+      expect(result.out.last, "the departing renderer is observable").toBeTruthy();
+      expect(result.out.last.error, "return aligns with the visible flat route").toBeLessThan(35);
+      expect(result.out.last.ratio).toBeGreaterThan(0.8);
+      expect(result.out.last.ratio).toBeLessThan(1.2);
+      expect(result.out.maxGroundStep, "the close route must not kick up through the camera").toBeLessThan(page.viewportSize().width * 0.35);
+    });
+  }
+});
+
+// The phone is raised while walking. Use projected ground and panel positions rather than
+// illustration pixels, and the actual reader interaction path (no direct router calls).
+test.describe("Raised-phone camera continuity", () => {
+  const sampleGround = page => page.evaluate(points => {
+    window.__routeAuditFrames = [];
+    window.__routeAuditAt = performance.now();
+    window.__routeAuditRunning = true;
+    const snap = () => {
+      if (!window.__routeAuditRunning) return;
+      const s = placesMap3d, stage = document.getElementById("placesMapStage");
+      const canvas = stage.querySelector("canvas");
+      const fade = canvas && canvas.style.visibility !== "hidden" && stage.dataset.mode !== "hidden" ? Number(canvas.style.opacity || "0") : 0;
+      const dpr = pixelRatio();
+      const flat = points.map(([lon, lat]) => { const at = worldToScreen(projectLonLat(lon, lat)); return [at.x / dpr, at.y / dpr]; });
+      const raised = s.map && fade > 0 ? points.map(([lon, lat]) => s.map.place(lon, lat)) : null;
+      const box = selector => { const at = document.querySelector(selector).getBoundingClientRect(); return [at.x, at.y, at.width, at.height]; };
+      const nav = box(".inspector-actions"), panel = box("#inspector");
+      const lens = s.map?.lens;
+      window.__routeAuditFrames.push({ t: performance.now() - window.__routeAuditAt, mode: stage.dataset.mode, fade, p: s.map?.state?.p, moving: Boolean(state.viewportAnimationFrame), cover: placesMapCovering(),
+        flat, raised, heading: navigationMapRotationDegrees(), tilt: tiltRotateXDeg(), beta: state.tiltBetaSmoothed, scale: state.viewport.scale, yaw: lens?.yaw, pitch: s.map?.state?.pitch,
+        panel, nav, gap: nav[1] - panel[1] - panel[3], backCanvas: els.canvas.width > 0 && els.canvas.height > 0 && getComputedStyle(els.canvas).visibility !== "hidden" });
+      requestAnimationFrame(snap);
+    };
+    snap();
+  }, [[HERE.longitude, HERE.latitude], [PUB.longitude, PUB.latitude], [PUB.longitude - 0.0007, PUB.latitude + 0.0002]]);
+  const collect = page => page.evaluate(() => { window.__routeAuditRunning = false; return window.__routeAuditFrames; });
+  const still3d = page => page.waitForFunction(() => placesMap3d.map?.state.fade === 1 && !placesMap3d.map.state.moving, null, { timeout: 90_000 });
+  const stillFlat = async page => { await isFlat(page); await waitForUiToSettle(page); await page.waitForFunction(() => state.viewportAnimationFrame == null && state.headingUpEntryAnim == null); };
+  const tap = (locator, mobile) => mobile ? locator.tap() : locator.click();
+  for (const beta of [55]) {
+    test("a raised-phone route stays continuous from selection through both modes and Back", async ({ page, isMobile }, testInfo) => {
+      test.setTimeout(240_000);
+      await page.route("**/.netlify/functions/transport-departures?**", route => route.fulfill({ json: { departures: [] } }));
+      await open(page, "/places/loughton/pubs/", { engine: "real", drawn: Boolean(process.env.FF_HANDOFF_DRAWN), view: "auto" });
+      await page.waitForFunction(() => canGuideToPlaces());
+      await expect(stage(page)).toHaveAttribute("data-mode", "town", { timeout: 90_000 });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.evaluate(value => {
+        const orient = () => window.dispatchEvent(Object.assign(new Event("deviceorientation"), { alpha: null, beta: value, gamma: 0 }));
+        orient(); window.__auditOrient = setInterval(orient, 500);
+      }, beta);
+      await still3d(page);
+      const frames = {};
+      const saveAudit = () => require("node:fs").writeFileSync(testInfo.outputPath("route-journey-frames.json"), JSON.stringify(frames));
+      const row = page.locator('#inspectorBody [data-overview-type="landmark"]').filter({ hasText: PUB.name }).first();
+      await expect(row).toBeVisible();
+      await sampleGround(page); await tap(row, isMobile); await routed(page); await stillFlat(page);
+      if (beta) { await expect.poll(() => page.evaluate(() => tiltRotateXDeg())).toBeGreaterThan(45); await page.waitForFunction(() => !tiltBetaInMotion()); }
+      await waitForUiToSettle(page); frames.select = await collect(page); saveAudit();
+      const routeState = () => page.evaluate(() => ({ depth: navDepth(), key: nav3dKeyOf(), target: selectedCompassTarget().point, fix: state.userLocation.point }));
+      const before = await routeState();
+      await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
+      await sampleGround(page); await tap(offer(page), isMobile); await navigating3d(page); await rested(page); frames.manualIn = await collect(page); saveAudit();
+      await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
+      await sampleGround(page); await tap(flat(page), isMobile); await stillFlat(page); frames.manualOut = await collect(page); saveAudit();
+      expect(await routeState()).toEqual(before);
+      await sampleGround(page); await page.waitForTimeout(500); frames.noOp = await collect(page); saveAudit();
+      await sampleGround(page); await tap(page.locator("#inspectorBack"), isMobile); await expect(page).toHaveURL(/\/places\/loughton\/pubs\/$/); await expect(stage(page)).toHaveAttribute("data-mode", "town", { timeout: 90_000 }); await still3d(page); frames.back = await collect(page); saveAudit();
+      await page.evaluate(() => clearInterval(window.__auditOrient));
+      require("node:fs").writeFileSync(testInfo.outputPath("route-journey-frames.json"), JSON.stringify(frames));
+      const usable = s => s.raised && s.raised.every(p => p && p.every(Number.isFinite));
+      const error = (a, b) => Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1])));
+      const projected = s => s.fade > 0 && usable(s) ? s.raised : s.flat;
+      for (const [path, samples] of Object.entries(frames)) {
+        expect(samples.filter(s => !s.backCanvas && (!s.fade || !usable(s))), path + ": no frame with neither map visible").toHaveLength(0);
+        // All three points are within this route's intended scene. A camera
+        // going through the land must not lose those points behind itself.
+        expect(samples.filter(s => s.fade > 0 && s.mode !== "leaving" && !usable(s)), path + ": route ground remains in front of the camera").toHaveLength(0);
+        if (isMobile) {
+          const gap = samples[0].gap;
+          expect(Math.max(...samples.map(s => Math.abs(s.gap - gap))), path + ": panel and nav keep their gap").toBeLessThan(2);
+        }
+      }
+      const lastFalling = frames.select.findLast(s => usable(s) && s.fade > 0);
+      const firstFlat = frames.select.find(s => s.mode === "hidden" && !s.fade);
+      const firstIn = frames.manualIn.find(s => usable(s) && s.fade > 0);
+      const lastOut = frames.manualOut.findLast(s => usable(s) && s.fade > 0);
+      const firstBack = frames.back.findIndex(s => usable(s) && s.fade > 0);
+      expect(lastFalling && firstFlat && firstIn && lastOut && firstBack > 0).toBeTruthy();
+      expect(error(lastFalling.raised, firstFlat.flat), "selection lands into the flat camera without jumping to the phone tilt").toBeLessThan(40);
+      expect(error(firstIn.raised, firstIn.flat), "manual 3D first visible projection matches the tilted map").toBeLessThan(40);
+      expect(error(lastOut.raised, lastOut.flat), "manual flat last visible projection matches the tilted map").toBeLessThan(35);
+      expect(error(frames.back[firstBack].raised, frames.back[firstBack - 1].flat), "Back begins with the actual previously drawn tilted camera").toBeLessThan(40);
+      expect(error(frames.select[0].raised, frames.back.at(-1).raised), "the whole town ends at the same framing").toBeLessThan(4);
+      expect(Math.max(...frames.noOp.map(s => error(projected(s), projected(frames.noOp[0])))), "nothing moves without another interaction").toBeLessThan(1);
+      if (isMobile) for (const name of ["select", "back"]) {
+        const points = frames[name].map(s => projected(s)[1]);
+        const low = Math.min(points[0][1], points.at(-1)[1]), high = Math.max(points[0][1], points.at(-1)[1]);
+        expect(Math.max(0, ...points.map(p => Math.max(low - p[1], p[1] - high))), name + ": no large overshoot beyond the endpoint ground").toBeLessThan(60);
+      }
+    });
+  }
 });

@@ -6,7 +6,7 @@
 // Every screen zooms the map with a pinch or wheel. Two fingers twisted past MAP_TWIST_SLOP_DEG also rotate it, which
 // turns compass heading off until the pointer button. Nothing moves a panned map back by itself.
 // Where a screen's Recentre goes back to is the screen's own framing (mapHomePill, js/app.js), not held here.
-// There are no zoom buttons on any screen.
+// The zoom buttons and focused-map keyboard actions use these same camera rules.
 const MAP_GESTURE_RULES = {
   town: { takes: false },
   walk: { takes: false },

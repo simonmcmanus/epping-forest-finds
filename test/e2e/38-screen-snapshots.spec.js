@@ -845,8 +845,7 @@ test.describe("Legend place snapshots", () => {
   });
 });
 
-// A place with a painting of its own has that, not its kind's icon, on its tile, beside its name and on its pin (spec/spec-icons.md
-// "Painted places"). The statue is one whose pin shows part of the picture.
+// A painted place uses its category on Nearby rows and pointers, and its own artwork beside the title (spec/spec-icons.md).
 test.describe("Painted place snapshots", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
   const PAINTING = "data/icons/places/churchill.webp";
@@ -871,14 +870,15 @@ test.describe("Painted place snapshots", () => {
     await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0 && state.landmarks.some((p) => p.id === "node/3590858249"));
     const row = page.locator("#inspectorBody .nearest-item", { hasText: "Sir Winston Churchill" });
     await expect(row).toBeVisible();
-    await paintingIsThere(page, row.locator(".nearest-icon img"));
+    await expect(row.locator(".nearest-icon img")).toHaveAttribute("src", "data/icons/landmark-memorial.png");
+    await expect.poll(() => row.locator(".nearest-icon img").evaluate((img) => img.naturalWidth > 0)).toBe(true);
     return row;
   }
 
   async function paintingIsThere(page, icon) {
     await expect(icon).toHaveAttribute("src", PAINTING);
     await expect.poll(() => icon.evaluate((img) => img.naturalWidth > 0)).toBe(true);
-    await page.waitForFunction((src) => { requestDraw(); return getMapImage(src).naturalWidth > 0; }, PAINTING);
+
   }
 
   test("snapshot: nearby row and map pin for a painted place", async ({ page }) => {

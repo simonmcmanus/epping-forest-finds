@@ -618,6 +618,16 @@ test.describe("Searching the map", () => {
     // Clearing the query drops the highlight entirely.
     await page.click("#mapSearchClear");
     await page.waitForFunction(() => state.searchHighlightResults.length === 0);
+    // Empty/one-letter states must have no Nearby marker flash, even while a
+    // query fit is in flight. The next real query still owns its actual pins.
+    await observePaintedSearch(page);
+    await page.fill("#mapSearchInput", "p");
+    await expect(page.locator("#mapSearchResults")).toContainText("Keep typing");
+    await expect.poll(() => page.evaluate(() => Object.values(activeIconLookup()).every(set => set.size === 0))).toBe(true);
+    await waitForFrames(page, 3);
+    expect(await page.evaluate(() => window.__searchPainted)).toEqual([]);
+    await page.fill("#mapSearchInput", "pub");
+    await waitForPaintedSearch(page);
   });
 
   test("actual drawn search markers match every listed spatial result and stale labels clear after fitting", async ({ page }) => {
@@ -680,6 +690,14 @@ test.describe("Searching the map", () => {
     })).toBe(true);
     await expect(page.locator("#mapSearchResults [data-search-off-map]").filter({ hasText: "Off the map" }).first()).toBeAttached();
     expect(await page.evaluate(() => window.__searchOriginalRow === document.querySelector("#mapSearchResults [data-search-type]"))).toBe(true);
+    // Retyping the same geographic results with different whitespace must not
+    // take the camera out of the manual view the reader just chose.
+    const panned = await page.evaluate(() => ({ ...state.viewport }));
+    await input.fill("  Forest Road  ");
+    await page.waitForFunction(() => state.searchQuery === "  Forest Road  " && _searchSliceTimer == null && _searchRenderFrame == null);
+    await waitForFrames(page, 20);
+    expect(await page.evaluate(() => ({ ...state.viewport }))).toEqual(panned);
+    expect(await page.evaluate(() => searchCameraMoved)).toBe(true);
     // The previous result set must not remain painted after quick successive edits.
     await input.fill("Loughton station");
     await input.fill("church");
@@ -688,6 +706,36 @@ test.describe("Searching the map", () => {
     await waitForPaintedSearch(page);
     expect(await page.evaluate(() => window.__searchPainted.every(r => state.searchHighlightResults.some(e => r.key === `${e.type}:${e.key}`)))).toBe(true);
     await expect(page.locator("#mapSearchResults [data-search-off-map]").filter({ hasText: "Off the map" })).toHaveCount(0);
+  });
+
+  test("Back from a selected place eases to the exact Search camera instead of snapping", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Robin Hood");
+    await observePaintedSearch(page);
+    await waitForPaintedSearch(page);
+    const saved = await page.evaluate(() => ({ ...state.viewport }));
+    await page.locator('#mapSearchResults [data-search-type="landmark"]').filter({ hasText: /Robin Hood/i }).first().click();
+    await expect(page.locator("#inspectorTitle")).toContainText("Robin Hood");
+    await page.waitForFunction(() => !state.viewportAnimationFrame && !selectionCameraTransitionActive());
+    const close = await page.evaluate(() => ({ ...state.viewport }));
+    expect(Math.abs(Math.log(close.scale / saved.scale)) + Math.hypot(close.tx - saved.tx, close.ty - saved.ty)).toBeGreaterThan(1);
+    await page.evaluate(() => {
+      window.__returnFrames = [];
+      window.addEventListener("popstate", () => {
+        const sample = () => {
+          window.__returnFrames.push({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty, moving: Boolean(state.viewportAnimationTo) });
+          if (state.viewportAnimationTo) requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      }, { capture: true, once: true });
+    });
+    await page.goBack();
+    await expect(page.locator("#mapSearchInput")).toHaveValue("Robin Hood");
+    await expect.poll(() => page.evaluate(() => ({ ...state.viewport }))).toEqual(saved);
+    const frames = await page.evaluate(() => window.__returnFrames);
+    expect(frames.some(frame => frame.moving && (frame.scale !== saved.scale || frame.tx !== saved.tx || frame.ty !== saved.ty))).toBe(true);
+    await waitForPaintedSearch(page);
   });
 
   test("the matching town and walk start have actual painted markers and Back restores the Search tab", async ({ page }) => {

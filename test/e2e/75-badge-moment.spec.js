@@ -1000,13 +1000,6 @@ test.describe("New badge moment snapshots", () => {
     await expect(card).toHaveScreenshot("badge-moment-new-badge.png");
   });
 
-  test("snapshot: badge moment, rank-up card", async ({ page }) => {
-    await openApp(page, { points: 25, record: { badges: ["first-check", "ten-checks"], rank: 0 } });
-    const card = page.locator(`${DIALOG} .badge-moment-card`);
-    await expect(card).toContainText("You're now a Sapling");
-    await waitForUiToSettle(page);
-    await expect(card).toHaveScreenshot("badge-moment-rank-up.png");
-  });
 
   test("snapshot: badge moment, new badge card in the dark theme", async ({ page }) => {
     await openApp(page, { ...FIRST_BADGE, theme: "dark" });

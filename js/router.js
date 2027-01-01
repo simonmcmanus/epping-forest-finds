@@ -577,7 +577,7 @@ function replaceHashInPlace(value) {
   const { pathname, hash } = urlPartsForRouteValue(value);
   const url = `${pathname}${searchStringForPath(pathname)}${hash}`;
   // Back to Nearby is nowhere that was set off for (a #towntree= link from outside that was dropped).
-  const { ffWalk, ...entry } = history.state || {};
+  const { ffWalk, ffTapDirections, ...entry } = history.state || {};
   writeHistoryEntry("replaceState", value ? history.state : entry, url);
 }
 
@@ -675,7 +675,10 @@ function applyRouteFromUrlNow() {
 // new history entry in the same shape, then run it through applyRouteFromUrl -- the same entry
 // point the back/forward buttons and a hand-edited hash already use -- so an intercepted link
 // behaves exactly like landing on that URL any other way.
-function navigateInApp(href, direction = "forward") {
+// UI callers opt in to the one-shot tap intent; links restored from history, boot, and external
+// integrations deliberately use the same route without starting a new 3D navigation session.
+let routeSelectionTap = false;
+function navigateInApp(href, direction = "forward", { selectionTap = false } = {}) {
   // Every href this reaches is already a root-relative internal path (every generator above
   // builds one, never a full URL), so this is plain string splitting -- same approach
   // searchStringForPath/urlPartsForRouteValue already use -- rather than the URL class.
@@ -698,7 +701,9 @@ function navigateInApp(href, direction = "forward") {
   );
   // Moving to another Nearby view (a town's sibling category) leaves the page's own server-rendered list behind.
   _serverRenderedNearbyList = false;
-  applyRouteFromUrl(direction);
+  const previousTap = routeSelectionTap;
+  routeSelectionTap = selectionTap;
+  try { applyRouteFromUrl(direction); } finally { routeSelectionTap = previousTap; }
   // Following a link is arriving somewhere new: the panel starts at its top, even when the new view is patched into the one
   // that was open (a town's About into its Pubs page keeps the Nearby rail and would otherwise stay part-way down).
   // Back/forward go through the popstate path instead, which restores where the reader was.
@@ -1000,7 +1005,7 @@ function applyRouteToScreen(raw, announceMissing) {
     // (one render, one continuous move). Ephemeral filters (outside the walks list, where they are the view's own) still need goToInitialView's restore and render.
     const walksList = state.walksPage || (Boolean(state.townSlug) && Boolean(townWalksRoute(window.location.pathname)));
     const placesMapOpen = typeof townsPageMapShowing === "function" && townsPageMapShowing();
-    const slideStarted = (!state.overviewFiltersEphemeral || walksList || placesMapOpen) && typeof screenSlideRunning === "function" && screenSlideRunning()
+    const slideStarted = (!state.overviewFiltersEphemeral || nearbyAddressNamesLens() || walksList || placesMapOpen) && typeof screenSlideRunning === "function" && screenSlideRunning()
       && (routePassSlideSeq === null || screenSlideSeq() !== routePassSlideSeq);
     goToInitialView(false, { render: !slideStarted });
     if (leavingWalk) focusAfterWalk(leavingWalk.walkId);
@@ -1149,7 +1154,10 @@ function showRoutedSelection(route, item) {
   state.selectionCluster = null;
   startCameraOriginTransition({ type: route.type, item });
   state.nearbyAnchor = null;
+  const fromSettings = state.selected?.type === "settings";
   state.selected = { type: route.type, item };
+  const changedMode = typeof consumeSettingsDirectionsChange === "function" && consumeSettingsDirectionsChange(fromSettings, routeNavDirection);
+  if (routeSelectionTap || changedMode) prepareTappedPlaceNavigation();
   const panel = (item) => {
     route.show(item);
     // The direction arrow for the new selection: it spins while a first fix is still out.
@@ -1411,6 +1419,14 @@ function showsEverythingFromQuery(search) {
 // until the reader's own location resolves (_serverRenderedNearbyList, js/inspector.js).
 function isNearbyCategoryLandingPath() {
   return filterKeysFromFindPath(window.location.pathname).length > 0;
+}
+
+// History entries can name the reader's temporary Nearby lens in the path or in the
+// query. Keep this separate from the server-rendered category landing-page predicate.
+function nearbyAddressNamesLens() {
+  const { pathname, search } = window.location;
+  return filterKeysFromFindPath(pathname).length > 0
+    || (pathname === NEARBY_PATH && (filterKeysFromQuery(search).length > 0 || showsEverythingFromQuery(search)));
 }
 
 // True when this load's own URL already names a landing-page pre-filter -- a /nearby/<slug>

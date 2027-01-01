@@ -17,6 +17,26 @@ test('changed domain adds boot plus navigation safety tests; docs-only skips', (
   assert.ok(nav.smoke.some(r => r.title.includes('keyboard')));
   assert.deepEqual(planFor(['README.md', 'docs/a.md']), {domains: [], units: [], smoke: [], unknown: []});
 });
+test('navigation preflight recognises actual keyboard and server-rendered link regressions', () => {
+  const expected = [
+    {project: 'desktop', file: '07-navigation.spec.js', title: 'the nav row stays reachable with a place selected, and the rail drops out of the order'},
+    {project: 'desktop', file: '30-find-pages.spec.js', title: 'the top-level nav is real links that work with JavaScript disabled'},
+  ];
+  for (const changed of ['js/nav.js', 'app.html', 'test/e2e/30-find-pages.spec.js', 'scripts/generate-find-pages.js', 'scripts/generate-business-pages.js']) {
+    const plan = planFor([changed]);
+    assert.ok(plan.domains.includes('navigation'));
+    // Generators affect multiple surfaces: unknown-input fallback stays conservative.
+    if (changed.startsWith('scripts/')) assert.deepEqual(plan.domains, planFor(null).domains);
+    const desktop = browserArgs(plan, 'desktop');
+    for (const row of expected) {
+      assert.ok(desktop.rows.some(actual => JSON.stringify(actual) === JSON.stringify(row)), row.title);
+      assert.ok(desktop.args.includes(`test/e2e/${row.file}`));
+    }
+  }
+  const map = planFor(['places-map/src/detail.js']);
+  assert.ok(map.units.includes('test/places-map-wayside.test.js'));
+});
+
 test('3D, home, walks and offline changes get their own smoke plus boot, with no hidden coverage loss', () => {
   for (const [file, domain] of [['places-map/src/groves.js', 'map'], ['assets/home/story/stills.json', 'homepage'], ['js/walks.js', 'walks'], ['js/places-map-offline.js', 'offline']]) {
     const plan = planFor([file]);

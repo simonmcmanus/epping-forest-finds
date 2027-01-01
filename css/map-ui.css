@@ -450,7 +450,14 @@ a.nearest-item {
    reached until the sheet is up again. html.places-folded-boot (js/places-town-still.js) folds the served page the same way from
    its first paint. A panel beside the map never folds, so these rules are for the sheet's layouts alone. */
 /* The folded panel: the handle, the title's line and the tabs with their hairline. */
-:root { --folded-h: calc(var(--space-5) + 2 * var(--tap-target) + var(--space-3) + 1px); }
+:root {
+  --folded-h: calc(var(--space-5) + 2 * var(--tap-target) + var(--space-3) + 1px);
+  /* The ordinary single-line title fits the icon. Enlarged text can need three
+     lines; increase its allowance with the root text size, keeping the normal
+     44px title unchanged. The narrow title uses a smaller font (below). */
+  --folded-title-room: max(var(--tap-target), calc(7rem - 68px));
+  --folded-title-h: calc(var(--space-5) + var(--folded-title-room) + 2 * var(--space-2) + 3px);
+}
 .inspector.places-sheet { min-height: 0; }
 .inspector.places-sheet .panel-header,
 .inspector.places-sheet .panel-header > .inspector-title-emoji {
@@ -503,11 +510,20 @@ a.nearest-item {
   .inspector:is(.minimized, html.places-folded-boot *) .panel-header > :is(.inspector-title-emoji, .inspector-title-copy) { grid-row: 1; }
   /* On the narrowest phones the name stays on one line beside the fold button, so the tabs are not pushed out of the sheet. */
   @media (max-width: 360px) {
+    :root { --folded-title-room: max(var(--tap-target), calc(5rem - 36px)); }
     .inspector:is(.minimized, html.places-folded-boot *) .panel-header #inspectorTitle { font-size: 1.15rem; }
   }
   /* A panel with no tabs (a place, a walk, Search) is as tall as its title. */
   /* :has(.inspector-body) leaves out the empty copy the camera measures the open sheet with (settledExpandedInspectorRect). */
-  .inspector:is(.minimized, html.places-folded-boot *):has(.inspector-body):not(:has(.town-tabs)) { height: auto; padding-bottom: var(--space-2); }
+  .inspector:is(.minimized, html.places-folded-boot *):has(.inspector-body):not(:has(.town-tabs)) { padding-bottom: var(--space-2); }
+  .inspector:is(.minimized, html.places-folded-boot *):not(.places-sheet):has(.inspector-body):not(:has(.town-tabs)) { height: auto; }
+  /* Explore folds before its destination tabs are rendered. Keep both its possible folded
+     heights numeric so the height transition cannot be cancelled by a transient auto height.
+     Without Walks it has just the grip, title, two space-2 pads and three hairlines.
+     Reserve extra title room for enlarged text. */
+  .inspector.places-sheet.minimized:has(.inspector-body):not(:has(.town-tabs)) {
+    height: var(--folded-title-h);
+  }
   .inspector:is(.minimized, html.places-folded-boot *) .inspector-body:not(:has(.town-tabs)) { display: none; }
   /* A card asking over the panel stands above the folded one, so the tabs stay in reach. */
   body.town-choosing:has(.inspector.places-sheet.minimized) .consent-banner:not(#bootFailed) {
@@ -557,8 +573,15 @@ a.nearest-item {
   /* Search's temporary editor fits the actual visible viewport, not its underlying layout
      height. The keyboard already covers the bottom nav; do not reserve that space twice. */
   .inspector.search-keyboard-editing {
-    bottom: calc(var(--keyboard-inset, 0px) + var(--space-2));
-    height: min(max(calc(2 * var(--tap-target) + 6 * var(--space-3)), calc(var(--search-visual-height) * 0.48)),
+    /* Keep the existing bottom edge until the keyboard actually reaches it.
+       Compact in proportion to the additional rise, so the top never bounces
+       down and then up as the keyboard (or its visual viewport) animates. */
+    --search-rest-bottom: calc(10px + var(--safe-bottom) + var(--nav-bar-h) + 10px);
+    --search-edit-bottom: max(var(--search-rest-bottom), calc(var(--keyboard-inset, 0px) + var(--space-2)));
+    --search-rise: calc(var(--search-edit-bottom) - var(--search-rest-bottom));
+    bottom: var(--search-edit-bottom);
+    height: min(max(calc(2 * var(--tap-target) + 6 * var(--space-3)),
+      calc(var(--inspector-height, 50%) - var(--search-rise) * 0.68)),
       calc(var(--search-visual-height) - 2 * var(--space-2)));
     min-height: 0;
     max-height: calc(var(--search-visual-height) - 2 * var(--space-2));
@@ -696,15 +719,51 @@ a.nearest-item {
   cursor: pointer;
 }
 
-/* The north button is the same round control, stacked with the pointer button. */
+/* The renderer switch has a dedicated slot; the GPS target always stays a crosshair. */
+.map-mode-button {
+  position: absolute;
+  bottom: calc(24px + var(--safe-bottom));
+  left: calc(14px + var(--tap-target) + var(--space-2));
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--edge-hairline);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--accent-ink);
+  font: inherit;
+  font-weight: 700;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+.map-mode-button[hidden] { display: none; }
+.map-mode-button[aria-busy="true"] { font-size: 0; cursor: progress; }
+.map-mode-button[aria-busy="true"] .walk-chip-spinner { font-size: 1rem; }
+.map-mode-button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* A conventional azimuth compass, visually distinct from the GPS crosshair and route arrows, in the same slot on every map. */
 .north-button {
   bottom: calc(24px + 44px + var(--space-2) + var(--safe-bottom));
 }
 
 .north-arrow {
   display: block;
-  font-size: 22px;
-  line-height: 1;
+  width: 32px;
+  height: 32px;
+  overflow: visible;
+}
+
+.north-dial { stroke: currentColor; stroke-width: 1; opacity: 0.42; }
+.north-tip { fill: var(--compass-north); }
+.south-tip { fill: currentColor; opacity: 0.50; }
+.north-letter {
+  fill: currentColor;
+  font-family: system-ui, sans-serif;
+  font-size: 8px;
+  font-weight: 750;
 }
 
 .recentre-map-icon {
@@ -870,8 +929,27 @@ a.nearest-item {
 
 /* On a phone the notice that 3D could not be had sits under the pointer button, which is the way to try again, and the north
    button stacked below that. */
-@media (max-width: 760px) {
-  #nav3dNotice { top: calc(var(--safe-top, 0px) + var(--tap-target) + var(--tap-target) + var(--space-5) + var(--space-3)); }
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
+(max-width: 760px) {
+  #nav3dNotice {
+    top: calc(14px + var(--safe-top) + var(--tap-target) + var(--space-2));
+    left: 14px;
+    right: calc(14px + var(--tap-target) + var(--space-2));
+    bottom: auto;
+    width: auto;
+    transform: none;
+    animation-name: beta-notice-in;
+  }
+}
+@media (min-width: 761px) and (min-height: 501px), (min-width: 761px) and (pointer: fine) {
+  #nav3dNotice {
+    top: calc(14px + var(--safe-top));
+    bottom: auto;
+    left: 14px;
+    right: auto;
+    transform: none;
+    animation-name: beta-notice-in;
+  }
 }
 
 /* On a walk whose map the reader has moved: "Back to the walk" (js/app.js syncWalkBackButton), the gold button of the browse
@@ -879,7 +957,7 @@ a.nearest-item {
 .walk-back-button {
   position: absolute;
   bottom: calc(24px + var(--safe-bottom));
-  left: 14px;
+  left: calc(14px + 2 * (var(--tap-target) + var(--space-2)));
   z-index: 2;
   display: inline-flex;
   align-items: center;
@@ -901,6 +979,12 @@ a.nearest-item {
 
 .walk-back-button[hidden] {
   display: none;
+}
+.walk-back-label {
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.15;
+  text-align: left;
 }
 
 .walk-back-button:hover {
@@ -957,6 +1041,19 @@ a.nearest-item {
     right: auto;
     left: 14px;
   }
+  .map-mode-button {
+    top: calc(14px + var(--safe-top));
+    bottom: auto;
+    left: 14px;
+  }
+  .map-stage:has(.recentre-map-button.is-other-side:not([hidden])) .map-mode-button {
+    left: auto;
+    right: 14px;
+  }
+  .walk-back-button {
+    right: calc(14px + var(--tap-target) + var(--space-2));
+    max-width: calc(100% - 2 * (14px + var(--tap-target) + var(--space-2)));
+  }
 
   .north-button {
     top: calc(14px + var(--safe-top) + 44px + var(--space-2));
@@ -964,8 +1061,55 @@ a.nearest-item {
   }
 }
 
-/* The map canvas takes focus only from script (the recentre button handing it back, js/nav.js), so a
-   keyboard user sees where focus went. Inset: .map-stage clips anything drawn outside the canvas. */
+/* Keyboard focus surrounds the actual map, above either renderer. The canvas follows the main nav in the Tab order;
+   the raised renderer can cover the canvas itself, so show its focus on the stage's visible edge too. */
+.map-stage:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.map-stage:has(> #mapCanvas:focus-visible)::after {
+  position: absolute;
+  content: "";
+  inset: 0;
+  z-index: 12;
+  box-shadow: inset 0 0 0 3px var(--accent);
+  pointer-events: none;
+}
+.map-zoom-controls {
+  position: absolute;
+  left: 14px;
+  bottom: calc(24px + 2 * (var(--tap-target) + var(--space-2)) + var(--safe-bottom));
+  display: grid;
+  gap: var(--space-2);
+  z-index: 2;
+}
+.map-zoom-controls[hidden] { display: none; }
+.map-zoom-controls button {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--edge-hairline);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--accent-ink);
+  font-family: inherit;
+  font-size: 1.5rem;
+  line-height: 1;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+.map-zoom-controls button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
+(max-width: 760px) {
+  .map-zoom-controls {
+    left: auto;
+    right: 14px;
+    bottom: auto;
+    top: calc(14px + var(--safe-top) + 2 * (var(--tap-target) + var(--space-2)));
+  }
+}
+
+/* The map canvas is the keyboard map target, following the nav. A script can also hand focus back to it.
+   Inset: .map-stage clips anything drawn outside the canvas. */
 #mapCanvas:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: -3px;
@@ -1388,6 +1532,28 @@ html[data-arrival="wait"] { opacity: 0; }
 /* `inherit`: nothing of it where the map's stage is hidden */
 .places-next-town.is-there { opacity: 1; visibility: inherit; transition: opacity var(--motion-base) var(--ease-out); }
 .places-next-face { position: absolute; max-width: none; transition: transform var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out); }
+/* The mobile hint is a short two-line name and the same direction arrow, only when its edge is explored.
+   The full desktop station artwork remains unchanged. A disappearing mobile hint gives up its hit area immediately. */
+.places-next-town.is-compact:not(.is-there) { pointer-events: none; visibility: hidden; transition: none; }
+.places-next-compact {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 44px;
+  max-width: 67px;
+  padding: var(--space-1);
+  border: 1px solid var(--border-accent);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font: 700 12px/1.12 system-ui, sans-serif;
+  text-align: center;
+  white-space: normal;
+}
+.places-next-compact.is-single { max-width: none; white-space: nowrap; }
 .places-next-face.is-hot { opacity: 0; }
 .places-next-town:focus-visible { outline: 2px solid var(--border-accent); outline-offset: 2px; }
 .places-next-town:focus-visible .places-next-face { transform: scale(1.1); }

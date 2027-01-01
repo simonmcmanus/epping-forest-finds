@@ -14,10 +14,14 @@ const SEARCH_RESULT_LIMIT = 30;
 const SEARCH_HIGHLIGHT_LIMIT = SEARCH_RESULT_LIMIT;
 const SEARCH_MIN_QUERY_LENGTH = 2;
 // Pause after the last results recompute before the camera fits the highlighted matches.
-const SEARCH_CAMERA_FIT_DEBOUNCE_MS = 250;
+const SEARCH_CAMERA_FIT_DEBOUNCE_MS = 200;
+const SEARCH_CAMERA_FIT_MS = 420;
+const SEARCH_CAMERA_RETURN_MS = 420;
 let searchCameraFitTimer = null;
 let searchCameraMoved = false;
-let searchCameraFitKey = "";
+let searchCameraFitKey = ""; // the current set of geographic matches
+let searchCameraAppliedKey = ""; // the set the camera has been asked to frame
+let searchQueryRetarget = false;
 let searchOrigin3dView = null;
 
 // Only small, plain camera values belong in history. Never store engine objects or feature data.
@@ -52,11 +56,23 @@ function restoreSearchFlatViewport(saved) {
   const v = saved?.viewport;
   if (!v || ![v.scale, v.tx, v.ty].every(Number.isFinite) || v.scale <= 0 ||
       saved.width !== state.canvasLogicalWidth || saved.height !== state.canvasLogicalHeight) return false;
-  stopViewportAnimation();
-  Object.assign(state.viewport, v);
   if (Number.isFinite(saved.fitScale) && saved.fitScale > 0) state.fitScale = saved.fitScale;
-  if (saved.moved && freePanEligible()) beginFreePan();
-  requestDraw();
+  // Back retraces the exact saved camera, but never teleports from a selected place's
+  // close zoom. A tap or gesture that cancels this ordinary tween also cancels its
+  // completion; it must not resume a previous route's manual-pan state afterwards.
+  const url = window.location.pathname + window.location.search + window.location.hash;
+  const complete = () => {
+    if (url !== window.location.pathname + window.location.search + window.location.hash) return;
+    if (saved.moved && freePanEligible()) beginFreePan();
+    requestDraw();
+  };
+  stopViewportAnimation();
+  if (!routerBooting && state.dataLoaded && !prefersReducedMotion()) {
+    moveCamera(v, SEARCH_CAMERA_RETURN_MS, complete, { deliberate: true, fixedDuration: true });
+  } else {
+    Object.assign(state.viewport, v);
+    complete();
+  }
   return true;
 }
 
@@ -100,11 +116,11 @@ function showSearchOriginOnFlat(camera) {
   });
 }
 
-// An empty/one-letter prompt may show the ordinary map; a real query owns the
-// map even when it finds nothing, so unrelated Nearby pins cannot imply a hit.
+// Search owns its map for the whole visit. An empty or one-letter prompt draws
+// no result pins; briefly showing hundreds of unrelated Nearby pins while a new
+// query is typed makes the map look like it has switched to another screen.
 function searchUsesOwnPins() {
-  return state.searchScreenOpen && (state.searchHighlightResults.length > 0 ||
-    Boolean(state.searchSpecies) || normalizeSearchText(state.searchQuery).length >= SEARCH_MIN_QUERY_LENGTH);
+  return state.searchScreenOpen;
 }
 
 function searchMapTakenByReader() {
@@ -596,14 +612,30 @@ function updateSearchHighlight(results) {
   state.searchHighlightResults = results;
   searchVisibilityKey = "";
   requestDraw();
-  const key = JSON.stringify([state.searchQuery, state.searchSpecies, ...state.searchHighlightResults.map((r) => [r.type, r.key, searchResultLatLon(r.type, r.item)])]);
-  if (searchCameraMoved || key === searchCameraFitKey) return;
-  // A new set should not keep sailing toward the old query while its new rows are visible.
-  if (state.viewportAnimationTo != null) stopViewportAnimation();
+  // A spelling/whitespace edit or rerank can leave exactly the same map matches.
+  // Compare the set of positions, not the query string or row order, so the camera
+  // doesn't repeatedly refit the same view (or take away a manual pan).
+  const key = JSON.stringify(results.map(r => JSON.stringify([r.type, r.key, searchResultLatLon(r.type, r.item)])).sort());
+  const changed = key !== searchCameraFitKey;
   searchCameraFitKey = key;
+  if (searchQueryRetarget && results.length) {
+    searchQueryRetarget = false;
+    if (changed && results.length) {
+      searchCameraMoved = false;
+      if (state.freePan) endFreePan();
+    }
+  }
+  if (!results.length) {
+    if (changed && !searchCameraMoved && state.viewportAnimationTo != null) stopViewportAnimation();
+    clearTimeout(searchCameraFitTimer);
+    searchCameraFitTimer = null;
+    searchCameraAppliedKey = "";
+    return;
+  }
+  if (searchCameraMoved || (!changed && searchCameraFitTimer != null) || key === searchCameraAppliedKey) return;
+  // A new set should not keep sailing toward the old query while its new rows are visible.
+  if (changed && state.viewportAnimationTo != null) stopViewportAnimation();
   clearTimeout(searchCameraFitTimer);
-  searchCameraFitTimer = null;
-  if (!state.searchHighlightResults.length) return;
   searchCameraFitTimer = setTimeout(() => {
     searchCameraFitTimer = null;
     fitCameraToSearchHighlights();
@@ -643,7 +675,9 @@ function fitCameraToSearchHighlights() {
   const origin = tooFarToWalk() ? null : nearbyOrigin();
   if (origin?.point) points.push(origin.point);
   // Same options as openSearchResult: fit into the area the open inspector leaves clear.
-  fitToPoints(points, false, { animate: true, focusVisibleArea: true, deliberate: true, assumeInspectorOpen: true });
+  searchCameraAppliedKey = searchCameraFitKey;
+  fitToPoints(points, false, { animate: !prefersReducedMotion(), durationMs: SEARCH_CAMERA_FIT_MS,
+    fixedDuration: true, focusVisibleArea: true, assumeInspectorOpen: true, skipIfScaleUnchanged: true });
 }
 
 // True when a search match lies outside the visible map area right now (the camera fit lands after a short pause).
@@ -750,6 +784,8 @@ function setSearchSpecies(key) {
   state.searchSpecies = next;
   searchCameraMoved = false;
   searchCameraFitKey = "";
+  searchCameraAppliedKey = "";
+  if (state.freePan) endFreePan();
   if (next) state.searchQuery = "";
   syncLiveQueryStringForScreen();
   renderSearchResults();
@@ -814,6 +850,8 @@ function setSearchResultsTab(tab) {
   searchResultsTab = tab;
   searchCameraMoved = false;
   searchCameraFitKey = "";
+  searchCameraAppliedKey = "";
+  if (state.freePan) endFreePan();
   renderSearchResults(() => {
     const chosen = document.querySelector(`#mapSearchResults [data-search-tab="${tab}"]`);
     // Not from under a reader who has gone back to typing while the results were being found.
@@ -960,6 +998,8 @@ function openSearchScreen({ keepTab = false } = {}) {
   if (state.freePan) endFreePan();
   searchCameraMoved = fromHistory;
   searchCameraFitKey = "";
+  searchCameraAppliedKey = "";
+  searchQueryRetarget = false;
   clearTimeout(searchCameraFitTimer);
   searchCameraFitTimer = null;
   // A forest picker blocks the flat marker layer and its URL write. Close only the picker;
@@ -1017,11 +1057,12 @@ function setSearchQuery(value) {
   const next = String(value ?? "");
   if (next && state.searchSpecies) state.searchSpecies = ""; // typing leaves the one-species list
   if (state.searchQuery === next) return;
-  if (!searchCameraMoved && state.viewportAnimationTo != null) stopViewportAnimation();
+  if (!searchCameraMoved && state.viewportAnimationTo != null) {
+    stopViewportAnimation();
+    searchCameraAppliedKey = "";
+  }
   state.searchQuery = next;
-  searchCameraMoved = false;
-  searchCameraFitKey = "";
-  if (state.freePan) endFreePan();
+  searchQueryRetarget = true;
   syncLiveQueryStringForScreen();
   // A new query always supersedes the fit pending for the old one, and the next render arms a fresh fit for it
   // (updateSearchHighlight) if it has matches, so retyping inside the debounce still gives exactly one fit, for the
@@ -1080,6 +1121,7 @@ function openSearchResult(type, key) {
   state.selected = { type, item };
   // Update the URL before rendering, so the selected place and browser history stay in sync.
   syncHashFromSelection();
+  prepareTappedPlaceNavigation();
   route.show(item);
   startCompassNavigation();
   if (state.userLocation) {
@@ -1089,6 +1131,5 @@ function openSearchResult(type, key) {
     if (point) fitToPoints([point], false, { animate: true, focusVisibleArea: true, deliberate: true, assumeInspectorOpen: true });
   }
   trackSelectionClick(type, item, "search");
-  walkToTappedTree();
   requestDraw();
 }

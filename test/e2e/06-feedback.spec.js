@@ -410,6 +410,43 @@ test.describe("Feedback / Report screen — keyboard avoidance (VisualViewport)"
     });
   }
 
+  test("Search sheet follows the keyboard without bouncing down then up", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.click("#searchToggle");
+    await page.locator("#mapSearchInput").focus();
+    const resting = await waitForStableBoundingBox(page.locator("#inspector"));
+    const positions = await page.evaluate(() => {
+      const sheet = document.getElementById("inspector"), out = [];
+      for (const height of [740, 610, 480, 360, 320]) {
+        window.visualViewport.offsetTop = 52;
+        window.visualViewport.height = height;
+        window.visualViewport.dispatchEvent(new Event("resize"));
+        const bounds = sheet.getBoundingClientRect();
+        out.push({ top: bounds.top, bottom: bounds.bottom, keyboard: height + 52 });
+      }
+      return out;
+    });
+    expect(positions[0].top).toBeLessThanOrEqual(resting.y + 1);
+    for (let i = 1; i < positions.length; i++) expect(positions[i].top).toBeLessThanOrEqual(positions[i - 1].top + 1);
+    for (const frame of positions) expect(frame.bottom).toBeLessThanOrEqual(frame.keyboard);
+    expect(positions.at(-1).top - 52).toBeGreaterThan(100);
+    await page.locator("#mapSearchDone").click();
+    const closing = await page.evaluate(() => {
+      const sheet = document.getElementById("inspector"), out = [];
+      for (const height of [410, 540, 680, window.innerHeight]) {
+        window.visualViewport.offsetTop = height === window.innerHeight ? 0 : 52;
+        window.visualViewport.height = height;
+        window.visualViewport.dispatchEvent(new Event("resize"));
+        out.push(sheet.getBoundingClientRect().top);
+      }
+      return out;
+    });
+    for (let i = 1; i < closing.length; i++) expect(closing[i]).toBeGreaterThanOrEqual(closing[i - 1] - 1);
+    expect(Math.max(...closing)).toBeLessThanOrEqual(resting.y + 1);
+    await expect(page.locator("#inspector")).not.toHaveClass(/search-keyboard-editing/);
+    await expect.poll(async () => (await page.locator("#inspector").boundingBox()).y).toBeCloseTo(resting.y, 0);
+  });
+
   test("Search keyboard Enter commits the query, preserves manual camera and does not open a result", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.click("#searchToggle");

@@ -7,7 +7,7 @@ const NAV_3D_LEAVE_METRES = 700;
 const NAV_3D_BACK_METRES = 550;
 // `key`: what is navigated to, "" while navigation is off. In memory only: a reload is flat. `walkerAway`: the walker is beyond the
 // area the 3D map can show. `failed`: the notice that 3D could not be had is up, for this key.
-const nav3d = { key: "", walkerAway: false, failed: "" };
+const nav3d = { key: "", walkerAway: false, failed: "", automatic: false };
 let _nav3dPreference = null;
 
 function nav3dPreferenceOn() {
@@ -107,10 +107,11 @@ function nav3dReachable() { return canGuideToPlaces() && nav3dWalkerIn(); }
 // Whether navigation has the 3D map take what is open (placesMapPlace, js/places-map.js).
 function nav3dFor(picked = state.selected) { return picked === state.selected && nav3dOn() && nav3dReachable(); }
 
-function nav3dStart() {
+function nav3dStart({ automatic = false } = {}) {
   const key = nav3dKeyOf();
   if (!key || !nav3dEnabled()) return;
-  Object.assign(nav3d, { key, walkerAway: false });
+  Object.assign(nav3d, { key, walkerAway: false, automatic });
+  placesMap3d.manualFlatAt = null;
   nav3dSayNothing();
   // A fetch of the engine that failed before is made again.
   const s = placesMap3d;
@@ -125,7 +126,7 @@ function nav3dStart() {
 
 function nav3dStop() {
   if (!nav3d.key) return;
-  Object.assign(nav3d, { key: "", walkerAway: false });
+  Object.assign(nav3d, { key: "", walkerAway: false, automatic: false });
   nav3dChanged();
 }
 
@@ -286,7 +287,8 @@ function nav3dSay(key, again) {
   dismiss.addEventListener("click", () => {
     const focused = document.activeElement === dismiss;
     nav3dSayNothing();
-    if (focused) (els.recentreMapButton.hidden ? els.canvas : els.recentreMapButton).focus({ preventScroll: true });
+    const mode = document.getElementById("mapModeButton");
+    if (focused) (mode && !mode.hidden ? mode : els.recentreMapButton.hidden ? els.canvas : els.recentreMapButton).focus({ preventScroll: true });
   });
   actions.append(dismiss);
   notice.append(text, actions);
