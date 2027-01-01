@@ -17,9 +17,13 @@ on:
         default: main
 
 concurrency:
-  group: snapshot-baselines-${{ github.event_name == 'workflow_dispatch' && github.event.inputs.branch || 'main' }}
-  # Every completed main push must reconcile baselines after the push.
-  cancel-in-progress: false
+  # Only automatic main pushes supersede an in-progress automatic render. A newer source push
+  # makes that render unpublishable anyway (the writer below rejects stale visual inputs).
+  # Manual dispatches retain per-target serial concurrency in a distinct namespace, so an
+  # automatic push cannot cancel a running manual refresh, or vice versa. The strict pinned
+  # source check and compare-and-swap push still reject races between automatic/manual writers.
+  group: snapshot-baselines-${{ github.event_name == 'push' && 'automatic-main' || format('manual-{0}', github.event.inputs.branch || 'main') }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 # Main's cache-version workflow already establishes the repository's approved direct-push path:
 # the dedicated GitHub App is on main's ruleset bypass list. The privileged token is created only
