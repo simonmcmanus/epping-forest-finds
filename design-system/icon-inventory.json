@@ -1819,6 +1819,17 @@
       ]
     },
     {
+      "id": "data/icons/motion/walking-detail-sprite-v1.webp",
+      "kind": "icon",
+      "name": "walking-detail-sprite-v1",
+      "group": "walks",
+      "file": "data/icons/motion/walking-detail-sprite-v1.webp",
+      "slugs": [],
+      "width": 768,
+      "height": 384,
+      "usedIn": []
+    },
+    {
       "id": "data/icons/national-rail.png",
       "kind": "icon",
       "name": "national-rail",

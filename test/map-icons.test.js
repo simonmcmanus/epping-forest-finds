@@ -58,6 +58,20 @@ test("only the Everything card explicitly requests the natural walker; all compa
     "the large rendition remains legible and fits its icon box");
 });
 
+test("the approved whole-body walk cycle is a small on-demand atlas with its original source retained", () => {
+  const { createHash } = require("node:crypto");
+  const webpSize = require("../scripts/lib/webp-size.js");
+  const sprite = fs.readFileSync(path.join(APP_ROOT, "data/icons/motion/walking-detail-sprite-v1.webp"));
+  const master = fs.readFileSync(path.join(APP_ROOT, "image-originals/data/icons/motion/walking-detail-sprite-v1.png"));
+  assert.deepEqual(webpSize(sprite), { width: 768, height: 384 });
+  assert.ok(sprite.length <= 65536, "all eight frames together stay below 64 KiB");
+  assert.equal(createHash("sha256").update(master).digest("hex"),
+    "772e733d25f99141d06eca52823f8483d67fd8dfa0cff3dc3cb5955c30865b60",
+    "the full original approved source sheet is kept byte-for-byte");
+  assert.ok(!fs.readFileSync(path.join(APP_ROOT, "sw.js"), "utf8").includes("walking-detail-sprite-v1.webp"),
+    "the optional animation never adds to core precache");
+});
+
 test("parking and restaurant art are consistent across the map, homepage and watches", () => {
   const read = file => fs.readFileSync(path.join(APP_ROOT, file));
   for (const [slug, home] of [["landmark-parking", "parking"], ["restaurant", "restaurant"]]) {

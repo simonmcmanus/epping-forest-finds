@@ -119,29 +119,64 @@ test.describe("Selected destination icon motion", () => {
     await expect(walker.locator("canvas.art")).toBeHidden();
   });
 
-  test("the Everything walker keeps its hip intact while its lower legs move", async ({ page }) => {
+  test("the Everything walker loops through the eight approved whole-body poses at both icon sizes", async ({ page }) => {
     await page.goto("/design-system/field-guide-icons.html");
     const result = await page.evaluate(async () => {
-      const image = new Image();
-      image.src = "../" + iconPath("walking-detail");
-      await image.decode();
-      const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 256;
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      ctx.drawImage(image, 0, 0);
-      const original = Array.from(ctx.getImageData(0, 0, 256, 163).data);
-      let upperIntact = true;
-      const lower = new Set();
-      for (const elapsed of [0, .25, .45, .75, 1.1, 1.35]) {
-        ctx.clearRect(0, 0, 256, 256);
-        IconMotion.draw(ctx, image, "walking-detail", 0, 0, 256, elapsed);
-        upperIntact &&= ctx.getImageData(0, 0, 256, 163).data.every((value, i) => value === original[i]);
-        lower.add(ctx.getImageData(0, 163, 256, 93).data.join(","));
+      const image = new Image(); image.src = "../" + iconPath("walking-detail"); await image.decode();
+      const loaded = await IconMotion.prepare(image, "walking-detail");
+      const atlas = new Image(); atlas.src = "../data/icons/motion/walking-detail-sprite-v1.webp"; await atlas.decode();
+      const failures = [];
+      for (const size of [28, 84, 256]) {
+        const actual = document.createElement("canvas"); actual.width = actual.height = size;
+        const expected = document.createElement("canvas"); expected.width = expected.height = size;
+        const a = actual.getContext("2d"), e = expected.getContext("2d");
+        const poses = [];
+        for (let i = 0; i < 8; i++) {
+          a.clearRect(0, 0, size, size); e.clearRect(0, 0, size, size);
+          const elapsed = (i + .5) * .14;
+          IconMotion.draw(a, image, "walking-detail", 0, 0, size, elapsed);
+          e.drawImage(atlas, i % 4 * 192, Math.floor(i / 4) * 192, 192, 192, 0, 0, size, size);
+          const frame = actual.toDataURL(); poses.push(frame);
+          if (frame !== expected.toDataURL()) failures.push(`${size}px pose ${i + 1}: wrong approved artwork`);
+        }
+        if (new Set(poses).size !== 8) failures.push(`${size}px: not eight distinct poses`);
+        a.clearRect(0, 0, size, size);
+        IconMotion.draw(a, image, "walking-detail", 0, 0, size, (8 + .5) * .14);
+        if (actual.toDataURL() !== poses[0]) failures.push(`${size}px: cycle does not loop`);
       }
-      return { upperIntact, lowerFrames: lower.size };
+      return { loaded, failures };
     });
-    expect(result.upperIntact, "the torso and hip keep the original pixels through the stride").toBe(true);
-    expect(result.lowerFrames, "the separated legs genuinely move").toBeGreaterThan(2);
+    expect(result.loaded).toBe(true);
+    expect(result.failures).toEqual([]);
+  });
+
+  test("the natural walk atlas is lazy, and a missing atlas keeps the original still", async ({ page }) => {
+    let requests = 0;
+    await page.route("**/data/icons/motion/walking-detail-sprite-v1.webp", route => {
+      requests++;
+      return route.abort();
+    });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/design-system/field-guide-icons.html");
+    const walker = page.getByRole("button", { name: "Walking 28 px" });
+    await walker.locator("img.art").evaluate(img => img.decode());
+    await walker.click();
+    await expect(walker.locator("canvas.art")).toBeHidden();
+    expect(requests).toBe(0);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await walker.click();
+    await expect.poll(() => requests).toBe(1);
+    await expect(walker.locator("canvas.art")).toBeVisible();
+    const still = await walker.evaluate(card => {
+      const canvas = document.createElement("canvas"); canvas.width = canvas.height = 256;
+      canvas.getContext("2d").drawImage(card.querySelector("img.art"), 0, 0, 256, 256);
+      return canvas.toDataURL();
+    });
+    await expect.poll(() => walker.locator("canvas.art").evaluate(c => c.toDataURL())).toBe(still);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(walker.locator("canvas.art")).toBeHidden();
+    await expect(walker.locator("img.art")).toBeVisible();
+    expect(requests).toBe(1);
   });
 
   test("all 41 field-guide icons animate at 28px and keep within their artwork bounds", async ({ page }) => {
@@ -159,6 +194,7 @@ test.describe("Selected destination icon motion", () => {
       const failures = [];
       for (const slug of slugs) {
         const image = new Image(); image.src = ICON_PATHS[slug]; await image.decode();
+        if (!(await IconMotion.prepare(image, slug))) failures.push(`${slug}: motion artwork did not load`);
         const canvas = document.createElement("canvas"); canvas.width = canvas.height = 256;
         const ctx = canvas.getContext("2d", { willReadFrequently: true });
         const small = document.createElement("canvas"); small.width = small.height = 28;
@@ -218,6 +254,7 @@ test.describe("Selected destination icon motion", () => {
       const entries = Object.entries(ICON_PATHS).filter(([slug]) => IconMotion.has(slug));
       for (const [slug, src] of entries) {
         const image = new Image(); image.src = src; await image.decode();
+        if (!(await IconMotion.prepare(image, slug))) failures.push(`${slug}: motion artwork did not load`);
         const canvas = document.createElement("canvas"); canvas.width = canvas.height = 256;
         const ctx = canvas.getContext("2d");
         const frames = [];

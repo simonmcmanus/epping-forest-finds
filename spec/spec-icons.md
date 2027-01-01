@@ -515,8 +515,15 @@ The new images have bounded, subject-specific motion in the same selected
 destination renderer: light moving over stone or metal, narrow leaf sway,
 a lantern glow, a subtle light sweep over archive photographs, a gently floating mallard with a moving wake and occasional pair of silent beak-opening quacks, rising café steam, warm light on
 church stonework and historic windows, a water droplet falling, bubbles in the flask/pint, restrained
-stationary-symbol emphasis, short vehicle movement, a small stride on the
-illustrated walker, a loader rotation and a one-shot completion mark reveal.
+stationary-symbol emphasis, short vehicle movement, an eight-pose full-body
+walk cycle on the illustrated walker, a loader rotation and a one-shot completion mark reveal.
+The natural walker uses the approved full-body contact, load, passing and
+rise poses with opposite arm and leg motion, not clipped or warped limbs.
+The untouched source sprite sheet is kept at
+`image-originals/data/icons/motion/walking-detail-sprite-v1.png`;
+`python3 scripts/generate-walking-motion.py` produces one 768×384 WebP
+atlas of eight fixed-baseline 192px frames (below 64 KiB), loaded on first
+animation only. A missing or unavailable atlas draws the same original still.
 There are no downloaded animated GIFs, ambient animations on all pins, or
 new per-icon timers. The existing selection/visibility/reduced-motion scheduler
 still governs motion. The loading step uses the existing spinner and the
