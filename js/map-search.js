@@ -700,7 +700,7 @@ function renderSearchResults(then, { whole = false } = {}) {
   clearTimeout(_searchSliceTimer);
   _searchSliceTimer = null;
   if (then) _searchThen = then;
-  if (!document.getElementById("mapSearchResults")) {
+  if (!state.searchScreenOpen || !document.getElementById("mapSearchResults")) {
     _searchThen = null;
     return;
   }
@@ -713,6 +713,7 @@ function renderSearchResults(then, { whole = false } = {}) {
   const steps = searchMapFeatureSteps(query);
   const slice = () => {
     _searchSliceTimer = null;
+    if (!state.searchScreenOpen) { _searchThen = null; return; }
     const since = performance.now();
     let step = steps.next();
     while (!step.done && performance.now() - since < SEARCH_SLICE_MS) step = steps.next();
@@ -753,6 +754,12 @@ function paintSearchResults(query, found) {
 
 // `keepTab`: the address has brought the reader here, as Back does, so the results keep the tab they were on.
 function openSearchScreen({ keepTab = false } = {}) {
+  // A previous Search screen's queued work (including a tab's deferred focus) must not act on this one.
+  clearTimeout(_searchSliceTimer);
+  _searchSliceTimer = null;
+  if (_searchRenderFrame != null) cancelAnimationFrame(_searchRenderFrame);
+  _searchRenderFrame = null;
+  _searchThen = null;
   if (typeof dismissOnboarding === "function") dismissOnboarding();
   if (typeof trackGaScreenView === "function") trackGaScreenView("Search");
   // See the matching comment in openFiltersScreen.
