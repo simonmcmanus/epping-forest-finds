@@ -1254,7 +1254,7 @@ test.describe("the towns page", () => {
       await gotoAndWaitForMap(page, "/nearby");
       await page.waitForFunction(() => loadedTowns());
       await waitForUiToSettle(page);
-      await page.locator("#inspector .town-tabs").getByRole("link", { name: "Places" }).click();
+      await page.locator("#exploreToggle").click();
       await expect(page).toHaveURL(/\/places\/$/);
       await openPlacesList(page);
       await page.locator("[data-forest-town='leytonstone']").first().click();

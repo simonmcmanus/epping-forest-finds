@@ -445,7 +445,7 @@ test.describe("Community on the 3D map", () => {
     await resting(page);
     expect((await pins(page)).length).toBe(1);
     await expect(page.locator("#walkBackButton")).toBeHidden();
-    await page.locator("#nearbyToggle").click();
+    await page.locator("#exploreToggle").click();
     await expect(page).toHaveURL(/\/places\/$/);
     await expect(stage(page)).toHaveAttribute("data-mode", "forest", { timeout: 60000 });
   });

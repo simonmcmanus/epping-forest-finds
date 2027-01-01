@@ -842,6 +842,52 @@ test.describe("Searching the map far from the forest", () => {
 test.describe("Search's Walks tab", () => {
   test.beforeEach(async ({ page }) => { await setup(page); });
 
+  test("reopening Search during a sliced tab change never focuses the previous screen's tab", async ({ page }) => {
+    await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Turpin");
+    const walks = page.locator('#mapSearchResults [data-search-tab="walks"]');
+    const places = page.locator('#mapSearchResults [data-search-tab="places"]');
+    await walks.click();
+    await expect(page.locator("#mapSearchResults .walk-card").first()).toBeVisible();
+
+    const wasPending = await page.evaluate(() => {
+      // Hold the *first* scan until its ordinary 24ms slice gives way. This makes the user action
+      // sequence deterministic even on a fast computer; the real scan and rendering run unchanged.
+      const scan = searchMapFeatureSteps;
+      let held = true;
+      searchMapFeatureSteps = function* (query) {
+        while (held) yield;
+        return yield* scan(query);
+      };
+      document.querySelector('#mapSearchResults [data-search-tab="places"]').click();
+      const pending = _searchSliceTimer !== null;
+      held = false;
+      searchMapFeatureSteps = scan;
+      document.getElementById("nearbyToggle").click();
+      document.getElementById("searchToggle").click();
+      // A focus from a previous screen is visible even if later focus moves elsewhere.
+      window.__staleTabFocus = [];
+      document.addEventListener("focusin", (event) => {
+        if (event.target instanceof HTMLElement && event.target.matches("#mapSearchResults [data-search-tab]")) {
+          window.__staleTabFocus.push(event.target.dataset.searchTab);
+        }
+      });
+      return pending;
+    });
+    expect(wasPending, "the previous screen has a scan in progress").toBe(true);
+    await expect(page.locator("#inspectorTitle")).toHaveText("Search");
+    await expect(places).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => page.evaluate(() => _searchSliceTimer === null)).toBe(true);
+    expect(await page.evaluate(() => window.__staleTabFocus)).toEqual([]);
+
+    // Within the reopened screen, the current tab must still receive focus when explicitly selected.
+    await walks.click();
+    await expect(walks).toBeFocused();
+    await places.click();
+    await expect(places).toBeFocused();
+  });
+
   test("walks sit under their own tab with a count, and the places and trees stay on the default tab", async ({ page }) => {
     await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
     await page.click("#searchToggle");

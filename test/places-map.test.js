@@ -728,7 +728,7 @@ test("a tap on a pin of a raised town opens it as on the 2D map, and one on a gr
   app.context.under = { cluster: { items: [{ longitude: 1, latitude: 2 }, { longitude: 3, latitude: 4 }] } };
   app.calls.length = 0;
   tap()();
-  assert.deepEqual(JSON.parse(JSON.stringify(app.calls)), [["nearer", [[1, 2], [3, 4]]], ["haptic", "select"]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(app.calls)), [["nearer", [[1, 2], [3, 4]]], ["requestDraw"], ["haptic", "select"]]);
   app.map.nearest = true;
   app.calls.length = 0;
   tap()();
@@ -1039,6 +1039,31 @@ test("a building that is one of the places chosen has no pin of its own, and hop
   assert.deepEqual(app.calls.filter(([name]) => name === "hop"), [["hop", ["/find/hall/"]]]);
   const markers = app.run(`placesMapPins([{ items: [{ findSlug: "hall" }] }, { items: [{ findSlug: "inn" }] }, { items: [{ findSlug: "hall" }, { findSlug: "inn" }] }])`);
   assert.deepEqual(JSON.parse(JSON.stringify(markers)).map(({ items }) => items.map((item) => item.findSlug)), [["inn"], ["hall", "inn"]]);
+});
+
+test("a painted place retains its pointer when its group is opened, until returning home or changing the choice", async () => {
+  const app = harness();
+  const hall = { id: "hall", findSlug: "hall", longitude: 1, latitude: 2 };
+  const inn = { id: "inn", findSlug: "inn", longitude: 3, latitude: 4 };
+  const other = { id: "other", findSlug: "other", longitude: 5, latitude: 6 };
+  app.map.monuments = () => [{ link: "/find/hall/" }, { link: "/find/other/" }];
+  await app.show("/places/loughton/");
+  await app.land();
+  await app.show("/places/loughton/pubs/");
+  app.context.markers = [hall, inn, other].map((item) => ({ items: [item] }));
+  const pins = () => Array.from(app.run("placesMapPins(markers)"), ({ items }) => items[0].id);
+  assert.deepEqual(pins(), ["inn"], "the overview still lets the paintings stand in for their pins");
+  app.context.under = { cluster: { items: [hall, inn] } };
+  app.host().pin(50, 60)();
+  assert.deepEqual(pins(), ["hall", "inn"], "only the inspected group's painting keeps its pointer");
+  app.run('placesMapStrayed("loughton")');
+  app.map.home = () => {};
+  app.run("placesMapHomePill().go()");
+  assert.deepEqual(pins(), ["inn"], "return to town restores the ordinary overview");
+  app.host().pin(50, 60)();
+  assert.deepEqual(pins(), ["hall", "inn"]);
+  await app.show("/places/loughton/nearby/");
+  assert.deepEqual(pins(), ["inn"], "changing the choice clears the disclosed group");
 });
 
 test("a forest that cannot be made for a reader who has gone on to another screen takes nothing from it", async () => {

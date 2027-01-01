@@ -78,7 +78,7 @@ test.describe("one resting sheet height", () => {
     });
   });
 
-  // The Epping Forest panel's tab strip (Nearby | Places | Walks) is never clipped at the foot of the sheet, on a tall and a short phone.
+  // The Explore panel's tab strip (Places | Walks) is never clipped at the foot of the sheet, on a tall and a short phone.
   for (const size of [{ width: 390, height: 844 }, { width: 360, height: 640 }]) {
     for (const path of ["/places", "/nearby"]) {
       for (const located of [false, true]) {
@@ -98,9 +98,9 @@ test.describe("one resting sheet height", () => {
             await cardUp(page, !card);
             await waitForUiToSettle(page);
             const tabs = page.locator("#inspector .town-tabs .town-tab");
-            await expect(tabs).toHaveCount(3);
+            await expect(tabs).toHaveCount(path === "/places" ? 2 : 0);
             const sheet = await page.locator("#inspector").boundingBox();
-            for (let i = 0; i < 3; i++) {
+            for (let i = 0; i < await tabs.count(); i++) {
               const tab = tabs.nth(i);
               await expect(tab).toBeVisible();
               const box = await tab.boundingBox();

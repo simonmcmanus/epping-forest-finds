@@ -1334,7 +1334,7 @@ function navPulseTab(tab) {
 function setupNavHighlightPressFeedback() {
   const nav = document.querySelector(".inspector-actions");
   if (!nav) return;
-  const tabs = [els.nearbyToggle, els.searchToggle, els.reportToggle, els.settingsToggle].filter(Boolean);
+  const tabs = [els.nearbyToggle, els.exploreToggle, els.searchToggle, els.reportToggle, els.settingsToggle].filter(Boolean);
   tabs.forEach((tab) => {
     tab.addEventListener("pointerdown", (event) => {
       tab._navPointerType = event.pointerType;
@@ -1721,8 +1721,7 @@ function shakeInspectorSheet() {
 // a panel beside the map never folds. A section tab, the breadcrumb and Back are not Explore.
 function exploreTap() {
   const folds = isBottomSheetLayout();
-  // To Nearby the panel is folded before the one camera move there, so nothing is left to do here.
-  if (typeof placesMapExplores !== "function" || !placesMapExplores()) { goToNearby({ folds }); return; }
+  // Explore has one destination, with or without the 3D renderer.
   exploreForest({ folds });
   if (!folds) return;
   foldPanel();
@@ -1730,7 +1729,7 @@ function exploreTap() {
   if (!state.townChoosing) refitNearbyRingView({ open: false });
 }
 
-// The Explore tab with the 3D map: the forest, from every screen. On the forest it stays, with the map back to all of it
+// The Explore tab: the forest, from every screen. On the forest it stays, with the map back to all of it
 // and the list as a re-tap leaves it.
 function exploreForest({ folds = false } = {}) {
   // All of it, not the part of it that Back from a place would return to.
@@ -1759,8 +1758,17 @@ function unfoldPanel() {
   else setInspectorMinimized(false, { reframe: false });
 }
 
-// To Nearby: the Explore tab without the 3D map, and the panel's own Nearby tab.
+// To Nearby: the permanent primary Nearby destination, and the forest panel's own Nearby tab.
 function goToNearby({ folds = false } = {}) {
+  // Search or Settings opened over Explore may have their own URL while the forest picker is still
+  // underneath. Leave that picker as well as the screen, so the route opens the real Nearby list.
+  if (onTownsPage() || state.townChoosing) {
+    if (window.location.pathname !== NEARBY_PATH || window.location.hash || window.location.search) {
+      navigateInApp(NEARBY_PATH);
+      return;
+    }
+    dismissTownPicker({ refit: false, render: false, keepUrl: true });
+  }
   // Nearby is always /nearby: from a town (its page or a category of it) the button leaves the town, never returns to it.
   if (leaveTownForNearby({ folds })) return;
   // While Nearby is the screen, a tap is a refit that keeps what the reader set up, on any plain
@@ -1808,6 +1816,14 @@ function setupFilterPanelHandlers() {
   if (typeof installSectionTabSlide === "function") installSectionTabSlide(els.inspectorBody);
   if (els.nearbyToggle) {
     els.nearbyToggle.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      event.preventDefault();
+      goToNearby();
+    });
+  }
+  if (els.exploreToggle) {
+    els.exploreToggle.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
       event.preventDefault();
       exploreTap();
     });

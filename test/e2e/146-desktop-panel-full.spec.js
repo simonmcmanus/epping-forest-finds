@@ -48,7 +48,7 @@ test("a town, the way back to Explore, Nearby and Explore tapped all have the pa
   await full(page);
   await page.goBack();
   await places(page);
-  await page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Nearby" }).click();
+  await page.locator("#nearbyToggle").click();
   await expect(page).toHaveURL(/\/nearby$/);
   await full(page);
   await page.locator("#nearbyToggle").click();

@@ -26,7 +26,8 @@ const pathAndHash = (page) => page.evaluate(() => `${location.pathname}${locatio
 test.describe("walk checkpoint history", () => {
   test("Nearby > Walks > a walk > a tree: Back returns to the walk, Forward to the tree, reload reopens it", async ({ page }) => {
     await openApp(page, "/nearby");
-    await page.getByRole("link", { name: "Walks", exact: true }).first().click();
+    await page.locator("#exploreToggle").click();
+    await page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Walks", exact: true }).first().click();
     await expect(page).toHaveURL(/\/walks$/);
     await waitForUiToSettle(page);
     await page.locator("#inspectorBody .walk-card", { hasText: "Save the forest" }).first().click();
