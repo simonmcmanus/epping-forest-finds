@@ -415,6 +415,8 @@ a.nearest-item {
   }
 
   .inspector {
+    /* Share the fixed viewport with the nav, even while the map stage is resizing. */
+    position: fixed;
     top: auto;
     left: 10px;
     right: 10px;

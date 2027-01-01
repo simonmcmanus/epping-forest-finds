@@ -32,6 +32,58 @@ async function firePinch(page, { startHalfGap, endHalfGap, step = 10 }) {
   }, { startHalfGap, endHalfGap, step });
 }
 
+test("mobile inspector and nav keep a common gap while the map stage differs from the viewport", async ({ page, baseURL }) => {
+  // Keep this geometry test local, including on a cold boot.
+  await page.context().route(/^https?:\/\//, route => new URL(route.request().url()).origin === new URL(baseURL).origin ? route.continue() : route.abort());
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setup(page);
+  await page.evaluate(() => navigateInApp("/find/the-hobo-club/"));
+  await expect(page.locator("#inspectorTitle")).toHaveText("The Hobo Club");
+  const fold = page.locator("#inspectorFold");
+  if (await fold.getAttribute("aria-expanded") === "true") await fold.click();
+  await expect(page.locator("#inspector")).toHaveClass(/minimized/);
+  const gap = () => page.evaluate(() => Math.round(
+    document.querySelector(".inspector-actions").getBoundingClientRect().top
+    - document.getElementById("inspector").getBoundingClientRect().bottom));
+  await expect.poll(gap).toBe(10);
+
+  // Model a map stage temporarily shorter than the layout viewport. A 42px
+  // difference must not add 42px of empty space above the fixed nav.
+  await page.locator(".map-stage").evaluate(stage => {
+    stage.style.height = "calc(100% - 42px)";
+  });
+  await expect.poll(() => page.evaluate(() => Math.round(innerHeight
+    - document.querySelector(".map-stage").getBoundingClientRect().height))).toBe(42);
+  await expect.poll(gap).toBe(10);
+
+  await fold.click();
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
+  await expect.poll(gap).toBe(10);
+  const handle = page.locator("#inspectorDragHandle");
+  await handle.focus();
+  await page.keyboard.press("Home");
+  await expect(handle).toHaveAttribute("aria-valuenow", "20");
+  await expect.poll(gap).toBe(10);
+  await page.keyboard.press("End");
+  await expect(handle).toHaveAttribute("aria-valuenow", "85");
+  await expect.poll(gap).toBe(10);
+
+  await page.locator("#searchToggle").click();
+  await page.evaluate(() => {
+    const height = visualViewport.height;
+    Object.defineProperty(visualViewport, "height", { get: () => height - 200, configurable: true });
+    visualViewport.dispatchEvent(new Event("resize"));
+  });
+  await expect.poll(gap).toBe(210);
+  await page.evaluate(() => {
+    delete visualViewport.height;
+    visualViewport.dispatchEvent(new Event("resize"));
+  });
+  await expect.poll(gap).toBe(10);
+  await page.setViewportSize({ width: 740, height: 390 });
+  await expect.poll(gap).toBe(10);
+});
+
 test.describe("Overview / Nearby screen", () => {
   test.beforeEach(async ({ page }) => {
     await page.route("**/api/community/overlay", (route) => route.abort("failed")); // pre-feature pixels: the overlay never lands, so no tree carries the cue
