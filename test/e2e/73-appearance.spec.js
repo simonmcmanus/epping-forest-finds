@@ -80,7 +80,7 @@ test.describe("Appearance setting", () => {
 
   test("the choice can be made from the keyboard", async ({ page }) => {
     await openSettings(page);
-    await page.getByRole("radio", { name: "Auto" }).focus();
+    await page.getByRole("group", { name: "Colour theme" }).getByRole("radio", { name: "Auto" }).focus();
     await page.keyboard.press("ArrowRight"); // Auto -> Light
     await expect.poll(() => theme(page)).toBe("light");
     await page.keyboard.press("ArrowRight"); // Light -> Dark

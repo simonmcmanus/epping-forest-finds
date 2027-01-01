@@ -5971,11 +5971,25 @@ test.describe("The 3D Places map with a town's trees", () => {
     test(`snapshot: a town's trees on the 3D town, ${theme}`, async ({ page }) => {
       await page.addInitScript((choice) => localStorage.setItem("ff-theme", choice), theme);
       await openReal(page, "/places/loughton/", { drawn: true });
-      await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
-      await goTo(page, `${TREES}?show=trees`);
-      await expect.poll(() => page.evaluate(() => placesMap3d.painted.length)).toBeGreaterThan(3);
+      // Use the real Trees tile (as in the journey above). A synthesized
+      // query-only navigation left Everything selected even though the URL changed.
+      await page.locator('#inspectorBody a[data-town-chip="trees"]').evaluate((tile) => tile.click());
+      await expect(page).toHaveURL(/\/places\/loughton\/nearby\/\?show=trees$/);
+      await expect.poll(() => page.evaluate(() => townCategoryScope()?.filterKeys)).toEqual(["trees"]);
+      await expect(page.locator('#inspectorBody [data-overview-type="tree"]').first()).toBeVisible();
+      await expect(page.locator("#loadingOverlay")).toBeHidden();
+      // A group count alone is also true of the previous Everything frame.
+      // Wait for the real tree-only marker set, including veteran-tree records.
+      await expect.poll(() => page.evaluate(() => {
+        const trees = new Set([...state.trees, ...state.townTrees]);
+        const items = placesMap3d.painted.flatMap((marker) => marker.items);
+        return placesMap3d.painted.length > 3 && items.every((item) => trees.has(item)) && items.some((item) => item.recordNumber);
+      })).toBe(true);
       await page.waitForFunction(() => { const { detailed, moving } = placesMap3d.map.state; return detailed && !moving; });
       await waitForUiToSettle(page);
+      const pins = await pinsOf(page);
+      expectOnTheirPlaces(pins);
+      expect(pins.some((pin) => pin.seen && pin.painted > 200), "tree pins are actually painted in the visible canvas").toBe(true);
       await expect(page).toHaveScreenshot(`places-3d-town-trees${theme === "dark" ? "-dark" : ""}.png`);
     });
   }
@@ -8991,14 +9005,20 @@ test.describe("The way to a real cow on a raised town", () => {
   }
 
   test("the route line and the panel's arrow lead from You to her @desktop", async ({ page, isMobile }) => {
+    // The herd is drawn from High Beach, but this collar's real point is in Loughton.
+    // A deliberate navigation tap follows the collar's point (unlike the static look).
     const errors = await openMoving(page, "/places/high-beach/");
     await expect.poll(async () => {
       for (let i = 0; i < 20; i += 1) await page.clock.fastForward(5);
       return page.evaluate(ready);
     }, { timeout: 30000 }).toBe(true);
+    // A deliberate tap starts directions now. This case exercises the 3D route, so choose
+    // the navigation preference rather than the file's default static-look fixture.
+    await page.evaluate(() => setNav3dPreference(true));
     const [x, y] = await page.evaluate(() => placesMap3d.map.cow("E2E-001"));
     await (isMobile ? page.touchscreen.tap(x, y + 6) : page.mouse.click(x, y + 6));
-    await film(page, atPlace("high-beach"));
+    expect(await page.evaluate(() => nav3dDestination()?.slug)).toBe("loughton");
+    await film(page, atPlace("loughton"), 200); // existing bound for a cross-town place journey
     await rest(page, (at) => !at.moving);
     await settle(page);
     await expectTheWay(page);

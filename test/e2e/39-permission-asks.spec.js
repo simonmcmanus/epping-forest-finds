@@ -1272,7 +1272,7 @@ test.describe("3D view is only offered where it can work", () => {
     await expect(card).toContainText("Turn on the 3D view");
     await card.getByRole("button", { name: "Turn on 3D view" }).click();
     await expect(card).toContainText("3D view isn't available", { timeout: 10_000 });
-    await expect(card).toContainText("isn't sending any motion data");
+    await expect(card).toContainText("isn't sending motion data");
   });
 
   for (const [name, answer, noData, title, file] of [

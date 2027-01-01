@@ -111,6 +111,7 @@ test.describe("compass reliability", () => {
   });
 
   test("an iPhone does not rotate the map to a bearing its own magnetometer calls invalid", async ({ page }) => {
+    await page.evaluate(() => setMap3dPreference(true)); // explicitly exercise Always tilt
     // iOS hands over webkitCompassAccuracy with every reading, and a negative value is its
     // documented way of saying the heading next to it is meaningless. Acting on one anyway is
     // how the map ended up pointing somewhere arbitrary on an iPhone.

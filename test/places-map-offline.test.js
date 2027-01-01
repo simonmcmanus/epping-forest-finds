@@ -124,9 +124,9 @@ function page({ native = false, nav = true, failed = false, connection = { effec
   context.turnNav = (on) => { nav = on; };
   const wire = () => { context.window.addEventListener = () => {}; context.document.addEventListener = () => {}; run("wirePlacesMapOffline()"); run("clearTimeout(offline3d.timer)"); };
   // A worker that keeps what it is asked for waiting until it is answered.
-  const holding = () => {
+  const holding = (onAsked = () => {}) => {
     const ports = new Map();
-    context.navigator.serviceWorker.controller = { postMessage: ({ url }, [port]) => { asked.push(url.replace(ORIGIN, "")); port.other.heard = (data) => told.push(`${data} ${url.replace(ORIGIN, "")}`); ports.set(url.replace(ORIGIN, ""), port); } };
+    context.navigator.serviceWorker.controller = { postMessage: ({ url }, [port]) => { asked.push(url.replace(ORIGIN, "")); port.other.heard = (data) => told.push(`${data} ${url.replace(ORIGIN, "")}`); ports.set(url.replace(ORIGIN, ""), port); onAsked(url.replace(ORIGIN, "")); } };
     return ports;
   };
   const mark = () => run("offline3dMark()");
@@ -479,9 +479,13 @@ test("an update about to take over stops what is being saved, and nothing more i
   }
 });
 
-test("a 3D map that starts to open stops the base saves that it does not begin on, which are saved afterwards", async () => {
+test("a 3D map that starts to open stops the base saves that it does not begin on, which are saved afterwards", { timeout: 10000 }, async () => {
   const app = page({ nav: false });
-  const ports = app.holding();
+  let ready;
+  const retried = new Promise((resolve) => { ready = resolve; });
+  const ports = app.holding((file) => {
+    if (file === "data/places-map/a.webp" && app.asked.filter((url) => url === file).length === 2) ready();
+  });
   const saving = app.save();
   await later();
   app.context.placesMap3d.loading = true;
@@ -492,8 +496,11 @@ test("a 3D map that starts to open stops the base saves that it does not begin o
   app.run("offline3dAside()");
   await later();
   assert.deepEqual(app.told, ["abort data/places-map/a.webp"]);
+  assert.equal(app.asked.filter((file) => file.endsWith("a.webp")).length, 1, "not retried while opening");
   app.context.placesMap3d.loading = false;
-  await later(1100);
+  // The saver polls every 500ms and waits for 1000ms of quiet. A busy runner can
+  // delay a poll, so wait for the actual worker request rather than a fixed sleep.
+  await retried;
   assert.equal(app.asked.filter((file) => file.endsWith("a.webp")).length, 2, "asked for again, and not counted as a failure");
   ports.get("data/places-map/a.webp").reply({ ok: true });
   ports.get("js/places-map-3d.js?v=v7").reply({ ok: true });
