@@ -335,6 +335,19 @@ export async function create(given) {
     visit: at('visit'),
     /* back to all of the forest, or of the raised town, from wherever the reader has gone in it, or to the place that has been gone down to */
     home: at('home'),
+    get bearing() { return dead ? null : map.bearing; },
+    get northLocked() { return !dead && map.northLocked; },
+    get canFollowHeading() { return !dead && map.canFollowHeading; },
+    faceNorth() {
+      const goes = !dead && map.faceNorth();
+      if (goes) touched();
+      return goes;
+    },
+    keyboard(key) {
+      const goes = !dead && map.keyboard(key);
+      if (goes) touched();
+      return goes;
+    },
     /* a trial: the picture goes with the phone's tilt, as `follow` says (js/places-map-sway.js) */
     sway(follow) {
       map.sway(follow);
@@ -359,6 +372,13 @@ export async function create(given) {
     /* the same for thousands of places at once: where they are on the land, and that on the screen; and how the town is seen now */
     flat: (places) => map.flat(places),
     spread: (at, out) => map.spread(at, out),
+    /* A temporary Search results map can restore the view it replaced. */
+    snapshotCamera: () => dead ? null : map.snapshotCamera(),
+    restoreCamera(saved) {
+      const restored = !dead && map.restoreCamera(saved);
+      if (restored) run();
+      return restored;
+    },
     get lens() {
       return map.lens;
     },
@@ -418,6 +438,11 @@ export async function create(given) {
       const is = map.toStop(at, slug);
       if (is) touched();
       return is;
+    },
+    centreOn(lon, lat) {
+      const goes = !dead && map.centreOn(lon, lat);
+      if (goes) touched();
+      return goes;
     },
     /* the town whose row in the app's list the mouse or the keyboard is on rises as it does under the mouse, until null */
     named(slug) {

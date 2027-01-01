@@ -1171,6 +1171,18 @@ button.settings-toggle.has-update::after {
   gap: var(--space-2);
 }
 
+.search-entry { display: grid; gap: var(--space-2); min-width: 0; }
+.search-done {
+  display: none;
+  min-width: var(--tap-target);
+  min-height: var(--tap-target);
+  padding: var(--space-2);
+  border: 1px solid var(--border-accent);
+  border-radius: var(--tile-radius);
+  color: var(--ink);
+  background: var(--surface);
+  font-weight: 700;
+}
 .search-missing:empty { display: none; }
 
 .search-field {
@@ -3926,6 +3938,37 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
     right: auto;
     bottom: calc(16px + var(--safe-bottom));
     width: min(420px, calc(100vw - 32px));
+  }
+}
+
+/* The temporary "Saved for offline" notice never occupies a floating map control's
+   touch target. Only its own dismiss action consumes taps. */
+#offlineSavedBanner {
+  pointer-events: none;
+}
+#offlineSavedBanner button {
+  pointer-events: auto;
+}
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
+(max-width: 760px) {
+  #offlineSavedBanner {
+    left: 14px;
+    right: calc(14px + var(--tap-target) + var(--space-2));
+    top: calc(14px + var(--safe-top) + var(--tap-target) + var(--space-2));
+    bottom: auto;
+    width: auto;
+    --update-banner-rest-transform: none;
+    --update-banner-hidden-transform: translateY(-10px);
+  }
+}
+@media (min-width: 761px) and (min-height: 501px), (min-width: 761px) and (pointer: fine) {
+  #offlineSavedBanner {
+    top: calc(14px + var(--safe-top));
+    bottom: auto;
+    left: 14px;
+    right: auto;
+    --update-banner-rest-transform: none;
+    --update-banner-hidden-transform: translateY(-10px);
   }
 }
 

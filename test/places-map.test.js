@@ -82,7 +82,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     melted: 0,
     land: () => { calls.push(["land"]); },
   };
-  for (const name of ["resize", "destroy", "mapDrawn", "slim"]) map[name] = (...args) => { calls.push([name, ...args]); };
+  for (const name of ["resize", "destroy", "mapDrawn", "slim", "home"]) map[name] = (...args) => { calls.push([name, ...args]); };
   for (const name of ["open", "enter", "visit", "leave", "drop"]) {
     map[name] = (arg) => {
       calls.push([name, arg]);
@@ -228,6 +228,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     endFreePan: () => {},
     clearManualCameraOverride: () => {},
     syncLocationButton: () => {},
+    syncNorthButton: () => {},
     frameWalk: () => calls.push(["frameWalk"]),
     loadedWalkById: (id) => ({ id, stops: [{}, {}] }),
     walkProgressOf: () => ({ reached: context.reached }),
@@ -271,6 +272,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     else if (town && !town[2]) context.state.overviewFilters = ["trees", "pubs"];
     context.state.selected = /^\/(find\/|nearby$)/.test(pathname) && url !== "/nearby" ? { type: "landmark" } : null;
     context.searching = pathname === "/nearby/search";
+    context.state.searchScreenOpen = context.searching;
   };
   vm.createContext(context);
   vm.runInContext(SOURCE, context);
@@ -866,9 +868,13 @@ test("a place opened from a raised town is looked at in 3D, setting off is the f
   assert.equal(app.run("placesMapPinned()"), false, "the other pins are not there");
   assert.equal(app.stage.marked.has("data-pins"), true, "and its own is");
   await app.land();
-  // One control: the pointer button is the way back, not the pill as well.
+  // Separate area/route and renderer controls: when a camera has moved, a Back pill remains available.
   app.host().onAway("loughton");
-  assert.equal(app.run("placesMapHomePill()"), null);
+  assert.equal(app.run("placesMapHomePill().name"), "Back to the place");
+  app.context.recentreShowsRoute = () => true;
+  assert.equal(app.run("placesMapHomePill().name"), "Back to route");
+  app.run("placesMapHomePill().go()");
+  assert.deepEqual(app.calls.at(-1), ["home"]);
   assert.equal(app.run("nav3dButtonState()"), "nav-back");
   // Another place is another thing to go to: it is only looked at.
   await open(hall);
@@ -1049,7 +1055,7 @@ test("turning the switch or 3D view off turns navigation off", async () => {
   }
 });
 
-test("Settings or Search opened over navigation leaves it as it was", async () => {
+test("Settings opened over navigation leaves it as it was", async () => {
   const app = await navigating();
   await app.land();
   const { selected } = app.context.state;
@@ -1454,7 +1460,7 @@ test("any other way out of a town page fades the 3D map off", async () => {
   assert.equal(app.stage.dataset.mode, "hidden");
 });
 
-test("an empty Search opened over a raised town leaves it there with its pins, and coming back finds it as it was", async () => {
+test("Search over a raised town gives the flat results map its own pins and Back raises the same town", async () => {
   for (const url of ["/places/loughton/", "/places/loughton/pubs/"]) {
     const app = harness();
     app.context.markers = [{ items: [{ id: 1 }], worldPt: { x: 1, y: 1 }, screenPt: { x: 0, y: 0 } }];
@@ -1463,12 +1469,14 @@ test("an empty Search opened over a raised town leaves it there with its pins, a
     const before = app.moved();
     const pinned = app.run("placesMapPinned()");
     await app.show("/nearby/search");
-    assert.equal(app.stage.dataset.mode, "town", url);
-    assert.equal(app.run("placesMapPinned()"), pinned, url);
-    assert.equal(app.run("placesMapPinsBehind()"), false, url);
+    assert.equal(app.stage.dataset.mode, "leaving", url);
+    await app.land();
+    assert.equal(app.stage.dataset.mode, "hidden", url);
+    assert.equal(app.run("placesMapPinned()"), false, url);
     await app.show(url);
+    await app.land();
     assert.equal(app.run("placesMapPinned()"), pinned, url);
-    assert.deepEqual(app.moved(), before, url);
+    assert.deepEqual(app.moved().slice(before.length).map(([name]) => name), ["hide", "enter"], url);
   }
 });
 

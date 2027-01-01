@@ -1404,8 +1404,9 @@ function setupNavHighlightPressFeedback() {
 // input that can summon a keyboard: the Report screen and the Search screen (Settings uses a
 // <select>, Filter has no text input).
 //
-// Report and Search only shift the same fixed-height sheet. The panel never changes height while
-// typing, so changing screens and opening a keyboard cannot change the map's available area.
+// Report keeps its fixed-height sheet. Search temporarily compacts its sheet into the visible
+// viewport, reserving a map strip and leaving the reader's saved height untouched.
+let searchKeyboardCommitted = false;
 const REPORT_KEYBOARD_INSET_MIN_PX = 40; // ignore sub-keyboard-sized viewport jitter (e.g. browser chrome show/hide)
 
 function setupReportKeyboardAvoidance() {
@@ -1430,6 +1431,29 @@ function handleReportViewportChange() {
   }
   const viewport = window.visualViewport;
   const inset = Math.max(0, window.innerHeight - (viewport.height + viewport.offsetTop));
+  const searchEditing = state.searchScreenOpen && isBottomSheetLayout()
+    && (document.activeElement?.id === "mapSearchInput" || els.inspector.classList.contains("search-keyboard-editing"))
+    && (viewport.scale === undefined || Math.abs(viewport.scale - 1) < 0.01)
+    && window.innerHeight - viewport.height >= REPORT_KEYBOARD_INSET_MIN_PX;
+  if (searchEditing) {
+    const wasEditing = els.inspector.classList.contains("search-keyboard-editing");
+    els.inspector.style.setProperty("--search-visual-height", `${viewport.height}px`);
+    els.inspector.style.setProperty("--keyboard-inset", `${inset}px`);
+    els.inspector.classList.add("keyboard-avoiding", "search-keyboard-editing");
+    els.inspectorActions?.classList.add("search-keyboard-obscured");
+    if (!wasEditing) {
+      const scroll = els.inspector.querySelector(".inspector-scroll");
+      if (scroll) scroll.scrollTop = 0;
+    }
+    _overlapRectCache = undefined;
+    forgetPanVisibleRect();
+    scheduleSearchKeyboardFit();
+    requestDraw();
+    return;
+  }
+  if (els.inspector.classList.contains("search-keyboard-editing")) clearReportKeyboardInset();
+  // A short visual viewport from zooming or chrome alone is not a Search keyboard.
+  if (state.searchScreenOpen) { clearReportKeyboardInset(); return; }
   if (inset < REPORT_KEYBOARD_INSET_MIN_PX) {
     clearReportKeyboardInset();
     return;
@@ -1444,8 +1468,33 @@ function handleReportViewportChange() {
 
 function clearReportKeyboardInset() {
   if (!els.inspector || !els.inspector.classList.contains("keyboard-avoiding")) return;
-  els.inspector.classList.remove("keyboard-avoiding");
+  const wasSearchEditing = els.inspector.classList.contains("search-keyboard-editing");
+  // The last visual-viewport event can jump straight from a partly closed
+  // keyboard to the full window. Settle the final numeric editing height
+  // while transitions are still disabled, then remove the editing class:
+  // otherwise the ordinary 420ms height transition briefly overshoots the
+  // resting top before sliding back up.
+  const visual = window.visualViewport;
+  if (wasSearchEditing && visual && window.innerHeight - visual.height < REPORT_KEYBOARD_INSET_MIN_PX
+      && (visual.scale === undefined || Math.abs(visual.scale - 1) < 0.01)) {
+    els.inspector.style.setProperty("--search-visual-height", `${window.innerHeight}px`);
+    els.inspector.style.setProperty("--keyboard-inset", "0px");
+    els.inspector.getBoundingClientRect();
+  }
+  const hadDoneFocus = document.activeElement?.id === "mapSearchDone"
+    || (searchKeyboardCommitted && document.activeElement === document.body);
+  searchKeyboardCommitted = false;
+  els.inspector.classList.remove("keyboard-avoiding", "search-keyboard-editing");
   els.inspector.style.removeProperty("--keyboard-inset");
+  els.inspector.style.removeProperty("--search-visual-height");
+  els.inspectorActions?.classList.remove("search-keyboard-obscured");
+  if (wasSearchEditing && state.searchScreenOpen) {
+    if (hadDoneFocus) {
+      els.inspectorTitle.tabIndex = -1;
+      els.inspectorTitle.focus({ preventScroll: true });
+    }
+    scheduleSearchKeyboardFit();
+  }
   // The stage may have been measured while the keyboard was up and no window resize follows on iOS,
   // so re-measure the canvas now that the sheet is back in place. Only the size and a redraw: a
   // refit here would override the framing of a place the user just opened from the search results.
@@ -2117,12 +2166,14 @@ function setupSearchAndNavHandlers() {
     if (event.key !== "Enter") return;
     const input = event.target.closest("#mapSearchInput");
     if (!input) return;
-    // Enter on a phone dismisses the keyboard and commits the first result, which is the
-    // one the list is already sorted to put under the user's thumb.
+    if (event.isComposing) return;
     event.preventDefault();
-    input.blur();
-    // The rows on screen may still be the last query's.
-    finishPendingSearch();
+    // The phone's Search key shows the matches on the map, not an implicit destination.
+    // Desktop Enter retains its first-result shortcut, as do explicit row activations.
+    const phone = els.inspector.classList.contains("search-keyboard-editing")
+      || (isBottomSheetLayout() && window.matchMedia?.("(pointer: coarse)").matches);
+    finishSearchEditing();
+    if (phone) return;
     const first = els.inspectorBody.querySelector("[data-search-type][data-search-key]");
     if (first) openSearchResult(first.dataset.searchType, first.dataset.searchKey);
   });
@@ -2135,9 +2186,11 @@ function setupSearchAndNavHandlers() {
   window.addEventListener("popstate", () => {
     if (settleSetupHistoryReturn()) return;
     const direction = popstateDirection();
+    const returnFromSearch = state.searchScreenOpen && direction === "back" ? history.state?.ffSearchOriginView : null;
     const slideSeq = screenSlideSeq();
     restoreNearbyAnchorFromHistory(direction);
     applyRouteFromUrl(direction);
+    if (returnFromSearch && !state.searchScreenOpen) restoreSearchOriginView(returnFromSearch);
     if (typeof placesMapWalked === "function") placesMapWalked();
     // A step that slid to another screen has just drawn it; drawing /walks again would cancel that slide.
     if (screenSlideSeq() === slideSeq && typeof redrawRestoredWalksList === "function") redrawRestoredWalksList();
@@ -2161,6 +2214,10 @@ function setupSearchAndNavHandlers() {
   });
 
   els.inspectorBody.addEventListener("click", (event) => {
+    if (event.target.closest("#mapSearchDone")) {
+      finishSearchEditing();
+      return;
+    }
     const searchClear = event.target.closest("#mapSearchClear");
     if (searchClear) {
       const input = document.getElementById("mapSearchInput");
@@ -3551,6 +3608,7 @@ function recentreShowsRoute() {
 }
 
 function beginFreePan() {
+  if (state.searchScreenOpen) searchMapTakenByReader();
   // A recentre's ring and pin return still waiting on its landing: this pan cancels that timer below.
   const returnPending = !state.freePan && _panSettleTimer != null;
   if (!state.freePan) {
@@ -3587,23 +3645,30 @@ function beginFreePan() {
 
 // The pointer button is always on the walking map once there is a position, as in Google Maps: pressed while the map is
 // following the reader (a tap frames them again), not pressed once they have panned, zoomed or turned it away (a tap goes
-// back to their position and compass heading). On a walk or a town at home it shows where they are. Where a labelled
-// "Back to ..." pill is offered (mapHomePill), that is the way back and this button gives it the corner.
+// back to their position and compass heading). A raised town or a framed walk can show the actual reader independently
+// of the area/route way-back pill, and without a fix the same control explicitly asks for location.
+function mapControlSurfaceActive() {
+  return Boolean(els.mapStage?.classList.contains("map-revealed")) && (!secondaryScreenActive() || communityScreenOpen())
+    && !state.searchScreenOpen && !mapSetupModalActive();
+}
+
 function locationButtonState() {
-  // 3D navigation (js/nav-3d.js): one control for it.
-  const navigating = typeof nav3dButtonState === "function" ? nav3dButtonState() : null;
-  if (navigating) return navigating;
-  if (mapHomePill()) return null;
-  // Over a place that is only looked at in 3D there is no reader to centre on.
-  if (typeof placesMapLooks === "function" && placesMapLooks()) return null;
-  // Selection before eligibility: a walk or town screen frames places, not the reader.
+  if (!els.mapStage?.classList.contains("map-revealed") || mapSetupModalActive()) return null;
+  const raised = typeof placesMapCovering === "function" && placesMapCovering();
+  const obscured = state.clusterExpanded || (secondaryScreenActive() && !communityScreenOpen()) || state.searchScreenOpen;
+  // Raised scenes have their own framing, but the GPS action is independent of their way-back pill.
+  if (raised && !obscured) {
+    if (!hasRealLocation()) return "locate";
+    return typeof placesMapGuides === "function" && placesMapGuides() && !placesMap3d.away ? "following" : "show";
+  }
+  // A pan behind a secondary panel retains its existing way back and keyboard focus behavior.
   if (state.freePan || (state.userHeading != null && freePanEligible())) return "away";
-  const browsing = browsingAwayFromReader();
-  if (!state.userLocation || !hasRealLocation() || state.farFromForest || !els.mapStage?.classList.contains("map-revealed")) return null;
-  if (state.clusterExpanded || secondaryScreenActive() || state.searchScreenOpen || state.townChoosing
-    || communityScreenOpen() || (walksPageShowing() && !walkScreen())) return null;
-  if (browsing) return "away";
-  if (freePanEligible()) return typeof nav3dOffered === "function" && nav3dOffered() ? "nav-offer" : "following";
+  if (!state.userLocation || !hasRealLocation()) {
+    return !obscured ? "locate" : null;
+  }
+  if (state.farFromForest || obscured || state.townChoosing || communityScreenOpen() || (walksPageShowing() && !walkScreen())) return null;
+  if (browsingAwayFromReader()) return "away";
+  if (freePanEligible()) return "following";
   return walkScreen() || (townMapShowing() && !state.selected) ? "show" : null;
 }
 
@@ -3613,16 +3678,7 @@ function browsingAwayFromReader() {
   return Boolean(state.nearbyAnchor && hasRealLocation() && !state.farFromForest && !state.selected);
 }
 
-// The words on the button and its name: "" is the plain round control. "Back to route" is on a selected place whose route the map
-// has left, and 3D navigation (js/nav-3d.js) says what a tap does.
-const RECENTRE_BUTTON_WORDS = {
-  "nav-offer": ["3D", "Navigate in 3D"],
-  "nav-wait": ["3D", "Loading 3D, tap to cancel"],
-  "nav-stop": ["Stop 3D", "Stop 3D navigation"],
-  "nav-flat": ["Flat", "Back to the flat map"],
-  "nav-back": ["Back to route", "Back to route"],
-};
-
+// The accessible name follows the GPS action; ordinary use is always the round crosshair.
 function setRecentreMapButtonLabel(text, name = text || "Recentre map") {
   const button = els.recentreMapButton;
   // Called every frame: only touch the page when the state changes.
@@ -3712,24 +3768,72 @@ function chooseLocationButtonSide(button) {
   if (routeDrawnUnder(boxAt(offsetLeft)) && !routeDrawnUnder(boxAt(otherLeft))) button.classList.toggle("is-other-side");
 }
 
+function mapModeState() {
+  if (!mapControlSurfaceActive() || typeof placesMapShows !== "function" || !placesMapShows()) return null;
+  const route = typeof nav3dButtonState === "function" && nav3dButtonState();
+  if (route === "nav-wait") return "loading";
+  if (route === "nav-stop") return "stop";
+  if (placesMapManuallyFlat() && !nav3dOn()) return "3d";
+  if (route || placesMapCovering()) return "flat";
+  if (nav3dOffered()) return "3d";
+  return null;
+}
+function syncMapModeButton() {
+  const button = document.getElementById("mapModeButton");
+  if (!button) return;
+  const mode = mapModeState();
+  const title = mode === "loading" ? "Loading 3D, tap to cancel" : mode === "stop" ? "Stop 3D navigation" : mode === "flat" ? "Back to the flat map" : nav3dOffered() ? "Navigate in 3D" : "Show 3D map";
+  const label = mode === "flat" || mode === "stop" ? "2D" : "3D";
+  if (button.title !== title) {
+    button.title = title;
+    button.setAttribute("aria-label", title);
+    button.textContent = label;
+    if (mode === "loading") button.insertAdjacentHTML("afterbegin", '<span class="walk-chip-spinner" aria-hidden="true"></span>');
+  }
+  if (button.hidden === Boolean(mode)) {
+    const hadFocus = !mode && document.activeElement === button;
+    button.hidden = !mode;
+    if (hadFocus) handOnMapButtonFocus();
+  }
+  const busy = button.getAttribute("aria-busy") === "true";
+  if (mode === "loading" && !busy) button.setAttribute("aria-busy", "true");
+  else if (mode !== "loading" && busy) button.removeAttribute("aria-busy");
+}
+function toggleMapMode() {
+  const mode = mapModeState();
+  if (mode === "flat" || mode === "loading" || mode === "stop") {
+    placesMap3d.manualFlatAt = placesMapAddress();
+    nav3dStop();
+  } else if (mode === "3d") {
+    placesMap3d.manualFlatAt = null;
+    if (nav3dOffered()) nav3dStart();
+  } else return;
+  placesMapSchedule();
+  requestDraw();
+  syncMapModeButton();
+}
+
 // Called whenever the map is moved and every frame (reconcileFreePan).
 function syncLocationButton() {
   const button = els.recentreMapButton;
+  const zoom = document.getElementById("mapZoomControls");
+  if (zoom) {
+    // The gesture policy's "takes" describes free-pan strategy, not whether a map supports zoom.
+    const hide = !mapControlSurfaceActive();
+    if (zoom.hidden !== hide) {
+      const hadFocus = hide && document.activeElement?.closest?.("#mapZoomControls") === zoom;
+      zoom.hidden = hide;
+      if (hadFocus) handOnMapButtonFocus();
+    }
+  }
   if (!button) return;
+  syncMapModeButton();
   const shown = locationButtonState();
   if (shown) {
-    const words = RECENTRE_BUTTON_WORDS[shown];
-    if (words) {
-      setRecentreMapButtonLabel(...words);
-      // The words are the action, so there is no pressed state.
-      if (button.hasAttribute("aria-pressed")) button.removeAttribute("aria-pressed");
-    } else {
-      const route = shown === "away" && state.freePan && recentreShowsRoute();
-      setRecentreMapButtonLabel(route ? "Back to route" : "", route ? "Back to route" : shown === "show" ? "Show my location" : "Recentre map");
-      const pressed = String(shown === "following");
-      if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
-    }
-    setRecentreMapButtonBusy(shown === "nav-wait");
+    setRecentreMapButtonLabel("", shown === "locate" ? "Use GPS to show my location" : shown === "show" || (typeof placesMapCovering === "function" && placesMapCovering()) ? "Show my location" : "Recentre map");
+    const pressed = String(shown === "following");
+    if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
+    setRecentreMapButtonBusy(false);
     if (button.hidden) button.hidden = false;
     keepLocationButtonOffRoute();
     return;
@@ -3954,10 +4058,27 @@ function recentreMap() {
   if (state.dragging || state.activePointers.size) return;
   const turned = state.userHeading;
   const shown = locationButtonState();
+  if (shown === "locate") {
+    if (locationRequestPending) return;
+    // A place deliberately tapped before permission was granted may finish that same intent.
+    // Direct links and ordinary map recentering still do not start a route.
+    if (tappedPlaceWaitingForFix && tappedPlaceWaitingForFix === state.selected) return walkFromMyLocation();
+    // This is a deliberate permission action, not a tap on a place or a new route.
+    rememberLocationChoice("granted");
+    return locateUser({ initial: false, preserveSelection: true, onFix: () => requestAnimationFrame(() => recentreMap()) });
+  }
+  if (!shown) return;
+  if (typeof placesMapCovering === "function" && placesMapCovering() && placesMap3d.map) {
+    const { longitude, latitude } = state.userLocation;
+    if (placesMapGuides()) return void placesMap3d.map.home();
+    if (Number.isFinite(longitude) && Number.isFinite(latitude) && placesMap3d.map.centreOn(longitude, latitude)) return;
+    // The reader is outside the town's raised land: the same panel remains open over a flat map.
+    placesMap3d.manualFlatAt = placesMapAddress();
+    nav3dStop();
+    placesMapSchedule();
+    return showMyLocation();
+  }
   if (shown === "show") return showMyLocation();
-  if (shown === "nav-offer") return nav3dStart();
-  if (shown === "nav-flat" || shown === "nav-wait" || shown === "nav-stop") return nav3dStop();
-  if (shown === "nav-back") return void placesMap3d.map.home();
   stopNorthEase();
   state.userHeading = null;
   const panned = Boolean(state.freePan);
@@ -3966,6 +4087,11 @@ function recentreMap() {
     endFreePan({ fade: true });
   } else syncLocationButton();
   if (turned != null) leaveUserHeading(turned);
+  if (state.searchScreenOpen && state.searchHighlightResults.length) {
+    searchCameraMoved = false;
+    fitCameraToSearchHighlights();
+    return;
+  }
   // Back to the reader means leaving the spot being browsed too, and that is the whole move: a camera tween started
   // beside the origin slide would throw the map past the reader for a frame. A slide starts from the spot's own
   // framing, so a view panned away from it eases from where it is instead.
@@ -4076,22 +4202,35 @@ function easeHeldHeadingForFit() {
   if (state.userHeading != null && Math.abs(shortestCompassDelta(mapHeadingNow(), 0)) > 0.5) easeUserHeadingNorth(false);
 }
 
-// The north button: eases to north-up where the map is, and leaves compass heading off.
+// Face north in the same framing, or restore live phone-heading orientation where the current view can follow it.
 function faceNorth() {
-  easeUserHeadingNorth(true);
+  if (typeof placesMapCovering === "function" && placesMapCovering()) {
+    placesMap3d.map?.faceNorth?.();
+    syncNorthButton();
+    return;
+  }
+  if (headingUpAvailable() && state.userHeading != null && Math.abs(shortestCompassDelta(mapHeadingNow(), 0)) <= 0.5) {
+    dropUserHeading();
+  } else easeUserHeadingNorth(true);
   syncLocationButton();
 }
 
-// The north button shows whenever the map is not north-up, its arrow pointing north.
+// The N needle describes map azimuth. Show it when the map is rotated or can genuinely follow phone heading, even at 0°.
 function syncNorthButton() {
   const button = els.northButton;
   if (!button) return;
-  const rotation = headingUpActive() && state.headingUpEntryAnim == null
+  const raised = typeof placesMapCovering === "function" && placesMapCovering();
+  const map = raised ? placesMap3d.map : null;
+  const rotation = raised ? map?.bearing : headingUpActive() && state.headingUpEntryAnim == null
     ? currentNavigationMapRotationDegrees() : navigationMapRotationDegrees();
-  // Following a route with the compass, the whole walk fills the map and no floating button sits over it: the button
-  // comes back as soon as the reader pans or turns the map.
-  const following = !state.freePan && state.userHeading == null && headingUpActive() && Boolean(state.selected && selectedCompassTarget());
-  const off = !following && Math.abs(shortestCompassDelta(0, normalizeDegrees(rotation))) > 0.5;
+  const available = raised ? Boolean(map?.canFollowHeading) : headingUpAvailable();
+  const locked = raised ? Boolean(map?.northLocked) : state.userHeading != null && Math.abs(shortestCompassDelta(0, state.userHeading)) <= 0.5;
+  const off = mapControlSurfaceActive() && Number.isFinite(rotation) && (Math.abs(shortestCompassDelta(0, normalizeDegrees(rotation))) > 0.5 || available);
+  const name = available && locked ? "Follow phone heading" : "Face north";
+  if (button.title !== name) {
+    button.title = name;
+    button.setAttribute("aria-label", name);
+  }
   if (button.hidden === off) {
     const hadFocus = !off && document.activeElement === button;
     button.hidden = !off;
@@ -4146,8 +4285,46 @@ function renderRecentreMapIcon() {
   button.insertAdjacentHTML("afterbegin", communityIcon("recentre", "recentre-map-icon"));
 }
 
+function mapKeyboardAction(key) {
+  if (state.dragging || state.activePointers.size || !mapControlSurfaceActive()) return false;
+  if (typeof placesMapCovering === "function" && placesMapCovering()) return Boolean(placesMap3d.map?.keyboard?.(key));
+  const rect = panVisibleRect();
+  const centre = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  stopViewportAnimation();
+  endIneligibleFreePan();
+  if (key === "+" || key === "-") {
+    zoomMapStep(key === "+" ? 1.25 : 1 / 1.25, centre);
+  } else {
+    const dx = key === "ArrowLeft" ? 64 : key === "ArrowRight" ? -64 : 0;
+    const dy = key === "ArrowUp" ? 64 : key === "ArrowDown" ? -64 : 0;
+    if (!dx && !dy) return false;
+    markMapMovedAway();
+    state.clusterZoomed = false;
+    exitClusterExpansion({ forgetInHistory: true });
+    if (state.freePan || mapTakesGesturesAsFreePan()) {
+      beginFreePan();
+      schedulePanSettle();
+    }
+    if (shouldAutoRepositionSelection()) markManualCameraOverride();
+    state.viewport.tx += dx * pixelRatio();
+    state.viewport.ty += dy * pixelRatio();
+    clampViewportToPanBounds();
+  }
+  requestDraw();
+  return true;
+}
+
 function setupMapCanvasHandlers() {
   renderRecentreMapIcon();
+  els.mapStage?.addEventListener("keydown", (event) => {
+    if (event.target !== els.mapStage && event.target !== els.canvas) return;
+    const key = event.key === "=" ? "+" : event.key;
+    if (!["+", "-", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key)) return;
+    if (mapKeyboardAction(key)) event.preventDefault();
+  });
+  document.getElementById("mapZoomIn")?.addEventListener("click", () => mapKeyboardAction("+"));
+  document.getElementById("mapZoomOut")?.addEventListener("click", () => mapKeyboardAction("-"));
+  document.getElementById("mapModeButton")?.addEventListener("click", toggleMapMode);
   if (els.recentreMapButton) els.recentreMapButton.addEventListener("click", recentreMap);
   if (els.northButton) els.northButton.addEventListener("click", faceNorth);
   setupAheadHint();
@@ -5205,7 +5382,7 @@ function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = 
   // back over them before the reader ever saw the new page's own category. A direct call (the
   // Nearby nav button, the Report form's Cancel, the inspector back arrow with no history to
   // retrace) never runs inside that depth, so this never suppresses a genuine "leave" there.
-  const arrivingAtLandingPage = routeApplyDepth > 0 && filterKeysFromFindPath(window.location.pathname).length > 0;
+  const arrivingAtLandingPage = routeApplyDepth > 0 && nearbyAddressNamesLens();
   // Likewise Back from a walk (or a place) onto the town sheet's own address (or the all-walks page): the Walks chip is that view's default, not a leftover.
   const arrivingAtTownSheet = routeApplyDepth > 0 && ((Boolean(state.townSlug) && Boolean(townWalksRoute(window.location.pathname))) || (state.walksPage && window.location.pathname === WALKS_PAGE_PATH));
   // The Nearby button leaves the /walks page: the panel is Nearby again (a retraced entry on /walks keeps it).

@@ -96,8 +96,31 @@
     </div>
   </div>
   <div class="app">
-    <main class="map-stage">
-      <canvas id="mapCanvas" role="img" tabindex="-1" aria-label="Interactive map of veteran trees and local landmarks"></canvas>
+    <main class="map-stage" tabindex="-1" aria-label="Interactive map">
+      <!-- A bar of its own, not part of #inspector: it stays visible (and tappable) regardless
+           of the inspector sheet's own open/minimized/keyboard-avoiding state. Sits before the
+           aside in markup so Tab still reaches it immediately after the skip link (see
+           spec-data-rendering.md, "The nav row is always reachable"). -->
+      <!-- Nearby starts already marked .screen-active/aria-current="page", the same state
+           setNavScreenActive(els.nearbyToggle) (js/app.js) would set on boot anyway, since
+           Nearby is always the screen a fresh load lands on. Without this, a no-JS visitor (or
+           the moment before JS runs) saw a flat, unhighlighted nav row that then visibly
+           changed the instant boot() ran -- a static page should already look like the screen
+           it's showing, not like a different, not-yet-decided one. -->
+      <nav class="inspector-actions" aria-label="Main navigation">
+        <span class="nav-highlight" aria-hidden="true"></span>
+        <button id="inspectorBack" class="nav-back" type="button" aria-label="Back" disabled><svg class="app-icon nav-icon" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14 4 7 11 14 18"/></svg></button>
+        <a id="nearbyToggle" href="/nearby" class="close nearby-toggle screen-active" aria-current="page"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="nav-fill" d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span class="nav-label">Nearby</span></span></a>
+        <a id="exploreToggle" href="/places/" class="close explore-toggle"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="nav-fill" d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15m6-12v15"/></svg><span class="nav-label">Explore</span></span></a>
+        <a id="searchToggle" href="/nearby/search" class="close search-screen-toggle"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle class="nav-fill" cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><span class="nav-label">Search</span></span></a>
+        <a id="settingsToggle" href="/settings" class="close settings-toggle"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path class="nav-fill" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="nav-label">Settings</span></span></a>
+        <a id="reportToggle" href="/community" class="close report-toggle"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="nav-fill" d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle class="nav-fill" cx="10" cy="8" r="3.5"/><path d="M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.7a3.5 3.5 0 0 1 0 6.6"/></svg><span class="nav-label">Community</span></span></a>
+        <!-- The points total, a pill above the Community tab (centred over it, straddling the nav card's top edge). Hidden until js/points-hud.js decides
+             (Community on); the tab's name stays "Community" and the total is its accessible description. -->
+        <span id="navPoints" class="nav-points" hidden><span class="nav-points-ring" aria-hidden="true"></span><span class="nav-points-burst" aria-hidden="true"></span><span class="nav-points-body is-zero"><span class="nav-points-coin-slot" aria-hidden="true"></span><span class="nav-points-num" aria-hidden="true">0</span><span class="nav-points-text">0 coins</span></span></span>
+      </nav>
+
+      <canvas id="mapCanvas" role="img" tabindex="0" aria-label="Interactive map of veteran trees and local landmarks. Use arrow keys to move, plus and minus to zoom."></canvas>
       <canvas id="overlayCanvas" aria-hidden="true"></canvas>
       <!-- The 3D Places map draws its own canvases in here (js/places-map.js); empty and hidden without it. -->
       <div id="placesMapStage" class="places-map-stage" data-mode="hidden"></div>
@@ -110,8 +133,22 @@
         <span class="recentre-map-label" aria-hidden="true" hidden>Back to route</span>
       </button>
 
-      <!-- Shown while the map is not north-up (js/nav.js syncNorthButton): its arrow points north. -->
-      <button type="button" id="northButton" class="recentre-map-button north-button" aria-label="Face north" title="Face north" hidden><span class="north-arrow" aria-hidden="true">&uarr;</span></button>
+      <button type="button" id="mapModeButton" class="map-mode-button" aria-label="Show 3D map" title="Show 3D map" hidden>3D</button>
+
+      <!-- A map compass, not the reader's heading or course: north is the red N tip. On a heading-following map it remains available at north. -->
+      <button type="button" id="northButton" class="recentre-map-button north-button" aria-label="Face north" title="Face north" hidden>
+        <svg class="north-arrow" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <circle class="north-dial" cx="16" cy="16" r="14" fill="none"/>
+          <path class="north-tip" d="M16 8 L22 17 L16 15 L10 17 Z"/>
+          <path class="south-tip" d="M16 25 L10 16 L16 18 L22 16 Z"/>
+          <text class="north-letter" x="16" y="8" text-anchor="middle">N</text>
+        </svg>
+      </button>
+
+      <div class="map-zoom-controls" id="mapZoomControls" role="group" aria-label="Map zoom" hidden>
+        <button type="button" id="mapZoomIn" aria-label="Zoom in" title="Zoom in">+</button>
+        <button type="button" id="mapZoomOut" aria-label="Zoom out" title="Zoom out">−</button>
+      </div>
 
       <!-- With a live compass on Nearby: something close is behind or beside the reader, who sees only what is ahead
            (js/ahead-hint.js). Opens that place, as its row in the list does. -->
@@ -204,29 +241,6 @@
         <span style="color: #6f4d8c;">✨ Legends</span>
         <span style="color: #0d9488;">📅 Events</span>
       </div>
-
-      <!-- A bar of its own, not part of #inspector: it stays visible (and tappable) regardless
-           of the inspector sheet's own open/minimized/keyboard-avoiding state. Sits before the
-           aside in markup so Tab still reaches it immediately after the skip link (see
-           spec-data-rendering.md, "The nav row is always reachable"). -->
-      <!-- Nearby starts already marked .screen-active/aria-current="page", the same state
-           setNavScreenActive(els.nearbyToggle) (js/app.js) would set on boot anyway, since
-           Nearby is always the screen a fresh load lands on. Without this, a no-JS visitor (or
-           the moment before JS runs) saw a flat, unhighlighted nav row that then visibly
-           changed the instant boot() ran -- a static page should already look like the screen
-           it's showing, not like a different, not-yet-decided one. -->
-      <nav class="inspector-actions" aria-label="Main navigation">
-        <span class="nav-highlight" aria-hidden="true"></span>
-        <button id="inspectorBack" class="nav-back" type="button" aria-label="Back" disabled><svg class="app-icon nav-icon" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14 4 7 11 14 18"/></svg></button>
-        <a id="nearbyToggle" href="/nearby" class="close nearby-toggle screen-active" aria-current="page"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="nav-fill" d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span class="nav-label">Nearby</span></span></a>
-        <a id="exploreToggle" href="/places/" class="close explore-toggle"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="nav-fill" d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15m6-12v15"/></svg><span class="nav-label">Explore</span></span></a>
-        <a id="searchToggle" href="/nearby/search" class="close search-screen-toggle"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle class="nav-fill" cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><span class="nav-label">Search</span></span></a>
-        <a id="settingsToggle" href="/settings" class="close settings-toggle"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path class="nav-fill" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="nav-label">Settings</span></span></a>
-        <a id="reportToggle" href="/community" class="close report-toggle"><span class="nav-content"><svg class="app-icon nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="nav-fill" d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle class="nav-fill" cx="10" cy="8" r="3.5"/><path d="M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.7a3.5 3.5 0 0 1 0 6.6"/></svg><span class="nav-label">Community</span></span></a>
-        <!-- The points total, a pill above the Community tab (centred over it, straddling the nav card's top edge). Hidden until js/points-hud.js decides
-             (Community on); the tab's name stays "Community" and the total is its accessible description. -->
-        <span id="navPoints" class="nav-points" hidden><span class="nav-points-ring" aria-hidden="true"></span><span class="nav-points-burst" aria-hidden="true"></span><span class="nav-points-body is-zero"><span class="nav-points-coin-slot" aria-hidden="true"></span><span class="nav-points-num" aria-hidden="true">0</span><span class="nav-points-text">0 coins</span></span></span>
-      </nav>
 
       <!-- First-location veteran tree invitation. It lives outside the inspector so the desktop
            panel's overflow/transition styles cannot clip or squash the fixed-position card. -->

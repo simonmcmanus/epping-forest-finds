@@ -33,6 +33,35 @@ test("next to a town is one that shares its border, or has the next station on i
   assert.strictEqual(near[1].find((n) => n.town === 3).at[0], 20, "and to the next station's town by the side that is towards it");
 });
 
+test("a mobile edge hint is chosen only for a real pan towards a neighbouring edge, with hysteresis", async () => {
+  const { neighbours, edgeNeighbour } = await import("../places-map/src/next.js");
+  const towns = [square(0), square(10), square(20), square(10, 10)];
+  const near = neighbours(towns, [])[1], home = [15, 5];
+  const which = (at, px = 100, held = null) => edgeNeighbour(near, home, at, px, held);
+  assert.strictEqual(which(home), null);
+  assert.strictEqual(which([16, 5]), null, "not close to an edge");
+  assert.strictEqual(which([19, 5], 10), null, "not a deliberate spatial pan");
+  assert.strictEqual(which([19, 5]), 2);
+  assert.strictEqual(which([11, 5]), 0);
+  assert.strictEqual(which([15, 9]), 3);
+  assert.strictEqual(which([17.6, 5], 100, 2), 2, "small reverse motion does not flash the label");
+  assert.strictEqual(which([17.6, 5]), null, "must get further towards the edge to reveal anew");
+  assert.strictEqual(which([16, 5], 100, 2), null, "returning far enough hides it");
+  assert.strictEqual(which([11, 5], 100, 2), 0, "the old direction cannot follow the camera across town");
+});
+
+test("a mobile edge hint has no seat rather than take a pin's tap, while the old desktop costs still apply", async () => {
+  const { seats } = await import("../places-map/src/next.js");
+  const finder = seats(), box = { x: 8, y: 8, w: 160, h: 44 };
+  finder.land(box, []);
+  const q = { w: 144, h: 44, e: [150, 30], u: [1, 0], there: false, x: 0, y: 0 };
+  const pin = [[box.x, box.y, box.w, box.h, 10000]];
+  assert.ok(finder.seat(q, pin, [], () => false), "wide-screen cost-based fallback remains");
+  assert.strictEqual(finder.seat(q, pin, [], () => false, true), false);
+  assert.strictEqual(finder.seat(q, [], [], () => true, true), false, "a hit test also vetoes the seat");
+  assert.ok(finder.seat(q, [], [], () => false, true), "a clear mobile seat is usable");
+});
+
 // The twelve towns' own outlines, and who is next to each, on the clear part of a phone's and of a desktop's map.
 const NEXT = {
   "buckhurst-hill": ["loughton", "chingford", "woodford"],

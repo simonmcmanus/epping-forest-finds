@@ -517,6 +517,7 @@ function setHashFromSelection(value, { force = false } = {}) {
   // Only a real route change touches the stored place: a re-render of the screen already showing must
   // not clobber what another tab stored.
   trackLastPlaceForRoute(value);
+  if (window.location.pathname === ROUTE_PATHS[ROUTE_SEARCH] && pathname !== ROUTE_PATHS[ROUTE_SEARCH]) rememberSearchResultsView();
   // The same path and fragment is the same screen: a different query (its radius, the chips that are on) only describes it,
   // so it fills the entry in and Back leaves the screen on the first press. A forced push (a group with no address of its
   // own) always adds its entry.
@@ -691,6 +692,8 @@ function navigateInApp(href, direction = "forward", { selectionTap = false } = {
   const targetUrl = `${pathname}${search}${hash}`;
   const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   if (targetUrl === currentUrl) return;
+  if (window.location.pathname === ROUTE_PATHS[ROUTE_SEARCH]) rememberSearchResultsView();
+  if (pathname === ROUTE_PATHS[ROUTE_SEARCH] && window.location.pathname !== pathname) rememberSearchOriginView();
   writeHistoryEntry(
     "pushState",
     { [NAV_DEPTH_KEY]: navDepth() + 1, [NEARBY_ANCHOR_KEY]: nearbyAnchorSnapshot() },
@@ -1002,7 +1005,7 @@ function applyRouteToScreen(raw, announceMissing) {
     // (one render, one continuous move). Ephemeral filters (outside the walks list, where they are the view's own) still need goToInitialView's restore and render.
     const walksList = state.walksPage || (Boolean(state.townSlug) && Boolean(townWalksRoute(window.location.pathname)));
     const placesMapOpen = typeof townsPageMapShowing === "function" && townsPageMapShowing();
-    const slideStarted = (!state.overviewFiltersEphemeral || walksList || placesMapOpen) && typeof screenSlideRunning === "function" && screenSlideRunning()
+    const slideStarted = (!state.overviewFiltersEphemeral || nearbyAddressNamesLens() || walksList || placesMapOpen) && typeof screenSlideRunning === "function" && screenSlideRunning()
       && (routePassSlideSeq === null || screenSlideSeq() !== routePassSlideSeq);
     goToInitialView(false, { render: !slideStarted });
     if (leavingWalk) focusAfterWalk(leavingWalk.walkId);
@@ -1416,6 +1419,14 @@ function showsEverythingFromQuery(search) {
 // until the reader's own location resolves (_serverRenderedNearbyList, js/inspector.js).
 function isNearbyCategoryLandingPath() {
   return filterKeysFromFindPath(window.location.pathname).length > 0;
+}
+
+// History entries can name the reader's temporary Nearby lens in the path or in the
+// query. Keep this separate from the server-rendered category landing-page predicate.
+function nearbyAddressNamesLens() {
+  const { pathname, search } = window.location;
+  return filterKeysFromFindPath(pathname).length > 0
+    || (pathname === NEARBY_PATH && (filterKeysFromQuery(search).length > 0 || showsEverythingFromQuery(search)));
 }
 
 // True when this load's own URL already names a landing-page pre-filter -- a /nearby/<slug>
