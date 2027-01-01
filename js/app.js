@@ -518,7 +518,7 @@ const state = {
   // a phone that was actually carried somewhere from one that was simply put down --
   // see hasMovedSinceBackgrounding().
   backgroundedUserLocation: null,
-  tiltBetaSensor: 0, // the phone's own pitch (deadbanded); tiltBetaTarget follows it only for the Always 3D view choice
+  tiltBetaSensor: 0, // the phone's own pitch (deadbanded); tiltBetaTarget follows it in Auto and Always; Off holds it at zero
   tiltBetaTarget: 0,
   tiltBetaSmoothed: 0,
   tiltTuning: {}, // developer `?tilt=` overrides of the tilt constants, read once at boot; empty (shipped values) otherwise
@@ -7625,7 +7625,7 @@ function onDeviceOrientation(event) {
     const nextBeta = clamp(Math.abs(rawBeta), 0, 90);
     // Deadband: sub-degree pitch wobble would otherwise re-project the tilted map every frame.
     if (Math.abs(nextBeta - state.tiltBetaSensor) >= BETA_TARGET_DEADBAND_DEG) state.tiltBetaSensor = nextBeta;
-    state.tiltBetaTarget = map3dPreferenceAlways() ? state.tiltBetaSensor : 0;
+    state.tiltBetaTarget = map3dPreferenceOn() ? state.tiltBetaSensor : 0;
     noteAheadPitch(state.tiltBetaSensor);
     // Beta drives the 3D tilt by itself, but only startCompassSmoothing's loop eases
     // tiltBetaSmoothed toward it. Pitch is useful even while the magnetometer is still

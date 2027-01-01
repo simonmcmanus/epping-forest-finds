@@ -207,12 +207,24 @@ test.describe("Location tap directions", () => {
       expect(await page.evaluate(() => nav3d.key)).toBe("");
     });
   }
-  test("Auto: tapping Nearby's place row starts flat directions immediately", async ({ page }) => {
+  test("Auto: tapping Nearby's place row starts 2D directions with phone-driven perspective immediately", async ({ page }) => {
     await open(page, "/nearby?show=pubs", { view: "auto", on: null });
     await page.waitForFunction(() => canGuideToPlaces());
     const depth = await page.evaluate(() => navDepth());
     await page.locator('#inspectorBody [data-overview-type="landmark"]').filter({ hasText: PUB.name }).first().click();
     await assertPicked(page, depth, false);
+    // The ordinary canvas can still be tilted, independently of the full textured renderer.
+    const lift = (beta) => page.evaluate((b) => {
+      window.dispatchEvent(Object.assign(new Event("deviceorientation"), { alpha: null, beta: b, gamma: 0 }));
+    }, beta);
+    await lift(55);
+    await expect.poll(() => page.evaluate(() => state.renderedTiltRotateXDeg)).toBeGreaterThan(55);
+    await isFlat(page);
+    await routed(page);
+    expect(await page.evaluate(() => [nav3d.key, navDepth(), Boolean(history.state?.ffWalk)])).toEqual(["", depth + 1, true]);
+    await lift(0);
+    await expect.poll(() => page.evaluate(() => state.renderedTiltRotateXDeg)).toBe(0);
+    await isFlat(page);
     await page.goBack();
     await expect(page).toHaveURL(/\/nearby(?:\?|$)/);
     await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
@@ -291,7 +303,10 @@ test.describe("Location tap directions", () => {
     await page.evaluate((link) => window.__fake3d.host.onOpen({ kind: "place", slug: "loughton", link }), PUB.page);
     await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
     await isFlat(page);
-    expect(await page.evaluate(() => [hasRealLocation(), Boolean(history.state?.ffWalk), nav3d.key, window.__positionAsks])).toEqual([false, false, "", before]);
+    await page.evaluate(() => window.dispatchEvent(Object.assign(new Event("deviceorientation"), { alpha: null, beta: 55, gamma: 0 })));
+    await expect.poll(() => page.evaluate(() => state.tiltBetaSensor)).toBe(55);
+    // A pitch reading alone, without a position, cannot tilt the 2D camera.
+    expect(await page.evaluate(() => [hasRealLocation(), tiltActive(), state.renderedTiltRotateXDeg, Boolean(history.state?.ffWalk), nav3d.key, window.__positionAsks])).toEqual([false, false, 0, false, "", before]);
     await expect(page.getByRole("button", { name: /Use my location/ })).toBeVisible();
   });
 });

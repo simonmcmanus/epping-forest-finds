@@ -137,14 +137,16 @@ test.describe("Settings screen", () => {
     const tiltDeg = (page) => page.evaluate(() => state.renderedTiltRotateXDeg);
     const mode3d = (page, value) => page.locator(`input[name="settingsMap3d"][value="${value}"]`);
 
-    test("3D view defaults to Auto, and Always tilts the map when the phone is lifted", async ({ page }) => {
+    test("3D view defaults to Auto, and Auto and Always retain phone-driven 2D perspective", async ({ page }) => {
       await expect(mode3d(page, "auto")).toBeChecked();
-      expect(await maxTiltWhileLifted(page, 55)).toBe(0);
-      await mode3d(page, "always").check();
       await pitchPhone(page, 55);
+      await expect.poll(() => tiltDeg(page), { message: "the default Auto map tilts when lifted" }).toBeGreaterThan(55);
+      await mode3d(page, "always").check();
       await expect.poll(() => tiltDeg(page)).toBeGreaterThan(55);
-      await mode3d(page, "auto").check();
+      await mode3d(page, "off").check();
       await expect.poll(() => tiltDeg(page)).toBe(0);
+      await mode3d(page, "auto").check();
+      await expect.poll(() => tiltDeg(page), { message: "Auto resumes the already held phone angle" }).toBeGreaterThan(55);
       expect(await page.evaluate(() => localStorage.getItem("ff-3d-off-v1"))).toBeNull();
     });
 

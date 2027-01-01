@@ -1143,7 +1143,7 @@ test.describe("permission card copy and the way back from a decline", () => {
     await page.getByRole("button", { name: "Turn on 3D view" }).click();
     await expect.poll(() => page.evaluate(() => window.__compassRequests)).toBe(1);
     expect(await stored(page, "ff-motion-v1")).toBeNull();
-    await expect(page.getByRole("status").filter({ hasText: "Motion access is on. Choose Always in 3D view to tilt flat maps when you lift your phone." })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Motion access is on. Lift your phone to tilt the map." })).toBeVisible();
     await expect(page.getByRole("button", { name: "Turn on 3D view" })).toBeHidden();
     // Focus stays in the row rather than falling to the page.
     expect(await page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("settingsMotionStatus");
