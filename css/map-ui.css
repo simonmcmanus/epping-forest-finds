@@ -941,7 +941,7 @@ a.nearest-item {
 .walk-back-label {
   min-width: 0;
   white-space: normal;
-  line-height: 1.15;
+  line-height: 1.4;
   text-align: left;
 }
 
@@ -995,7 +995,10 @@ a.nearest-item {
     left: auto;
   }
 
-  .recentre-map-button.is-other-side {
+  .recentre-map-button.is-other-side,
+  .map-stage:has(#recentreMapButton.is-other-side:not([hidden])) .north-button,
+  .map-stage:has(#recentreMapButton.is-other-side:not([hidden])) .map-zoom-controls:not(.is-route-opposite):not(.is-route-toolbar),
+  .map-zoom-controls.is-route-opposite:not(.is-route-toolbar) {
     right: auto;
     left: 14px;
   }
@@ -1004,7 +1007,7 @@ a.nearest-item {
     bottom: auto;
     left: 14px;
   }
-  .map-stage:has(.recentre-map-button.is-other-side:not([hidden])) .map-mode-button {
+  .map-stage:has(#recentreMapButton.is-other-side:not([hidden])) .map-mode-button {
     left: auto;
     right: 14px;
   }
@@ -1058,11 +1061,19 @@ a.nearest-item {
 .map-zoom-controls button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 @media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
 (max-width: 760px) {
-  .map-zoom-controls {
+  .map-zoom-controls,
+  .map-stage:has(#recentreMapButton.is-other-side:not([hidden])) .map-zoom-controls.is-route-opposite {
     left: auto;
     right: 14px;
     bottom: auto;
     top: calc(14px + var(--safe-top) + 2 * (var(--tap-target) + var(--space-2)));
+  }
+  .map-zoom-controls.is-route-toolbar:not([hidden]) {
+    display: flex;
+    left: 50%;
+    right: auto;
+    top: calc(var(--space-3) + var(--space-1) / 2 + var(--safe-top));
+    transform: translateX(-50%);
   }
 }
 

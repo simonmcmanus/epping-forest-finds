@@ -626,7 +626,7 @@ function townTagLines(name, narrow) {
 // land fills the screen, at the edge of `view`, and names move up or down to make room, keeping north to south order and clear of `avoid`
 // (the reader's dot and "You" chip). Where a column has no room for all of them the last ones that are not current are left out, so
 // names never overlap. Returns { slug: { x, y } } top-left corners.
-function placeTownTags(tags, view, { margin = 0, gap = 0, clear = 0, avoid = [] } = {}) {
+function placeTownTags(tags, view, { margin = 0, gap = 0, clear = 0, avoid = [], edgeAvoid = [] } = {}) {
   const out = {};
   const top = view.y + margin, bottom = view.y + view.height - margin;
   for (const side of ["left", "right"]) {
@@ -640,11 +640,32 @@ function placeTownTags(tags, view, { margin = 0, gap = 0, clear = 0, avoid = [] 
     const xAt = (tag, y) => {
       const land = tag.land && tag.land(y, y + tag.h);
       const x = side === "left" ? (land ? land[0] : tag.x) - clear - tag.w : (land ? land[1] : tag.x) + clear;
-      return Math.max(view.x + margin, Math.min(x, view.x + view.width - margin - tag.w));
+      const minX = view.x + margin, maxX = view.x + view.width - margin - tag.w;
+      const naturalX = Math.max(minX, Math.min(x, maxX));
+      // A floating edge control is a small obstacle: move the label inboard in its row rather than
+      // stacking every name beneath it. The leader still points to the same town.
+      let inboardX = naturalX;
+      for (const r of edgeAvoid) {
+        if (inboardX < r.x + r.w && r.x < inboardX + tag.w && y < r.y + r.h && r.y < y + tag.h) {
+          inboardX = side === "left" ? Math.max(inboardX, r.x + r.w) : Math.min(inboardX, r.x - tag.w);
+        }
+      }
+      if (inboardX >= minX && inboardX <= maxX && inboardX !== naturalX) {
+        // The left column is already placed when deciding the right one: don't move a right-hand
+        // label across a neighbouring left-hand label.
+        const other = tags.some((other) => {
+          if (other.side === side || !out[other.slug]) return false;
+          const p = out[other.slug];
+          return inboardX < p.x + other.w + gap && p.x < inboardX + tag.w + gap &&
+            y < p.y + other.h && p.y < y + tag.h;
+        });
+        if (!other) return inboardX;
+      }
+      return naturalX;
     };
     const blocked = (tag, y) => {
       const x = xAt(tag, y);
-      return avoid.find((r) => x < r.x + r.w && r.x < x + tag.w && y < r.y + r.h && r.y < y + tag.h);
+      return [...avoid, ...edgeAvoid].find((r) => x < r.x + r.w && r.x < x + tag.w && y < r.y + r.h && r.y < y + tag.h);
     };
     const ys = column.map((tag) => Math.max(top, Math.min(tag.y - tag.h / 2, bottom - tag.h)));
     let floor = top;

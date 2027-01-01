@@ -525,8 +525,10 @@ test.describe("Free pan, repeated drags and the way out", () => {
     await dragMap(page, box, -120, 40);
     await expect(button).toBeVisible();
     await expect(button).toHaveAttribute("title", "Recentre map");
+    // This is now the ordinary GPS control, not a second way-back button.
+    await expect(button).toHaveAttribute("id", "recentreMapButton");
     const mine = await button.boundingBox();
-    for (const selector of ["#recentreMapButton", "#mapModeButton", "#nearbyAnchorBar", "#inspector", ".inspector-actions", "#compassArrow", "#inspectorTitle"]) {
+    for (const selector of ["#mapModeButton", "#northButton", "#mapZoomControls", "#walkBackButton", "#nearbyAnchorBar", "#inspector", ".inspector-actions", "#compassArrow", "#inspectorTitle"]) {
       const other = page.locator(selector).first();
       if (!(await other.count()) || !(await other.isVisible())) continue;
       const theirs = await other.boundingBox();

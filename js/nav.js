@@ -3650,7 +3650,7 @@ function setRecentreMapButtonBusy(busy) {
 
 // Whether the walk to the selected place (the walker, the route and the destination's pin) is drawn under `box`, a
 // rectangle of the map in CSS px.
-function routeDrawnUnder(box) {
+function floatingRouteGeometry() {
   const target = selectedCompassTarget();
   const dpr = pixelRatio();
   // On the 3D town the way is where its camera has it.
@@ -3659,8 +3659,14 @@ function routeDrawnUnder(box) {
     const at = on3d ? placesMapToScreen(point) : worldToScreen(point);
     return { x: at.x / dpr, y: at.y / dpr };
   };
+  // Same rounded pin envelope as drawMapPinShape; retain the former conservative minimum for other destination art.
+  const radius = typeof selectedIconScale === "function" ? MAP_PNG_ICON_SIZE * mapEmojiScale() * MAP_ICON_SCALE * selectedIconScale() * 0.32 : 0;
+  return { route: selectedRoutePoints(target).map(project), walker: project(state.userLocation.point),
+    tip: project(target.point), halfWidth: Math.max(20, radius * 1.2), pinHeight: Math.max(50, radius * 2.3) };
+}
+
+function routeDrawnUnder(box, { route, walker, tip, halfWidth, pinHeight } = floatingRouteGeometry()) {
   const inside = (p) => p.x > box.left && p.x < box.right && p.y > box.top && p.y < box.bottom;
-  const route = selectedRoutePoints(target).map(project);
   const crossed = route.some((from, i) => {
     const to = route[i + 1] || from;
     const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 8));
@@ -3670,14 +3676,12 @@ function routeDrawnUnder(box) {
     }
     return false;
   });
-  if (crossed || inside(project(state.userLocation.point))) return true;
-  // The pin stands above its point, about 40px wide and 50px tall.
-  const tip = project(target.point);
-  return tip.x + 20 > box.left && tip.x - 20 < box.right && tip.y > box.top && tip.y - 50 < box.bottom;
+  if (crossed || inside(walker)) return true;
+  return tip.x + halfWidth > box.left && tip.x - halfWidth < box.right && tip.y > box.top && tip.y - pinHeight < box.bottom;
 }
 
-// Following a route, the whole walk fills the map, so the button on a phone layout takes whichever top corner is clear of
-// it, and stays there until that one is needed. Desktop keeps its one corner beside the side panel.
+// Following a route, the whole walk fills the map, so the GPS, north and zoom controls on a phone share whichever top
+// edge is clear of it, with the renderer switch on the opposite edge. Desktop keeps its one corner beside the side panel.
 // The choice reads the page's layout and the whole route, so it is not made in every frame: at most every
 // LOCATION_SIDE_EVERY_MS, with one more after the last frame that asked, and on the 3D town once it is at rest.
 const LOCATION_SIDE_EVERY_MS = 250;
@@ -3699,15 +3703,62 @@ function keepLocationButtonOffRoute() {
 }
 
 function chooseLocationButtonSide(button) {
+  const zoom = document.getElementById("mapZoomControls");
   const following = Boolean(state.selected && !state.freePan && selectedCompassTarget() && canGuideToPlaces());
   if (!following || button.offsetTop > els.mapStage.clientHeight / 2) {
     button.classList.remove("is-other-side");
+    zoom?.classList.remove("is-route-opposite", "is-route-toolbar");
     return;
   }
-  const { offsetTop: top, offsetWidth: width, offsetHeight: height, offsetLeft } = button;
-  const otherLeft = els.mapStage.clientWidth - offsetLeft - width;
-  const boxAt = (left) => ({ left: left - 4, right: left + width + 4, top: top - 4, bottom: top + height + 4 });
-  if (routeDrawnUnder(boxAt(offsetLeft)) && !routeDrawnUnder(boxAt(otherLeft))) button.classList.toggle("is-other-side");
+  const stage = els.mapStage.getBoundingClientRect();
+  const gps = button.getBoundingClientRect();
+  const leftNow = button.classList.contains("is-other-side");
+  const placementNow = zoom?.classList.contains("is-route-toolbar") ? "toolbar"
+    : zoom?.classList.contains("is-route-opposite") ? "opposite" : "stack";
+  const edge = Math.min(gps.left - stage.left, stage.right - gps.right);
+  const top = gps.top - stage.top;
+  const gap = parseFloat(getComputedStyle(zoom || button).gap) || 8;
+  const boxAt = (left, y, width, height) => ({ left: left - 4, right: left + width + 4, top: y - 4, bottom: y + height + 4 });
+  const mirror = (box) => ({ ...box, left: stage.width - box.right, right: stage.width - box.left });
+  // The GPS and compass stay together; the renderer button is opposite. The zoom stack can use the same edge, the
+  // other edge, or the clear space between the top buttons when a route crosses both sides of a short phone map.
+  const base = [button, els.northButton, document.getElementById("mapModeButton")].filter(Boolean)
+    .map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
+    .map((r) => boxAt(r.left - stage.left, r.top - stage.top, r.width, r.height));
+  const sizes = [...(zoom?.querySelectorAll("button") || [])].map((el) => el.getBoundingClientRect())
+    .filter((r) => r.width > 0 && r.height > 0);
+  const zoomBoxes = (left, placement) => {
+    if (placement === "toolbar") {
+      let x = (stage.width - sizes.reduce((n, r) => n + r.width, 0) - Math.max(0, sizes.length - 1) * gap) / 2;
+      return sizes.map((r) => { const box = boxAt(x, top, r.width, r.height); x += r.width + gap; return box; });
+    }
+    let y = top + 2 * (gps.height + gap);
+    return sizes.map((r) => {
+      const x = (placement === "opposite" ? !left : left) ? edge : stage.width - edge - r.width;
+      const box = boxAt(x, y, r.width, r.height);
+      y += r.height + gap;
+      return box;
+    });
+  };
+  const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  const geometry = floatingRouteGeometry();
+  const score = (left, placement) => {
+    const fixed = left === leftNow ? base : base.map(mirror);
+    const zoomed = zoomBoxes(left, placement);
+    if (zoomed.some((box) => fixed.some((other) => overlaps(box, other)))) return Infinity;
+    return [...fixed, ...zoomed].filter((box) => routeDrawnUnder(box, geometry)).length;
+  };
+  // Stay where the controls are whenever that arrangement is clear. Prefer a vertical stack on a change; the compact
+  // horizontal pair is only a fallback where neither edge can house it without covering the route.
+  let best = { left: leftNow, placement: placementNow, score: score(leftNow, placementNow) };
+  for (const placement of ["stack", "opposite", "toolbar"]) for (const left of [leftNow, !leftNow]) {
+    if (best.score === 0) break;
+    const clear = score(left, placement);
+    if (clear < best.score) best = { left, placement, score: clear };
+  }
+  button.classList.toggle("is-other-side", best.left);
+  zoom?.classList.toggle("is-route-opposite", best.placement === "opposite");
+  zoom?.classList.toggle("is-route-toolbar", best.placement === "toolbar");
 }
 
 function mapModeState() {

@@ -56,3 +56,28 @@ test("town names keep clear of the reader's dot, and where there is no room the 
   const tight = placeTownTags(tags, { ...view, height: 75 }, options);
   assert.deepEqual(Object.keys(tight).sort(), ["a", "c"]);
 });
+
+test("floating edge controls move only the town labels they would obscure, inboard without changing the row", () => {
+  const land = () => [90, 380];
+  const tags = [
+    tag("west", "left", 145, { land }),
+    tag("epping", "right", 55, { land }),
+    tag("theydon-bois", "right", 145, { land }),
+    tag("loughton", "right", 205, { land }),
+  ];
+  const controls = [{ x: 330, y: 119, w: 52, h: 52 }, { x: 330, y: 179, w: 52, h: 52 }];
+  const original = placeTownTags(tags, view, options);
+  const spots = placeTownTags(tags, view, { ...options, edgeAvoid: controls });
+  assert.deepEqual(Object.keys(spots), Object.keys(original));
+  assert.deepEqual(spots.west, original.west);
+  assert.deepEqual(spots.epping, original.epping);
+  for (const name of ["theydon-bois", "loughton"]) {
+    assert.equal(spots[name].y, original[name].y);
+    assert.ok(spots[name].x < original[name].x, name + " is inboard");
+  }
+  const shown = rects(tags, spots);
+  for (const label of shown) {
+    for (const control of controls) assert.ok(!overlap(label, control), label.slug + " clears controls");
+    for (const other of shown) if (label !== other) assert.ok(!overlap(label, other), label.slug + " clears " + other.slug);
+  }
+});
