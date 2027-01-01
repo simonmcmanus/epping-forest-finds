@@ -5859,11 +5859,25 @@ test.describe("The 3D Places map with a town's trees", () => {
     test(`snapshot: a town's trees on the 3D town, ${theme}`, async ({ page }) => {
       await page.addInitScript((choice) => localStorage.setItem("ff-theme", choice), theme);
       await openReal(page, "/places/loughton/", { drawn: true });
-      await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
-      await goTo(page, `${TREES}?show=trees`);
-      await expect.poll(() => page.evaluate(() => placesMap3d.painted.length)).toBeGreaterThan(3);
+      // Use the real Trees tile (as in the journey above). A synthesized
+      // query-only navigation left Everything selected even though the URL changed.
+      await page.locator('#inspectorBody a[data-town-chip="trees"]').evaluate((tile) => tile.click());
+      await expect(page).toHaveURL(/\/places\/loughton\/nearby\/\?show=trees$/);
+      await expect.poll(() => page.evaluate(() => townCategoryScope()?.filterKeys)).toEqual(["trees"]);
+      await expect(page.locator('#inspectorBody [data-overview-type="tree"]').first()).toBeVisible();
+      await expect(page.locator("#loadingOverlay")).toBeHidden();
+      // A group count alone is also true of the previous Everything frame.
+      // Wait for the real tree-only marker set, including veteran-tree records.
+      await expect.poll(() => page.evaluate(() => {
+        const trees = new Set([...state.trees, ...state.townTrees]);
+        const items = placesMap3d.painted.flatMap((marker) => marker.items);
+        return placesMap3d.painted.length > 3 && items.every((item) => trees.has(item)) && items.some((item) => item.recordNumber);
+      })).toBe(true);
       await page.waitForFunction(() => { const { detailed, moving } = placesMap3d.map.state; return detailed && !moving; });
       await waitForUiToSettle(page);
+      const pins = await pinsOf(page);
+      expectOnTheirPlaces(pins);
+      expect(pins.some((pin) => pin.seen && pin.painted > 200), "tree pins are actually painted in the visible canvas").toBe(true);
       await expect(page).toHaveScreenshot(`places-3d-town-trees${theme === "dark" ? "-dark" : ""}.png`);
     });
   }
