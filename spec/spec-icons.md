@@ -497,9 +497,10 @@ landscape. The default church, café, restaurant, monument and memorial drawings
 reference the local parish churches, tearooms and stone landmarks; individual place artwork
 continues to take precedence where available. The new masters have transparent
 RGBA backgrounds and the normal fitted and optimised PNGs are the canonical
-served assets. The Parking pin depicts a metallic-grey Volkswagen T-Roc with realistic compact
-SUV wheel proportions, dark windows and a clear grille, without a number plate
-or ground. The restaurant icon is a clean empty ivory plate with a blue rim
+served assets. The Parking pin depicts a grey Volkswagen T-Roc in the same restrained matte
+side-profile style as the original illustrated car, with proportionate compact
+SUV wheels, muted green-dark windows and a cream belt highlight, without a
+number plate or ground. The restaurant icon is a clean empty ivory plate with a blue rim
 and cutlery. The web and watch artwork share these illustrations.
 The approved pale-blue outlined human walker remains the default on all walking
 surfaces: `walking`, `walking-small`, `walking-large`, `walks-walking` remain

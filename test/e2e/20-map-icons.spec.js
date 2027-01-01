@@ -138,10 +138,10 @@ test.describe("Map pins", () => {
         };
         samples[slug] = {
           red, upperWindows,
-          // Central glazing and door panels of the grey T-Roc, avoiding
-          // the metallic trim and windscreen pillar.
+          // Central side glazing and grey mid-door paint of the side-profile
+          // T-Roc, avoiding the narrow cream belt highlight.
           windows: region(60, 98, 48, 11),
-          body: region(85, 119, 40, 12),
+          body: region(88, 125, 35, 13),
           badgeAlpha: ctx.getImageData(195, 65, 1, 1).data[3],
         };
       }
