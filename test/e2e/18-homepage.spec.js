@@ -973,6 +973,7 @@ test.describe("homepage community section", () => {
   test("the homepage explains community checks briefly and links to the full explanation", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator(".site-foot").getByRole("link", { name: "Help keep the map right" })).toHaveAttribute("href", "/contribute");
+    await expect(page.locator(".site-foot").getByRole("link", { name: "How Epping Forest Finds was built", exact: true })).toHaveAttribute("href", "https://simonmcmanus.com/posts/building-epping-forest-finds/");
     // the visible FAQ answer and its JSON-LD say the same thing
     const faq = page.locator("#faq-correct");
     await expect(faq.locator("summary")).toContainText("Can I correct something that’s wrong?");
