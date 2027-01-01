@@ -338,6 +338,10 @@ jobs:
               --update-snapshots=missing --retries=0 --workers=1 $tests
             status=$?
             set -e
+            # Evidence only: compare an explicitly scoped candidate against the
+            # original full shard. A failed shadow report cannot affect the
+            # original classification or the visual evidence publisher.
+            node scripts/visual-snapshot-plan.js "$RUNNER_TEMP/visual-list.json" "visual-results-$VISUAL_PROJECT-$VISUAL_SHARD.json" "$VISUAL_PROJECT" "$VISUAL_SHARD" 4 "$GITHUB_EVENT_NAME" "$status" || echo "::warning::Visual shadow report unavailable; full coverage was still attempted."
             node scripts/classify-visual-results.js "visual-results-$VISUAL_PROJECT-$VISUAL_SHARD.json" "$status"
           '
         continue-on-error: true
