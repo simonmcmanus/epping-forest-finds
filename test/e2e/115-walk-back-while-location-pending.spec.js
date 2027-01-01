@@ -21,9 +21,10 @@ async function stubPendingLocation(page) {
 
 const STARTS = {
   "the Walks page": async (page) => { await gotoAndWaitForMap(page, "/walks"); },
-  "Nearby's Walks link": async (page) => {
+  "Explore from Nearby, then Walks": async (page) => {
     await gotoAndWaitForMap(page, "/nearby");
-    await page.getByRole("link", { name: "Walks", exact: true }).first().click();
+    await page.locator("#exploreToggle").click();
+    await page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Walks", exact: true }).first().click();
   },
   "a walk's own link": async (page) => { await gotoAndWaitForMap(page, "/walks/save-the-forest"); },
 };

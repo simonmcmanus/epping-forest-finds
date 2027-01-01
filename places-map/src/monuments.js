@@ -369,6 +369,8 @@ export const LANDMARKS = [
   /* where the station's own building is in OpenStreetMap, on the town side of the line. `along`: its foot lies along that line (beside.js) */
   {
     id: 'station-loughton',
+    // Keep the station at its surveyed size, even from the whole forest or in the homepage story.
+    lifeSize: true,
     t: 'loughton',
     n: 'Loughton Station',
     x: 0.05515,

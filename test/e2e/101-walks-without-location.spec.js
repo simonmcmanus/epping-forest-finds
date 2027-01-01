@@ -50,7 +50,8 @@ test.describe("walks without a location", () => {
 
   test("opening Walks from Nearby lists the walks at once with location declined", async ({ page }) => {
     await open(page, "/nearby");
-    await page.getByRole("link", { name: "Walks", exact: true }).first().click();
+    await page.locator("#exploreToggle").click();
+    await page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Walks", exact: true }).first().click();
     await expect(walkCards(page).first()).toBeVisible();
     await expect(page.getByText("No nearby places found.")).toHaveCount(0);
   });
@@ -77,9 +78,10 @@ test.describe("walks without a location", () => {
 });
 
 test.describe("Back from a walk", () => {
-  test("opened from the Nearby Walks tab, Back returns to the Walks list", async ({ page }) => {
+  test("opened from Explore via Nearby, Back returns to the Walks list", async ({ page }) => {
     await open(page, "/nearby");
-    await page.getByRole("link", { name: "Walks", exact: true }).first().click();
+    await page.locator("#exploreToggle").click();
+    await page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Walks", exact: true }).first().click();
     await expect(walkCards(page).first()).toBeVisible();
     await walkCards(page).first().click();
     await expect(page).toHaveURL(/\/walks\/[^/]+/);

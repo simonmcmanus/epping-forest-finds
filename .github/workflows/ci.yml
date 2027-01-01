@@ -80,11 +80,56 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "Code changes: $code"
 
+  preflight:
+    # A short smoke run before the expensive PR fan-out. Drafts/closed/docs-only PRs and
+    # main pushes do not repeat these tests; the full existing merge checks remain required.
+    name: CI preflight
+    needs: scope
+    if: github.event_name == 'pull_request' && needs.scope.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.61.1-noble
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run cheap checks and changed-domain browser smoke
+        run: npm run test:preflight -- --base HEAD^1 --build
+      - name: Upload failed preflight evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-preflight-failure
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
   unit:
     name: Unit tests
-    needs: scope
+    needs: [scope, preflight]
+    # GitHub can treat a skipped check as successful. A failed/non-success preflight must
+    # make this existing required verdict red, rather than skipping all the merge checks.
+    if: ${{ always() && needs.scope.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
+      - name: Fail if the PR preflight did not pass
+        if: github.event_name == 'pull_request' && needs.scope.outputs.code == 'true'
+        env:
+          PREFLIGHT: ${{ needs.preflight.result }}
+        run: |
+          if [ "$PREFLIGHT" != success ]; then
+            echo "::error title=Preflight did not pass::Result: $PREFLIGHT. Inspect CI preflight before re-running full checks."
+            exit 1
+          fi
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         if: needs.scope.outputs.code == 'true'
@@ -126,7 +171,8 @@ jobs:
     # dependency on cdn.playwright.dev/the apt mirrors that added nothing but risk. Bump this
     # tag only in lockstep with the @playwright/test version in package.json.
     name: E2E tests (${{ matrix.run }})
-    needs: scope
+    needs: [scope, preflight]
+    if: ${{ !cancelled() && needs.scope.result == 'success' && (github.event_name != 'pull_request' || needs.scope.outputs.code != 'true' || needs.preflight.result == 'success') }}
     runs-on: ubuntu-latest
     container:
       image: mcr.microsoft.com/playwright:v1.61.1-noble
@@ -199,7 +245,7 @@ jobs:
   visual-snapshots:
     # Not on main pushes: update-snapshots.yml runs the same tests on every one of them, to
     # refresh the baselines, and fails on the same setup, boot, assertion and timeout failures.
-    if: github.event_name != 'push'
+    if: ${{ !cancelled() && github.event_name != 'push' && needs.scope.result == 'success' && (github.event_name != 'pull_request' || needs.scope.outputs.code != 'true' || needs.preflight.result == 'success') }}
     # The "snapshot: ..." tests only (see the `e2e` job above for everything else), as their
     # own check so a pixel-diff shows up as "Visual snapshots (desktop + mobile)" rather than muddying
     # "E2E tests" -- the two have very different reliability characteristics and a failure in
@@ -224,7 +270,7 @@ jobs:
     # (desktop + mobile)" check and the one `playwright-visual-candidates` artifact that the
     # ready gate and the publisher read. Files and folders are named "<project>-<shard>" until then.
     name: Visual snapshots (${{ matrix.project }}, shard ${{ matrix.shard }} of 4)
-    needs: scope
+    needs: [scope, preflight]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -337,6 +383,15 @@ jobs:
     permissions:
       contents: read
     steps:
+      - name: Fail if visual shards did not run
+        if: needs.visual-snapshots.result != 'success'
+        env:
+          RESULT: ${{ needs.visual-snapshots.result }}
+        run: |
+          if [ "$RESULT" = skipped ]; then
+            echo "::error title=Visual snapshots incomplete::Visual shards did not run. Check CI scope and preflight."
+            exit 1
+          fi
       - uses: actions/checkout@v5
         with:
           filter: blob:none

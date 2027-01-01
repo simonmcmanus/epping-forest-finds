@@ -99,6 +99,8 @@ const placesMap3d = {
   release: 0, size: "", measuredAt: 0, insets: { left: 0, top: 0, right: 0, bottom: 0 }, foot: 0, framed: "", marks: null,
   // The markers the 2D map last painted: the engine clears its trees from over them.
   painted: [],
+  // Members of groups the reader has opened keep their pins even when a monument stands for them.
+  revealed: new Set(),
   // The raised town has the app's pins of the chosen places on it: since when they have been dropping on to it (0: they were
   // there already), and which choice they are of. `old`: pins that are on their way out, { markers, at }. `held`: the place
   // that has just been opened keeps its pin until the town has fallen into the 2D map, and for as long as the town stays up behind
@@ -167,7 +169,6 @@ function placesMapShows() { return map3dPreferenceOn() && !placesMap3d.failed &&
 // The Explore tab then leads to the forest (js/nav.js), and its address says where it leads, for a new tab. Not while the
 // engine could not be fetched.
 function placesMapExplores() { return placesMapShows() && !placesMapNoEngine(); }
-function placesMapExploreLink() { els.nearbyToggle?.setAttribute("href", placesMapExplores() ? "/places/" : NEARBY_PATH); }
 
 // Whether the Community screen is open: it is the forest, with the reader's own pins.
 function placesMapMine() { return typeof communityScreenOpen === "function" && communityScreenOpen(); }
@@ -335,7 +336,10 @@ function placesMapWalked() {
 // The town's own tab is tapped: the whole town again, from wherever the reader has gone in it.
 function placesMapTabHome() {
   const s = placesMap3d;
-  if (s.away && s.mode.startsWith("town:")) s.map?.home();
+  if (s.away && s.mode.startsWith("town:")) {
+    placesMapClearReveal();
+    s.map?.home();
+  }
 }
 // Whether 3D navigation is on: what it needs done differently goes by this.
 const placesMapNavigationOn = () => typeof nav3d === "object" && Boolean(nav3d.key);
@@ -466,7 +470,6 @@ function placesMapSync({ rising = false } = {}) {
   const tap = s.tap;
   s.tap = null;
   if (typeof nav3dSync === "function") nav3dSync();
-  placesMapExploreLink();
   placesMapWantsLayers();
   if (!map3dPreferenceOn()) { placesMapAwake(); placesMapStillOff("forest"); placesMapRemove(); return; }
   const screen = placesMapScreen();
@@ -875,6 +878,7 @@ function placesMapPinTown(standing) {
     s.held = false;
   }
   if (on !== s.pinned || choice !== s.choice) {
+    s.revealed.clear();
     // A group whose list is opened leaves the camera where the reader is: the choice is still what it was.
     if (!at && !(on && state.clusterExpanded)) s.map.choose(on && town && !mine ? placesMapChosenFrom() : null);
     const still = prefersReducedMotion();
@@ -951,6 +955,7 @@ function placesMapPinsBehind() {
 }
 // The 3D map has gone: the overlay is the 2D map's again.
 function placesMapPinsGone() {
+  placesMap3d.revealed.clear();
   Object.assign(placesMap3d, { pinned: false, held: false, stays: null, old: null, spot: null, dropAt: placesMap3d.landing ? placesMap3d.dropAt : 0, choice: "" });
   placesMapLanded();
   placesMapStage().toggleAttribute("data-pins", false);
@@ -1269,6 +1274,7 @@ function placesMapPin(x, y) {
   return () => {
     // Members that stand at one spot are spread at once (pinSpreadSync, js/renderer.js): coming nearer would not part them.
     if (group && !pinsNeverPart(group) && placesMapNearer(group)) {
+      placesMapRevealGroup(group);
       appHaptic("select");
       return;
     }
@@ -1572,7 +1578,7 @@ function placesMapHomePill() {
   if (placesMapMine()) return placesMapOwnPlaces().length ? { name: "Back to my places", go: () => map.home() } : { name: "Whole forest", go: () => map.home() };
   const town = away === "forest" ? null : loadedTownBySlug(away);
   // To the whole town, also from where the camera had gone in on what is chosen there.
-  return { name: town ? `Back to ${town.name}` : "Whole forest", go: () => map.home(town ? { whole: true } : undefined) };
+  return { name: town ? `Back to ${town.name}` : "Whole forest", go: () => { placesMapClearReveal(); map.home(town ? { whole: true } : undefined); } };
 }
 function placesMapStrayed(from) {
   placesMap3d.away = from;
@@ -2155,7 +2161,6 @@ async function placesMapBuild() {
   }
   s.loading = false;
   if (typeof offline3dSignal === "function") offline3dSignal();
-  placesMapExploreLink();
   placesMapWantsLayers();
   if (s.map || s.still) placesMapSync();
   // 3D navigation is waiting for it, and hears of a failure with the next paint.
@@ -2203,12 +2208,27 @@ function placesMapPinBoxes() {
   });
 }
 
-// The pins without those of places whose monument stands on the raised town.
+// The way back to the whole town restores its ordinary pin policy.
+function placesMapClearReveal() {
+  if (!placesMap3d.revealed.size) return;
+  placesMap3d.revealed.clear();
+  requestDraw();
+}
+
+// A chosen group counted its monuments too: keep their pointers as the group parts, so every counted place can be picked.
+function placesMapRevealGroup(group) {
+  const s = placesMap3d;
+  if (!s.marks) return;
+  for (const item of group.items) s.revealed.add(placeHashKey(item));
+  requestDraw();
+}
+
+// The pins without those of places whose monument stands on the raised town, except when inspecting a group.
 function placesMapPins(markers) {
-  const { marks, pinned, stays } = placesMap3d;
+  const { marks, pinned, stays, revealed } = placesMap3d;
   if (!pinned) placesMap3d.flat = placesMapChoice();
   if (!marks || !marks.size) return (placesMap3d.painted = markers);
-  return (placesMap3d.painted = markers.filter((marker) => marker.items.length !== 1 || (stays && marker.items[0].point === stays) || !placesMapLinks(marker.items[0]).some((link) => marks.has(link))));
+  return (placesMap3d.painted = markers.filter((marker) => marker.items.length !== 1 || (stays && marker.items[0].point === stays) || revealed.has(placeHashKey(marker.items[0])) || !placesMapLinks(marker.items[0]).some((link) => marks.has(link))));
 }
 // The addresses that a place can have on a monument. A tree has none.
 function placesMapLinks(item) {
@@ -2850,20 +2870,20 @@ const PLACES_MAP_STILLS = {
     phone: {
       size: [780,1040], boxes: [[0.2721,0.1827,0.7635,0.7373],[0.2721,0.1499,0.7635,0.7373]], end: [0.5374,0.7367],
       towns: {"loughton":[0.5878,0.3654],"epping":[0.6705,0.2226],"buckhurst-hill":[0.5633,0.4555],"theydon-bois":[0.6639,0.3036],"chingford":[0.452,0.4992],"woodford":[0.5537,0.5297],"wanstead":[0.6468,0.6387],"leytonstone":[0.5457,0.673],"walthamstow":[0.423,0.6177],"leyton":[0.4638,0.7009],"waltham-abbey":[0.3966,0.2629],"high-beach":[0.476,0.3283]},
-      light: {"tone":"#dfe8d5","seed":"data:image/webp;base64,UklGRs4AAABXRUJQVlA4IMIAAACQBgCdASokADAAPtFWpEwoJKOiNVK4AQAaCWMAwc6uwVg+uKuYxqhsRqD2F6z3PeZGSK6+ozLvYZ5KQiXgAP70ypR3oCsatTcToOQC8exn7DfEXuvGl5Qt79EUUc5Y3dnleEBCogriIRrjKnGAtjkz2mY1ZXYtiqm39OzimOOZ+8e8LvdnqxQ0GHys256TJpgr9k5EnE6V+PzRw8HOXeKzvs/SvilSdD+YSazU1pVqukDrq4aNSn5CXxV03OeUWpgAAA=="},
-      dark: {"tone":"#2c3741","seed":"data:image/webp;base64,UklGRpAAAABXRUJQVlA4IIQAAAAwBQCdASokADAAPtFeqU+oJKOiI4wBABoJZQDPKAmDKCSoyaIBd2yeVOYeXFiDKX3gAAD+7h+FM/Fs0O7og71nu9JojHT7ab5gRBA2ohJjW6TTk0OgWhgqtjaNgSqQVp2ZQ7QM1AR3QzPOhqYrMmh14K8Xv/W3Z7GRvMiO1RxuWSAAAAA="},
+      light: {"tone":"#dfe8d5","seed":"data:image/webp;base64,UklGRs4AAABXRUJQVlA4IMIAAACQBgCdASokADAAPtFWpEyoJKOiNVK4AQAaCWMAwc6uwVg+uKuYxqhsRqD2F6z3PeZGSK6+ozLvYZ5KQiXgAP70ypR3oCsatTcToOQC8exn7DfEXuvGl5Qt79EUUc5Y3dnleEBCogriIRrjKnGAtjkz2mY1ZXYtiqm39OzimOOZ+8e8LvdnqxQ0GHys256TJpgr9k5EnE6V+PzRw8HOXeKzvs/SvilSdD+YSazU1pVqukDrq4aNSn5CXxV03OeUWpgAAA=="},
+      dark: {"tone":"#2c3741","seed":"data:image/webp;base64,UklGRpAAAABXRUJQVlA4IIQAAAAwBQCdASokADAAPtFeqU+oJKOiI4wBABoJZQDPKAmDKCSoyaIBd2yeVOYeXFiDKX3gAAD+7h+FM/Fs0O7og71nu9JojHT7ab5gRBA2ohJjW6TTk0OgWhgqtjaNgSqQVp4iBeEg3ABMrmlLbKpisyaHXgrxe/9bdnsZG8yI7VHG5ZIAAAA="},
     },
     wide: {
       size: [1240,860], boxes: [[0.3286,0.0944,0.6714,0.8149],[0.3286,0.0402,0.6714,0.8149]], end: [0.5112,0.814],
       towns: {"loughton":[0.5479,0.3248],"epping":[0.6048,0.1509],"buckhurst-hill":[0.5306,0.4385],"theydon-bois":[0.6011,0.2487],"chingford":[0.4501,0.4947],"woodford":[0.5236,0.5344],"wanstead":[0.5923,0.6794],"leytonstone":[0.5176,0.7261],"walthamstow":[0.4273,0.6511],"leyton":[0.4564,0.7645],"waltham-abbey":[0.4142,0.1992],"high-beach":[0.469,0.2789]},
-      light: {"tone":"#dee7d4","seed":"data:image/webp;base64,UklGRo4AAABXRUJQVlA4IIIAAAAwBQCdASokABkAPtFWo0uoJKMhtVQIAQAaCWMAvzncAaBAN+h1ssAMKvNVpdmibRCDgAD+9NFQE+xp5xUAyCuxsas2hD5OF/++Kd59l563zsQVwPONyzBPULenIf92FKuRbN2sIo7sa7VA8zJQe+2uVqsI9PoIh/4snAatZpxJgAAA"},
+      light: {"tone":"#dee7d4","seed":"data:image/webp;base64,UklGRo4AAABXRUJQVlA4IIIAAAAwBQCdASokABkAPtFWo0uoJKMhtVQIAQAaCWMAvOHcAaBAN+h1ssAMKvNVpdmibRCDgAD+9NFQE+xp5xUAyCuxsas2hDghUzFGrHjFtCAzRE77P3taChoCmTJGtw5gP9JcNiTOAyP9vppiquxjds7DnBJKr+QJ+NmM4amYZnU3AAAA"},
       dark: {"tone":"#2a363f","seed":"data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAADwAwCdASokABkAPsVSn0unpSKhtVv4APAYiWUAxvQqke2za3HldJoAAP7uH8rizt0Imubdp24AfqP54RV8nLCK5m5qvBekGKIakRPHXRB0noGH4kEAAA=="},
     },
     tall: {
       size: [768,897], boxes: [[0.2437,0.1305,0.7563,0.7501],[0.2437,0.0854,0.7563,0.7501]], end: [0.5178,0.7494],
       towns: {"loughton":[0.5725,0.3371],"epping":[0.6596,0.1788],"buckhurst-hill":[0.5465,0.4371],"theydon-bois":[0.6523,0.2686],"chingford":[0.4299,0.4856],"woodford":[0.536,0.5195],"wanstead":[0.6328,0.6405],"leytonstone":[0.5269,0.6787],"walthamstow":[0.3989,0.6172],"leyton":[0.4411,0.7097],"waltham-abbey":[0.3734,0.2235],"high-beach":[0.4559,0.2959]},
-      light: {"tone":"#dfe7d3","seed":"data:image/webp;base64,UklGRsgAAABXRUJQVlA4ILwAAABQBgCdASokACoAPtFapkwoJSgiLjgLMQAaCWMAxNgupAQ4V2UQCzDKHvmZEQPzBE3VKr62oDiId9tnAAD+82saGfQecZUdjLCzsI5vIcZgNfrohe+S1Qg1QIrtZvwyh4p28EI3hPfCDw+hPC/vLaL7Yj5yZgcrkg96YOelsrjsj54WD3tmDP8quZcEOg54xF7XWX/IF5bztpRq9BOpsbl8r53739xN1EaV2+0ywhllkm/qZkXmWEgtAAAAAA=="},
-      dark: {"tone":"#2f3b46","seed":"data:image/webp;base64,UklGRoQAAABXRUJQVlA4IHgAAABwBQCdASokACoAPtFgrFAoJSQmpzgJIQAaCWUAzrAHogSNGab62k7nJr4A/nRfhSmdn3IAAP7ouCl7EtD+lACcCheA6CIxIRagZiZZ1DwGoVM+eRxG9jG2vg/j9n8227o1zZ+BY8aBfOpR0ee4x9a1HLHZiJ3AAAA="},
+      light: {"tone":"#dfe7d3","seed":"data:image/webp;base64,UklGRsYAAABXRUJQVlA4ILoAAAAQBgCdASokACoAPtFapkwoJSgiLjgLMQAaCWMAxNgupAQ4V2UQCzDKHvmZEQPy/SyeEOAa4iHgIIAA/vNrGhn0HnGVHYyws7CObyHGYDX66IXvktUINUCK7Wb8MoeKdvBCN4T3wg8PoTwv7y2i+2I+cmYHK5IPemDnpbK47I+eFg97Zgz/KrmXBDoOeMRe3CMoGL0z338yyWOGH1o2YBcbq6W4lo+OfuiHRbYN7DA/MJxUoPNUaqAAAAA="},
+      dark: {"tone":"#2f3b46","seed":"data:image/webp;base64,UklGRoQAAABXRUJQVlA4IHgAAAAwBQCdASokACoAPtFgrFAoJSQmpzgJIQAaCWUAzrAHogSNGab62k7nJr4A/nRf+p5CwAD+6LgpexLQ/pQAnAoXgOgiMSEWoGYmWdQ8BqFTPnkcRvYxtr4P9/L7sUVFWB/T2mBVGiyOlqlhr7hJc7RyeVS+SGU5QAA="},
     },
   },
   land: {

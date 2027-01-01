@@ -244,6 +244,8 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
       requestAnimationFrame(tick);
     });
     await page.locator("#nearbyToggle").focus();
+    await page.keyboard.press("Tab"); // onto Explore
+    await expect(page.locator("#exploreToggle")).toBeFocused();
     await page.keyboard.press("Tab"); // onto Search
     await expect(page.locator("#searchToggle")).toBeFocused();
     await page.keyboard.press("Enter");

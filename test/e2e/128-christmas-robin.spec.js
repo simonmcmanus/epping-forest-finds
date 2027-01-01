@@ -908,7 +908,8 @@ test("the robin is not on the Walks page, and comes back with Nearby", { tag: "@
 
   await goNearbyOpen(page);
   await expect(robin(page)).toBeVisible();
-  await page.getByRole("link", { name: "Walks", exact: true }).first().click();
+  await page.locator("#exploreToggle").click();
+  await page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Walks", exact: true }).first().click();
   await expect(walkCard).toBeVisible();
   await expect(page.locator(".christmas-robin")).toBeHidden();
 });

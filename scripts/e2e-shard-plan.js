@@ -26,13 +26,21 @@ const DURATIONS = path.join(__dirname, 'e2e-shard-durations.json');
 // Flattens Playwright's JSON list report into [{file, line, project}] for one project.
 function listedTests(report, project) {
   const out = [];
-  const walk = suite => {
+  const walk = (suite, parents = []) => {
     for (const spec of suite.specs || []) {
       for (const t of spec.tests || []) {
-        if (t.projectName === project) out.push({file: spec.file, line: spec.line, project});
+        if (t.projectName === project) {
+          let title = spec.title === undefined ? undefined : [...parents, spec.title].join(' › ');
+          // Playwright's list reporter appends tags absent from the full title.
+          if (title !== undefined) {
+            const tags = (spec.tags || []).map(tag => tag.startsWith('@') ? tag : '@' + tag).filter(tag => !title.includes(tag) && !(report.config?.tags || []).includes(tag));
+            if (tags.length) title += ' ' + tags.join(' ');
+          }
+          out.push({file: spec.file, line: spec.line, project, ...(title === undefined ? {} : {title})});
+        }
       }
     }
-    for (const child of suite.suites || []) walk(child);
+    for (const child of suite.suites || []) walk(child, [...parents, ...(child.title ? [child.title] : [])]);
   };
   for (const suite of report.suites || []) walk(suite);
   return out;
@@ -45,24 +53,41 @@ const median = values => {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 };
 
-// The time each location ("file:line") is planned at: its recorded duration, which already covers
-// every test declared on that line, or the median per-test time for each of its tests.
-// Returns {groups: Map(location -> seconds), unknown: locations with no recorded time}.
+// Reporter identity is stable when a test moves lines. Use the full describe/test title,
+// not just the final test name; selection still uses the current file:line so tests
+// declared by a loop on one line are never split.
+function timingKey(project, file, title) {
+  return JSON.stringify([project, file, title]);
+}
+
 function locationDurations(tests, durations) {
-  const counts = new Map();
+  const byLocation = new Map();
   for (const t of tests) {
     const key = `${t.project}|${t.file}:${t.line}`;
-    counts.set(key, (counts.get(key) || 0) + 1);
+    if (!byLocation.has(key)) byLocation.set(key, []);
+    byLocation.get(key).push(t);
   }
-  const recorded = key => (typeof durations[key] === 'number' && durations[key] > 0 ? durations[key] : null);
-  const fallback = median([...counts].filter(([key]) => recorded(key) !== null)
-    .map(([key, n]) => recorded(key) / n));
+  const recorded = key => typeof durations[key] === 'number' && durations[key] > 0 ? durations[key] : null;
+  const samples = [];
+  const values = new Map();
+  for (const [key, cases] of byLocation) {
+    // Recognise the old location-level table during migration and for historical comparisons.
+    // Stable tables contain only title keys; never silently match a moved case to an old line.
+    const legacy = recorded(key);
+    const times = cases.map(t => t.title === undefined ? null : recorded(timingKey(t.project, t.file, t.title)));
+    if (legacy !== null && times.every(time => time === null)) {
+      times.fill(legacy / cases.length);
+    }
+    samples.push(...times.filter(time => time !== null));
+    values.set(key, times);
+  }
+  const fallback = median(samples);
   const groups = new Map();
   let unknown = 0;
-  for (const [key, n] of counts) {
+  for (const [key, times] of values) {
+    if (times.some(time => time === null)) unknown++;
     const loc = key.slice(key.indexOf('|') + 1);
-    if (recorded(key) === null) unknown++;
-    groups.set(loc, (groups.get(loc) || 0) + (recorded(key) ?? fallback * n));
+    groups.set(loc, (groups.get(loc) || 0) + times.reduce((sum, time) => sum + (time ?? fallback), 0));
   }
   return {groups, unknown};
 }
@@ -109,4 +134,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = {listedTests, locationDurations, planShards};
+module.exports = {listedTests, locationDurations, planShards, timingKey};

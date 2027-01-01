@@ -19,7 +19,7 @@ const TREE_PATH = `/nearby#tree=${FIXTURE_TREE.hashKey}`;
 const VERIFY = "[data-action='community-report'][data-status='VERIFIED']";
 const CARD = "#inspectorBody .community-check";
 const PILL_COIN = "#navPoints .nav-points-coin-slot img.nav-points-coin";
-const TABS = ["nearbyToggle", "searchToggle", "reportToggle", "settingsToggle"];
+const TABS = ["nearbyToggle", "exploreToggle", "searchToggle", "reportToggle", "settingsToggle"];
 
 // A small face (head and shoulders on blue), 32px square: what the provider's picture URL answers with.
 const FACE = Buffer.from(
@@ -1620,13 +1620,13 @@ test.describe("Identity retry and the phone sheet", () => {
 test.describe("Without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("the bare /nearby page shows no points total and keeps its four tabs", { tag: "@desktop" }, async ({ page }, testInfo) => {
+  test("the bare /nearby page shows no points total and keeps its five tabs", { tag: "@desktop" }, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "the page's no-JavaScript behaviour is checked once, in the desktop project");
     await page.goto("/nearby");
     await expect(page.locator("#inspectorTitle")).toBeVisible();
     await expect(page.locator("#navPoints")).toBeHidden();
-    await expect(page.locator("nav.inspector-actions a")).toHaveCount(4);
-    for (const [id, name] of [["nearbyToggle", "Explore"], ["searchToggle", "Search"], ["reportToggle", "Community"], ["settingsToggle", "Settings"]]) {
+    await expect(page.locator("nav.inspector-actions a")).toHaveCount(5);
+    for (const [id, name] of [["nearbyToggle", "Nearby"], ["exploreToggle", "Explore"], ["searchToggle", "Search"], ["reportToggle", "Community"], ["settingsToggle", "Settings"]]) {
       await expect(page.locator(`#${id}`)).toBeVisible();
       await expect(page.locator(`#${id}`)).toHaveAccessibleName(name);
     }

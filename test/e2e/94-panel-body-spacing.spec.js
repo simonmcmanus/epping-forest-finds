@@ -24,7 +24,7 @@ test.describe("Panel body spacing", () => {
   test("the gap under the tab strip is at least 20px on Places", async ({ page }) => {
     await setup(page, "/nearby");
     await waitForUiToSettle(page);
-    await page.locator(".town-tabs").getByText("Places", { exact: true }).click();
+    await page.locator("#exploreToggle").click();
     await waitForUiToSettle(page);
     const gap = await page.evaluate(() => {
       const body = document.getElementById("inspectorBody");

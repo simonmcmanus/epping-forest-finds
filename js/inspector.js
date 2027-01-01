@@ -1657,7 +1657,7 @@ function selectOverview(animate = false) {
     : appIconHtml("epping-forest-sign", "app-icon title-icon title-sign");
   setInspectorSelectionChrome({ emoji: townSheet ? townSheetIconHtml(townSheet) : headerIcon, titleLink: townSheet ? null : NEARBY_PATH, showBack: Boolean(state.nearbyAnchor) || canGoBackInApp(), captureSnapshot: animate, keepSlide: preserveScroll, preserveNavHighlight: true, preserveHeaderAction: true });
   els.inspector.classList.add("nearby-overview");
-  setNavScreenActive(els.nearbyToggle);
+  setNavScreenActive(forestView || townSheet || headerScope || state.walksPage || onTownsPage() ? els.exploreToggle : els.nearbyToggle);
   els.inspectorTools.hidden = false;
   // The overview keeps the tools row in the shared shell, but it is normally empty because the
   // install prompt is hidden. Collapse that empty row so the Nearby heading starts immediately
