@@ -165,3 +165,61 @@ test.describe("a blue plaque's detail page", () => {
     await expect(page).toHaveScreenshot("blue-plaque-detail-related.png", { fullPage: false });
   });
 });
+
+// A single plaque pinned on a real raised town is a location, not merely a zoom target.
+// In particular, a slow animation frame must not leave the preceding town panel in view.
+test("a blue plaque pin opens its detail after slow frames and repeated Back @desktop", async ({ page, isMobile }) => {
+  const { skipOnboarding, mockCowApi, waitForUiToSettle } = require("./helpers");
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await page.route("**/api/features*", route => route.fulfill({ json: { community: true } }));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    window.__placesMap3dForce = true;
+    // Use the real renderer's camera and hit testing, without drawing every WebGL frame in software.
+    for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"]) {
+      WebGL2RenderingContext.prototype[name] = () => {};
+    }
+  });
+  await page.goto("/places/loughton/nearby/?show=plaques");
+  await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && !routerBooting);
+  await page.addStyleTag({ content: "#consentBanner, #locationInviteBanner, #compassCalibrationBanner { display: none !important; }" });
+  const settled = () => page.waitForFunction(() => {
+    const { mode, map } = placesMap3d;
+    return mode === "town:loughton" && !state.viewportAnimationTo && map.state.fade === 1 && !map.state.moving;
+  });
+  await settled();
+  await expect(page.locator("#loadingOverlay")).toBeHidden();
+  await waitForUiToSettle(page);
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  for (let i = 0; i < 3; i++) {
+    const pin = await page.evaluate(() => {
+      const dpr = pixelRatio();
+      const { width, height } = placesMapStage().getBoundingClientRect();
+      const { left, top, right, bottom } = placesMap3d.insets;
+      return placesMap3d.painted.filter(m => m.items.length === 1 && m.items[0].plaqueSlug).map(m => {
+        const [x, y] = [m.screenPt.x / dpr, m.screenPt.y / dpr - 25];
+        return { x, y, path: placePagePath(m.items[0]), title: placeDetailTitle(m.items[0]) };
+      }).find(p => p.x > left && p.x < width - right && p.y > top && p.y + 25 < height - bottom
+        && [[0, 0], [24, 0], [-24, 0], [0, 24], [0, -24]].every(([x, y]) => document.elementFromPoint(p.x + x, p.y + y)?.matches(".places-map-3d-scene")));
+    });
+    expect(pin).toBeTruthy();
+    if (i === 1) await page.evaluate(() => {
+      const frame = window.requestAnimationFrame.bind(window), cancel = window.cancelAnimationFrame.bind(window);
+      window.requestAnimationFrame = draw => setTimeout(() => frame(draw), 400);
+      window.cancelAnimationFrame = id => { clearTimeout(id); cancel(id); };
+      window.__restoreFrames = () => { window.requestAnimationFrame = frame; window.cancelAnimationFrame = cancel; };
+    });
+    if (isMobile) await page.touchscreen.tap(pin.x, pin.y); else await page.mouse.click(pin.x, pin.y);
+    await expect(page).toHaveURL(new RegExp(pin.path));
+    await expect(page.locator("#inspectorTitle")).toHaveText(pin.title);
+    await expect(page.locator("#inspectorBody .place-detail")).toBeVisible();
+    if (i === 1) await page.evaluate(() => window.__restoreFrames());
+    await page.goBack();
+    await expect(page).toHaveURL(/places\/loughton\/nearby\//);
+    await settled();
+    await waitForUiToSettle(page);
+  }
+  expect(errors).toEqual([]);
+});
