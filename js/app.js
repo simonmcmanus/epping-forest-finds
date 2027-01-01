@@ -2831,9 +2831,10 @@ function settledExpandedInspectorRect() {
 }
 
 // A folded sheet with section tabs is as tall as --folded-h (css/map-ui.css), whatever it holds, and gets there over a
-// height transition. One with no tabs is as tall as its title, so only its live box says how tall.
+// height transition. Explore has an explicit title-only height without Walks; other panels with no tabs are
+// as tall as their titles, so only their live boxes say how tall.
 function inspectorFoldedToSetHeight() {
-  return Boolean(els.inspector.classList?.contains("minimized") && els.inspector.querySelector?.(".town-tabs")
+  return Boolean(els.inspector.classList?.contains("minimized") && (els.inspector.classList.contains("places-sheet") || els.inspector.querySelector?.(".town-tabs"))
     // Only while it is still moving: at rest its live box is the settled one.
     && els.inspector.getAnimations?.().length);
 }
@@ -2856,6 +2857,11 @@ function settledInspectorRect({ folded = false } = {}) {
   probe.classList.remove("sheet-shake", "is-dragging");
   // Places' own sheet rests at its peek until its reader opens it: that is where it settles (js/places-map.js).
   if (!folded && !live.classList.contains("places-sheet")) probe.classList.remove("minimized");
+  // Without Walks the forest has only a title. The shallow copy has no body to match
+  // the title-only CSS rule, so ask for that same explicit footprint directly.
+  if (probe.classList.contains("places-sheet") && probe.classList.contains("minimized") && !walksEnabled() && !walksAnswerPending()) {
+    probe.style.height = "var(--folded-title-h)";
+  }
   probe.style.transition = "none";
   probe.style.animation = "none";
   probe.style.visibility = "hidden";

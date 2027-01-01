@@ -450,7 +450,14 @@ a.nearest-item {
    reached until the sheet is up again. html.places-folded-boot (js/places-town-still.js) folds the served page the same way from
    its first paint. A panel beside the map never folds, so these rules are for the sheet's layouts alone. */
 /* The folded panel: the handle, the title's line and the tabs with their hairline. */
-:root { --folded-h: calc(var(--space-5) + 2 * var(--tap-target) + var(--space-3) + 1px); }
+:root {
+  --folded-h: calc(var(--space-5) + 2 * var(--tap-target) + var(--space-3) + 1px);
+  /* The ordinary single-line title fits the icon. Enlarged text can need three
+     lines; increase its allowance with the root text size, keeping the normal
+     44px title unchanged. The narrow title uses a smaller font (below). */
+  --folded-title-room: max(var(--tap-target), calc(7rem - 68px));
+  --folded-title-h: calc(var(--space-5) + var(--folded-title-room) + 2 * var(--space-2) + 3px);
+}
 .inspector.places-sheet { min-height: 0; }
 .inspector.places-sheet .panel-header,
 .inspector.places-sheet .panel-header > .inspector-title-emoji {
@@ -503,11 +510,20 @@ a.nearest-item {
   .inspector:is(.minimized, html.places-folded-boot *) .panel-header > :is(.inspector-title-emoji, .inspector-title-copy) { grid-row: 1; }
   /* On the narrowest phones the name stays on one line beside the fold button, so the tabs are not pushed out of the sheet. */
   @media (max-width: 360px) {
+    :root { --folded-title-room: max(var(--tap-target), calc(5rem - 36px)); }
     .inspector:is(.minimized, html.places-folded-boot *) .panel-header #inspectorTitle { font-size: 1.15rem; }
   }
   /* A panel with no tabs (a place, a walk, Search) is as tall as its title. */
   /* :has(.inspector-body) leaves out the empty copy the camera measures the open sheet with (settledExpandedInspectorRect). */
-  .inspector:is(.minimized, html.places-folded-boot *):has(.inspector-body):not(:has(.town-tabs)) { height: auto; padding-bottom: var(--space-2); }
+  .inspector:is(.minimized, html.places-folded-boot *):has(.inspector-body):not(:has(.town-tabs)) { padding-bottom: var(--space-2); }
+  .inspector:is(.minimized, html.places-folded-boot *):not(.places-sheet):has(.inspector-body):not(:has(.town-tabs)) { height: auto; }
+  /* Explore folds before its destination tabs are rendered. Keep both its possible folded
+     heights numeric so the height transition cannot be cancelled by a transient auto height.
+     Without Walks it has just the grip, title, two space-2 pads and three hairlines.
+     Reserve extra title room for enlarged text. */
+  .inspector.places-sheet.minimized:has(.inspector-body):not(:has(.town-tabs)) {
+    height: var(--folded-title-h);
+  }
   .inspector:is(.minimized, html.places-folded-boot *) .inspector-body:not(:has(.town-tabs)) { display: none; }
   /* A card asking over the panel stands above the folded one, so the tabs stay in reach. */
   body.town-choosing:has(.inspector.places-sheet.minimized) .consent-banner:not(#bootFailed) {

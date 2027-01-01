@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, gotoAndWaitForMap } = require("./helpers");
+const { skipOnboarding, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
 
 // /places/ (Explore) on a phone: the map has the room, with the sheet folded to its title and the section tabs. A panel beside
 // the map never folds (146-desktop-panel-full.spec.js).
@@ -145,3 +145,96 @@ test("a returning beta member has the Places and Walks tabs on the served Explor
   await page.goto("/nearby");
   await expect(tabs(page)).toHaveCount(0);
 });
+
+// The Explore route begins folding before its section tabs are inserted. Sampling the actual
+// CSS height transition (rather than just its final class/size) catches a first-frame snap.
+// The renderer-independent sheet rule is checked for both intrinsic destinations. Existing
+// 137-places-map-3d cases exercise Explore with the actual raised map as well.
+for (const beta of [true, false]) {
+  test(`Nearby to Explore slides to the peek with Walks ${beta ? "on" : "off"}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.route("**/api/features**", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: beta }) }));
+    await page.addInitScript(beta => {
+      localStorage.setItem("ff-features-v1", JSON.stringify({ community: beta, v: 2, at: Date.now() }));
+      localStorage.setItem("ff-3d-off-v1", "1");
+    }, beta);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await gotoAndWaitForMap(page, "/nearby");
+    if (await page.locator("#consentBannerDecline").isVisible()) await page.locator("#consentBannerDecline").click();
+    await waitForUiToSettle(page);
+    const before = await height(page);
+    expect(before).toBeGreaterThan(400);
+    const depth = await page.evaluate(() => history.length);
+    // Start listening before the physical nav click; at transitionrun the browser has
+    // computed an actual height interpolation. Pause just that transition and inspect its
+    // computed rectangles at known progress values so CI frame scheduling cannot skip them.
+    await page.evaluate(() => {
+      window.__exploreFold = null;
+      const sheet = document.getElementById("inspector");
+      const nav = document.querySelector(".inspector-actions");
+      const sample = () => {
+        const r = sheet.getBoundingClientRect();
+        return { height: r.height, gap: nav.getBoundingClientRect().top - r.bottom };
+      };
+      const listen = event => {
+        if (event.target !== sheet || event.propertyName !== "height") return;
+        const animation = sheet.getAnimations().find(a => a.transitionProperty === "height");
+        if (!animation) return;
+        sheet.removeEventListener("transitionrun", listen);
+        animation.pause();
+        const duration = animation.effect.getComputedTiming().duration;
+        const frames = [0, .22, .44, .72, 1].map(fraction => {
+          animation.currentTime = duration * fraction;
+          return sample();
+        });
+        animation.finish();
+        window.__exploreFold = frames;
+      };
+      sheet.addEventListener("transitionrun", listen);
+    });
+    await page.locator("#exploreToggle").click();
+    await expect(page).toHaveURL(/\/places\/$/);
+    await page.waitForFunction(() => Array.isArray(window.__exploreFold), null, { timeout: 10000 });
+    const frames = await page.evaluate(() => window.__exploreFold);
+    await folded(page);
+    const after = await height(page);
+    expect(frames[0].height).toBeCloseTo(before, 0);
+    expect(frames.at(-1).height).toBeCloseTo(after, 0);
+    for (let i = 1; i < frames.length; i++) expect(frames[i].height).toBeLessThan(frames[i - 1].height);
+    for (const frame of frames) expect(frame.gap).toBeCloseTo(10, 0);
+    await expect(tabs(page)).toHaveCount(beta ? 1 : 0);
+    expect(after).toBeLessThan(beta ? 160 : 100);
+    expect(await page.evaluate(() => history.length)).toBe(depth + 1);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/nearby$/);
+    await expect(panel(page)).not.toHaveClass(/minimized/);
+    await expect.poll(() => height(page)).toBeCloseTo(before, 0);
+
+    // Another tap before the fold settles must reverse it, not leave the old route or a gap.
+    await page.locator("#exploreToggle").click();
+    await page.locator("#nearbyToggle").click();
+    await expect(page).toHaveURL(/\/nearby$/);
+    await expect(panel(page)).not.toHaveClass(/minimized/);
+    await expect.poll(() => height(page)).toBeCloseTo(before, 0);
+    expect(await panel(page).evaluate(el => document.querySelector(".inspector-actions").getBoundingClientRect().top - el.getBoundingClientRect().bottom)).toBeCloseTo(10, 0);
+
+    // Reduced motion reaches the same compact endpoint immediately, without a running transition.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.locator("#exploreToggle").click();
+    await expect(page).toHaveURL(/\/places\/$/);
+    await folded(page);
+    expect(await height(page)).toBeCloseTo(after, 0);
+    expect(await panel(page).evaluate(el => el.getAnimations().some(a => a.transitionProperty === "height"))).toBe(false);
+
+    if (!beta) {
+      // The compact title has room for three wrapped lines at 200% on a narrow phone.
+      await page.setViewportSize({ width: 320, height: 844 });
+      await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+      await expect.poll(() => panel(page).evaluate(el => {
+        const title = el.querySelector("#inspectorTitle").getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        return box.bottom - title.bottom;
+      })).toBeGreaterThanOrEqual(0);
+    }
+  });
+}
