@@ -355,6 +355,11 @@ test.describe("Choosing your leaderboard name in Settings", () => {
 
   test("snapshot: settings leaderboard name, offline before it was loaded", async ({ page, context }) => {
     const sent = await openName(page, { path: "/nearby" });
+    // This is a signed-in tester whose name has never been requested, not a device that went offline
+    // before learning who was signed in. Wait for the real mocked sign-in to finish before disconnecting.
+    await page.waitForFunction((account) => communityIdentitySettled && communityIdentityConfirmed &&
+      communityLeaderboardAccount() === account, SIGNED_IN.account);
+    expect(sent).toHaveLength(0);
     await context.setOffline(true);
     await page.click("#settingsToggle");
     await expect(nameSection(page)).toContainText("You're offline. Your leaderboard name shows when you're back online.");

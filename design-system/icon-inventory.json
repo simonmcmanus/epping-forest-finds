@@ -359,8 +359,7 @@
       "height": 256,
       "usedIn": [
         "js/categories.js",
-        "js/map-search.js",
-        "js/renderer.js"
+        "js/map-search.js"
       ]
     },
     {
@@ -423,8 +422,7 @@
       "height": 256,
       "usedIn": [
         "js/categories.js",
-        "js/map-search.js",
-        "js/renderer.js"
+        "js/map-search.js"
       ]
     },
     {
@@ -1364,8 +1362,7 @@
       "height": 256,
       "usedIn": [
         "js/categories.js",
-        "js/icon-motion.js",
-        "js/renderer.js"
+        "js/icon-motion.js"
       ]
     },
     {
@@ -1843,6 +1840,7 @@
       "usedIn": [
         "js/categories.js",
         "js/icon-motion.js",
+        "js/renderer.js",
         "js/station-card.js"
       ]
     },
@@ -1922,6 +1920,7 @@
       "height": 256,
       "usedIn": [
         "app.html",
+        "js/app.js",
         "js/categories.js",
         "js/inspector.js",
         "js/map-search.js",
@@ -2112,8 +2111,7 @@
       "width": 256,
       "height": 256,
       "usedIn": [
-        "js/categories.js",
-        "js/renderer.js"
+        "js/categories.js"
       ]
     },
     {
@@ -4351,6 +4349,7 @@
       "usedIn": [
         "js/categories.js",
         "js/places-map-3d.js",
+        "js/renderer.js",
         "js/transit.js"
       ]
     },

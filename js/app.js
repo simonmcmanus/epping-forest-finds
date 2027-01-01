@@ -5720,7 +5720,7 @@ function syncWalkBackButton() {
   if (!hadFocus || !els.canvas) return;
   // Under the 3D picture the map cannot be seen: the focus goes to the panel, by its handle on a phone and by its title beside the map.
   let to = els.recentreMapButton && !els.recentreMapButton.hidden ? els.recentreMapButton : els.canvas;
-  if (to === els.canvas && typeof placesMapCovering === "function" && placesMapCovering()) {
+  if (typeof placesMapCovering === "function" && placesMapCovering()) {
     to = document.getElementById(isBottomSheetLayout() ? "inspectorDragHandle" : "inspectorTitle");
     if (!to.matches("button, [tabindex]")) to.tabIndex = -1;
   }

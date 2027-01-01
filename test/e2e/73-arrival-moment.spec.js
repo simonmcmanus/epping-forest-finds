@@ -430,8 +430,12 @@ test.describe("a tree old enough for a line of history", () => {
     await expectPictureClearOfText(page.locator("#inspectorBody .tree-measurement-story"));
   });
 
-  // One snapshot per era: a spread of reigns, each with its own portrait, plus the event-only scroll.
-  for (const [era, year, icon, file, sentence] of [
+  // All reigns retain explicit text/portrait and layout checks on both projects.
+  // Keep visual representatives for the shared portrait layout, earliest reign,
+  // Commonwealth and event-only scroll, rather than a separate page-sized image
+  // for each portrait asset (the design system contains the portrait catalogue).
+  const visualEras = new Set(["Queen Victoria", "Henry I", "Oliver Cromwell", "scroll"]);
+  const historyCases = [
     ["Queen Victoria", 1863, "monarch-queen-victoria", "tree-detail-history-line-victoria.png", "Queen Victoria's reign"],
     ["Henry I", 1100, "monarch-henry-i", "tree-detail-history-line-henry-i.png", "Henry I's reign"],
     ["Henry VII", 1500, "monarch-henry-vii", "tree-detail-history-line-henry-vii.png", "Henry VII's reign"],
@@ -443,14 +447,32 @@ test.describe("a tree old enough for a line of history", () => {
     ["George VI", 1940, "monarch-george-vi", "tree-detail-history-line-george-vi.png", "George VI's reign"],
     ["William IV", 1831, "monarch-william-iv", "tree-detail-history-line-william-iv.png", "William IV's reign"],
     ["scroll", 1000, "history", "tree-detail-history-line-scroll.png", "Probably already growing"],
-  ]) {
+  ];
+  async function checkEra(page, sentence, icon) {
+    await expect(page.locator("#inspectorBody .tree-history")).toContainText(sentence);
+    await settleHistorySnapshot(page, icon);
+    await expectHistoryIcon(page, icon);
+    await expectPictureClearOfText(page.locator("#inspectorBody .tree-measurement-story"));
+  }
+
+  for (const [era, year, icon, file, sentence] of historyCases.filter(([era]) => visualEras.has(era))) {
     test(`snapshot: tree detail, with a line of history (${era})`, async ({ page }) => {
       await openTreeStartedAround(page, year);
-      await expect(page.locator("#inspectorBody .tree-history")).toContainText(sentence);
-      await settleHistorySnapshot(page, icon);
+      await checkEra(page, sentence, icon);
       await expect(page).toHaveScreenshot(file, { fullPage: false });
     });
   }
+
+  test("all other monarch portraits, dates and history-line layout @desktop", async ({ page }) => {
+    await freezeForSnapshot(page);
+    await setup(page, TREE_HASH);
+    for (const [era, year, icon, , sentence] of historyCases.filter(([era]) => !visualEras.has(era))) {
+      await test.step(era, async () => {
+        await showTreeStartedAround(page, year);
+        await checkEra(page, sentence, icon);
+      });
+    }
+  });
 });
 
 test.describe("the monarch badge arrives once, and only with motion allowed", () => {

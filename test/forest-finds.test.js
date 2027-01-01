@@ -10338,6 +10338,20 @@ test("Search maps every listed result, including a road's true line anchor", () 
   assert.deepEqual(marker.point, app.projectLonLat(0.005, 0.004), "the road has a real clickable point halfway along its nearest segment");
 });
 
+test("Search town markers request a generated badge sized for the device, never the canonical image", () => {
+  const app = loadAppForTests();
+  const town = { result: { type: "town", item: { signpost: "town-loughton-sign" } } };
+  for (const [density, size] of [[1, 96], [2, 96], [3, 192]]) {
+    app.windowStub.devicePixelRatio = density;
+    assert.equal(app.markerItemIconSrc("search-result", town), `data/icons/town-loughton-badge-${size}.png`,
+      `${density}x marker art uses the smallest sufficient generated copy`);
+  }
+  assert.equal(app.markerItemIconSrc("search-result", { result: { type: "town", item: { signpost: "nearby" } } }),
+    app.iconPath("nearby"), "a town's fallback sign without a badge still works");
+  assert.equal(app.markerItemIconSrc("search-result", { result: { type: "road", item: {} } }),
+    app.iconPath("road"), "ordinary Search marker icon paths are unchanged");
+});
+
 test("Search a railway without an explicit point uses its actual line and omits unlocated features", () => {
   resetSearchData(app);
   app.state.searchScreenOpen = true;

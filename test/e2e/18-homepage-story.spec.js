@@ -7010,7 +7010,10 @@ test.describe("the homepage story", () => {
     });
   }
 
-  for (const [metres, words] of [[900, "less than a mile"], [1700, "about 1 mile"], [19400, "about 12 miles"], [70000, "about 45 miles"], [547000, "about 340 miles"], [5570000, "about 3,500 miles"]]) {
+  // The exact rounding for each scale is covered in test/home-story.test.js.
+  // The browser keeps the distinct shortest-distance wording, singular and longest comma label
+  // to test overlap, dismissal and not drawing a far reader on the map.
+  for (const [metres, words] of [[900, "less than a mile"], [1700, "about 1 mile"], [5570000, "about 3,500 miles"]]) {
     test(`a reader ${metres / 1000} km from the forest is told that it is ${words}, for some seconds, and is not on the map`, async ({ page, context }) => {
       await context.setGeolocation(LOUGHTON);
       await context.grantPermissions(["geolocation"]);

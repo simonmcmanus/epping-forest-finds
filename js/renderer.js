@@ -2218,6 +2218,21 @@ function townLabelArea(ctx, view, dpr) {
   }
   return { x: view.x, y: top, width: view.width, height: Math.max(0, bottom - top) };
 }
+// Actual, visible floating map controls are obstacles for town name pills: canvas-device pixels,
+// the same coordinates as the resting rectangles used for taps. Reserve a little breathing room
+// around each button, not the empty space between the buttons in a stack.
+function townLabelControls(ctx, dpr) {
+  if (typeof document === "undefined" || !ctx.canvas.getBoundingClientRect) return [];
+  const canvas = ctx.canvas.getBoundingClientRect(), gap = 5 * dpr;
+  return ["recentreMapButton", "northButton", "mapModeButton", "mapZoomIn", "mapZoomOut", "walkBackButton"].flatMap((id) => {
+    const control = document.getElementById(id);
+    if (!control || control.hidden) return [];
+    const r = control.getBoundingClientRect();
+    if (!r.width || !r.height) return [];
+    return [{ x: Math.round((r.left - canvas.left) * dpr) - gap, y: Math.round((r.top - canvas.top) * dpr) - gap,
+      w: Math.round(r.width * dpr) + 2 * gap, h: Math.round(r.height * dpr) + 2 * gap }];
+  });
+}
 // The name choice for this frame. It only depends on the view, where each town's point and land are and which is current, so an
 // unchanged frame reuses it. A town none of whose land is in the clear map gets no name.
 function townLabelPlan(ctx, labels, view, dpr) {
@@ -2238,8 +2253,9 @@ function townLabelPlan(ctx, labels, view, dpr) {
   }
   const userLayout = townUserLayout(ctx, dpr);
   const avoid = userLayout ? userLayout.rects : [];
+  const edgeAvoid = townLabelControls(ctx, dpr);
   const origin = worldToScreen({ x: 0, y: 0 });
-  const key = [area.x, area.y, area.width, area.height, dpr, townLabelFontEpoch, tierName, Math.round(origin.x), Math.round(origin.y), state.viewport.scale.toFixed(4), avoid.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join(";"), ...items.map((i) => `${i.town.slug}:${i.x}:${i.y}:${i.current ? 1 : 0}`)].join("|");
+  const key = [area.x, area.y, area.width, area.height, dpr, townLabelFontEpoch, tierName, Math.round(origin.x), Math.round(origin.y), state.viewport.scale.toFixed(4), avoid.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join(";"), edgeAvoid.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join(";"), ...items.map((i) => `${i.town.slug}:${i.x}:${i.y}:${i.current ? 1 : 0}`)].join("|");
   return townLabelDecision(key, () => {
     const size = TOWN_TAG_SIZES[tierName];
     ctx.font = `700 ${size.font * dpr}px ${TOWN_NAME_FONT_STACK}`;
@@ -2259,7 +2275,7 @@ function townLabelPlan(ctx, labels, view, dpr) {
     const boxes = items.map((item) => ({ ...townTagBox(ctx, item.town, size, dpr), x: item.x, y: item.y, current: item.current, side: (TOWN_TAGS[item.town.slug] || {})[side] || "right" }));
     const spots = placeTownTags(
       boxes.map((box) => ({ slug: box.slug, x: box.x, y: box.y, w: box.width, h: box.height, side: box.side, current: box.current, land: beside })),
-      area, { margin: 8 * dpr, gap: 5 * dpr, clear: size.clear * dpr, avoid },
+      area, { margin: 8 * dpr, gap: 5 * dpr, clear: size.clear * dpr, avoid, edgeAvoid },
     );
     const placed = boxes.filter((box) => spots[box.slug]);
     placed.sort((a, b) => (a.current ? 1 : 0) - (b.current ? 1 : 0));
@@ -6936,7 +6952,17 @@ function markerItemIconSrc(type, item) {
     case SEARCH_MARKER_TYPE: {
       const { type, item: original } = item.result;
       const name = type === "town" ? townButtonIconName(original.signpost) : type === "walk" || type === "path" ? "waymarked" : type === "water" ? "ponds" : type === "railway" ? "railway" : type === "road" ? "road" : "pin";
-      return iconPath(name) || iconPath("pin");
+      const src = iconPath(name) || iconPath("pin");
+      // Canvas images cannot use the badge's HTML srcset. The normal pin's artwork is R * 1.85
+      // (drawPngMapIcon), at most about 39 CSS px wide. Use the device's stable density rather
+      // than the lower canvas density during motion, so a zoom or animation does not download a
+      // second rendition or briefly replace the same badge. Clusters and spread pins share it.
+      if (type === "town" && /\/town-[a-z-]+-badge\.png$/.test(src)) {
+        const width = MAP_PNG_ICON_SIZE * MAP_ICON_SCALE_UNSELECTED * 0.32 * 1.85 * cappedDevicePixelRatio();
+        const pixels = RESPONSIVE_BADGE_SIZES.find(size => size >= width) || RESPONSIVE_BADGE_SIZES.at(-1);
+        return `${src.slice(0, -4)}-${pixels}.png`;
+      }
+      return src;
     }
     case "path":
       return iconPath("waymarked");

@@ -58,12 +58,22 @@ test("any input finishes the towns map entrance and the same tap still opens the
   await gotoAndWaitForMap(page, "/places/");
   await page.waitForFunction(() => townMapEntranceState().phase === "running" && townLabelHitRects && townLabelHitRects.length > 0);
   // Tap the Loughton label on the map itself: the press is the input that finishes the entrance, and the same tap opens the town.
-  const label = await page.evaluate(() => {
-    const hit = townLabelHitRects.find((l) => l.slug === "loughton");
+  const { label, names, covered } = await page.evaluate(() => {
     const rect = document.querySelector(".map-stage").getBoundingClientRect();
     const dpr = pixelRatio();
-    return { x: rect.left + (hit.x + hit.w / 2) / dpr, y: rect.top + (hit.y + hit.h / 2) / dpr };
+    const controls = ["recentreMapButton", "northButton", "mapModeButton", "mapZoomIn", "mapZoomOut", "walkBackButton"]
+      .map((id) => document.getElementById(id)).filter((el) => el && !el.hidden)
+      .map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height);
+    const names = townLabelHitRects.map((l) => l.slug);
+    const covered = townLabelHitRects.filter((l) => {
+      const x = rect.left + l.x / dpr, y = rect.top + l.y / dpr;
+      return controls.some((r) => x < r.right && r.left < x + l.w / dpr && y < r.bottom && r.top < y + l.h / dpr);
+    }).map((l) => l.slug);
+    const hit = townLabelHitRects.find((l) => l.slug === "loughton");
+    return { label: { x: rect.left + (hit.x + hit.w / 2) / dpr, y: rect.top + (hit.y + hit.h / 2) / dpr }, names, covered };
   });
+  expect(names).toEqual(expect.arrayContaining(["loughton", "theydon-bois"]));
+  expect(covered, "the drawn town labels stay clear of the actual floating controls during the entrance").toEqual([]);
   await page.mouse.move(label.x, label.y);
   await page.mouse.down();
   expect(await page.evaluate(() => townMapEntranceState().phase), "the press finishes the entrance").toBe("done");

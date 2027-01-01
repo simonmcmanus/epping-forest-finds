@@ -25,7 +25,9 @@ const SNAPSHOTS = [
   { name: "town-category-page", path: "/places/loughton/pubs/", ready: "#inspectorTitle" },
   { name: "location-page", path: `/find/${EXAMPLE_PUB.slug}/`, ready: "#inspectorTitle" },
   { name: "plaque-page", path: "/plaques/ken-campbell/", ready: "#inspectorBody .sources-block" },
-  { name: "location-page-pub-history", path: `/find/${ROYAL_PUB.slug}/`, ready: "#inspectorBody .sources-block" },
+  // If both fixtures resolve to the same URL, one image proves that exact page.
+  // The generic case additionally checks royal history's generated Sources.
+  ...(EXAMPLE_PUB.slug === ROYAL_PUB.slug ? [] : [{ name: "location-page-pub-history", path: `/find/${ROYAL_PUB.slug}/`, ready: "#inspectorBody .sources-block" }]),
 ];
 
 for (const snapshot of SNAPSHOTS) {
@@ -40,6 +42,9 @@ for (const snapshot of SNAPSHOTS) {
     try {
       await page.goto(snapshot.path);
       await expect(page.locator(snapshot.ready)).toBeVisible();
+      if (snapshot.name === "location-page" && EXAMPLE_PUB.slug === ROYAL_PUB.slug) {
+        await expect(page.locator("#inspectorBody .sources-block")).toBeVisible();
+      }
       if (snapshot.name === "app-shell") expect(await page.locator(snapshot.ready).evaluate((link) => link.parentElement.innerText)).toContain("needs JavaScript to show the map");
       if (snapshot.name === "town-category-page") {
         // Prove the page is the Loughton pubs list, not just an app shell with a title: the heading, the way back
