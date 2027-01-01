@@ -2654,7 +2654,7 @@ function placesMapStillPlace() {
     picture.replaceChildren(sharp, ...[...picture.children].filter((el) => el !== still.sharp));
     still.sharp = sharp;
   }
-  Object.assign(still, box);
+  Object.assign(still, box, { framedSize: placesMap3d.size });
   for (const [side, value] of [["left", box.x], ["top", box.y], ["width", box.w], ["height", box.h]]) picture.style[side] = `${value}px`;
   placesMapWakePlace();
 }
@@ -2749,7 +2749,11 @@ function placesMapStillTake(up) {
 // The panel has changed size: the picture goes where the live town is going to be now.
 function placesMapStillFollow() {
   const { still } = placesMap3d;
-  if (!still.up || performance.now() < still.up || !placesMapMeasure()) return;
+  if (!still.up || performance.now() < still.up) return;
+  placesMapMeasure();
+  // Layout is shared by the map, panel and still. Another caller can already have consumed
+  // the size change; compare the picture's own last framing with the latest measured size.
+  if (still.framedSize === placesMap3d.size) return;
   const { x, y, w } = still;
   placesMapStillPlace();
   if (prefersReducedMotion() || Math.hypot(x - still.x, y - still.y, w - still.w) < 1) return;
