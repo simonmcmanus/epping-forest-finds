@@ -6151,7 +6151,8 @@ body.town-choosing #consentBanner:not([data-question="location"]), body.town-cho
 }
 /* A notice above the strip (mapDataNoticeHtml, townNoticeHtml) already takes the body's top padding: nothing to cancel. */
 .town-notice + .town-tabs, #placeDataNote + .town-tabs { margin-top: 0; }
-.town-tabs + .filter-rail { margin-top: 0; }
+.town-tabs + .filter-rail,
+.town-notice + .filter-rail, #placeDataNote + .filter-rail { margin-top: 0; }
 .town-tabs:not(:has(+ .filter-rail)) { margin-bottom: var(--panel-pad-top); }
 .town-tab {
   flex: 1 1 0; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0 var(--space-3); text-align: center;

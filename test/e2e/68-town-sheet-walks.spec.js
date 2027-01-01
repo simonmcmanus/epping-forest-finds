@@ -287,9 +287,11 @@ test.describe("town sheet and walks", () => {
       await gotoAndWaitForMap(page, address);
       await page.waitForFunction(() => loadedTowns());
       await waitForUiToSettle(page);
-      // Forest-wide Nearby: the app's title, with the shared section strip on its Nearby tab.
+      // Forest-wide Nearby has the app title and its own primary navigation, without redundant tabs.
       await expect(page.locator(SHEET_TITLE)).toHaveText("Epping Forest Finds");
-      await expect(page.locator("#inspectorBody [aria-current=page]").first()).toHaveText("Nearby");
+      await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
+      await expect(page.locator("#inspectorBody .town-tabs")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .filter-rail")).toBeVisible();
       await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(0);
     }
   });

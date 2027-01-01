@@ -31,7 +31,8 @@ test.describe("Map setup", () => {
       await expect(page.locator("#onboardingOverlay")).toBeVisible();
       await page.goBack();
       await expect(page.locator("#onboardingOverlay")).toBeHidden();
-      await expect(page.locator("#inspector")).toContainText("Nearby");
+      await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
+      await expect(page.locator("#inspectorBody .filter-rail")).toBeVisible();
     });
     await test.step("Settings Map setup opens one closed row per group, each with its count and switch, all on screen on a phone", async () => {
       await page.setViewportSize({ width: 390, height: 780 });

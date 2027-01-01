@@ -486,7 +486,7 @@ test.describe("The 3D Places map's live trains", () => {
 test.describe("The 3D Places map's sheet on a phone", () => {
   const sheet = (page) => page.evaluate(() => {
     const { height } = els.inspector.getBoundingClientRect();
-    return Math.round((height / els.inspector.offsetParent.getBoundingClientRect().height) * 100);
+    return Math.round((height / window.innerHeight) * 100);
   });
   const PEEK = 20;
   const HALF = 50;
@@ -9119,21 +9119,27 @@ test.describe("The Explore tab with the 3D map", () => {
     await expectForest(page);
   });
 
-  test("turning 3D view off in Settings makes it Nearby again @desktop", async ({ page }) => {
+  test("turning 3D view off in Settings keeps Explore distinct from Nearby @desktop", async ({ page }) => {
     await open(page, "/places/loughton/");
     await expect(explore(page)).toHaveAttribute("href", "/places/");
     await page.locator("#settingsToggle").click();
     await page.locator("#settingsMap3dToggle").setChecked(false, { force: true });
-    await expect(explore(page)).toHaveAttribute("href", "/nearby");
+    await expect(explore(page)).toHaveAttribute("href", "/places/");
     await explore(page).click();
+    await expect(page).toHaveURL(/\/places\/$/);
+    await page.locator("#nearbyToggle").click();
     await expect(page).toHaveURL(/\/nearby$/);
+    await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
   });
 
-  test("where the device cannot draw it, it is Nearby as before @desktop", async ({ page }) => {
+  test("where the device cannot draw 3D, Explore still opens Places and Nearby is separate @desktop", async ({ page }) => {
     await open(page, "/places/loughton/", { force: false });
-    await expect(explore(page)).toHaveAttribute("href", "/nearby");
+    await expect(explore(page)).toHaveAttribute("href", "/places/");
     await explore(page).click();
+    await expect(page).toHaveURL(/\/places\/$/);
+    await page.locator("#nearbyToggle").click();
     await expect(page).toHaveURL(/\/nearby$/);
+    await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
   });
 });
 

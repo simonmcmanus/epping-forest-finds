@@ -4711,9 +4711,8 @@ function updateMapHoverState(screen) {
 // true before anyone drags it (the default footprint is set in CSS, not by setInspectorHeight).
 function syncInspectorDragHandleValue() {
   const handle = els.inspectorDragHandle;
-  const parent = els.inspector && els.inspector.offsetParent;
-  if (!handle || !parent) return;
-  if (!els.inspector.getBoundingClientRect().height || !parent.getBoundingClientRect().height) return;
+  if (!handle || !els.inspector) return;
+  if (!els.inspector.getBoundingClientRect().height || !inspectorHeightBasis()) return;
   if (els.inspector.classList.contains("minimized")) return;
   const percent = Math.max(INSPECTOR_MIN_PERCENT, Math.min(85, Math.round(inspectorHeightNow())));
   handle.setAttribute("aria-valuenow", String(percent));
@@ -4738,9 +4737,14 @@ function syncInspectorDragHandleRole({ valueLater = false } = {}) {
   if (valueLater) requestAnimationFrame(syncInspectorDragHandleValue);
   else syncInspectorDragHandleValue();
 }
-// The sheet's drawn height as a share of the map area, at its peek too.
+// The fixed bottom sheet is sized against the viewport, not the resizing map stage; its offsetParent
+// is null. Use that same height for reading its percentage, ARIA, and the existing drag delta.
+function inspectorHeightBasis() {
+  return isBottomSheetLayout() ? window.innerHeight : els.inspector.offsetParent?.getBoundingClientRect().height || 0;
+}
+// The sheet's drawn height as a share of its available area, at its peek too.
 function inspectorHeightNow() {
-  return (els.inspector.getBoundingClientRect().height / (els.inspector.offsetParent.getBoundingClientRect().height || 1)) * 100;
+  return (els.inspector.getBoundingClientRect().height / (inspectorHeightBasis() || 1)) * 100;
 }
 // The smallest height the sheet is dragged to; below which of them Places' sheet goes down to its peek when it is let go; and
 // how far a finger pulls that peek before it comes up, in pixels.
