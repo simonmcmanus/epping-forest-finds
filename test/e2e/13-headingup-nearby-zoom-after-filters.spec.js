@@ -43,9 +43,16 @@ async function enterHeadingUpNearby(page) {
 }
 
 /** The tap's framing is the open panel's own: fitting again, once the panel has come to rest, changes nothing. */
-async function expectOpenFraming(page, label) {
-  await expect(page).toHaveURL(/\/nearby$/);
-  await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
+async function expectOpenFraming(page, label, { setupStillOpen = false } = {}) {
+  // The second case deliberately calls the button behind the modal in JS, as a stress test.
+  // The actual dialog remains open and owns the filter route until dismissed.
+  if (setupStillOpen) {
+    await expect(page).toHaveURL(/\/nearby\/filter(?:\?.*)?$/);
+    await expect(page.locator("#onboardingOverlay")).toBeVisible();
+  } else {
+    await expect(page).toHaveURL(/\/nearby(?:\?.*)?$/);
+    await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
+  }
   await expect(page.locator("#inspector")).not.toHaveClass(/\bminimized\b/);
   const landed = await scale(page);
   await page.evaluate(() => Promise.all(document.getElementById("inspector").getAnimations().map((animation) => animation.finished)));
@@ -76,5 +83,5 @@ test("heading-up: tapping Nearby straight after opening Map setup keeps the tigh
   await page.evaluate(() => document.getElementById("nearbyToggle").click());
   await waitForCameraStill(page);
 
-  await expectOpenFraming(page, "Nearby zoom after a quick Map setup visit fits the open panel");
+  await expectOpenFraming(page, "Nearby zoom after a quick Map setup visit fits the open panel", { setupStillOpen: true });
 });

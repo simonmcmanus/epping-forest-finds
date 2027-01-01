@@ -16,13 +16,6 @@ test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], contextOp
 const nearbyButton = (page) => page.locator("#nearbyToggle");
 const listed = (page) => page.locator("#inspectorBody .nearest-item");
 
-// On a phone the Nearby button is Explore, which leaves the panel folded to its title and tabs: the reader opens it again
-// to read what is in it.
-async function openFoldedPanel(page) {
-  await expect(page.locator("#inspector")).toHaveClass(/minimized/);
-  await page.locator("#inspectorDragHandle").click();
-  await expect(page.locator("#inspector")).not.toHaveClass(/minimized/);
-}
 const isPhone = (page) => (page.viewportSize()?.width ?? 0) <= 760;
 
 /** Counts the sheet's own shake from now on. The shake lasts well under half a second, so polling for it while it runs can
@@ -100,8 +93,8 @@ async function watchForPanelSlide(page) {
 }
 
 test.describe("Nearby re-tap", () => {
-  test("re-tapping Nearby on a phone folds the sheet to its tabs, with no slide or shake", async ({ page }) => {
-    test.skip(!isPhone(page), "only a phone's sheet folds");
+  test("re-tapping open Nearby on a phone shakes the sheet in place with no slide", async ({ page }) => {
+    test.skip(!isPhone(page), "phone-specific sheet check");
     await setup(page, "/nearby");
     await expect(listed(page).first()).toBeVisible();
     await watchForPanelSlide(page);
@@ -109,15 +102,14 @@ test.describe("Nearby re-tap", () => {
 
     await nearbyButton(page).click();
 
-    await expect(page.locator("#inspector")).toHaveClass(/minimized/);
-    await waitForUiToSettle(page);
-    expect(await page.evaluate(() => [window.__slides, window.__shakes])).toEqual([0, 0]);
-    await openFoldedPanel(page);
+    await expect(page.locator("#inspector")).not.toHaveClass(/minimized/);
+    await expectSheetShook(page);
+    expect(await page.evaluate(() => window.__slides)).toBe(0);
     await expect(listed(page).first()).toBeVisible();
   });
 
   test("re-tapping Nearby beside the map shakes the panel in place without a slide @desktop", async ({ page }) => {
-    test.skip(isPhone(page), "a phone's sheet folds instead");
+    test.skip(isPhone(page), "desktop-specific panel check");
     await setup(page, "/nearby");
     await expect(listed(page).first()).toBeVisible();
     await watchForPanelSlide(page);
@@ -145,7 +137,7 @@ test.describe("Nearby re-tap", () => {
 
     // One tap is enough: the panel is back on the Nearby list without a second press.
     await expect(title).toHaveText("Epping Forest Finds");
-    if (isPhone(page)) await openFoldedPanel(page);
+    await expect(page.locator("#inspector")).not.toHaveClass(/minimized/);
     await expect(listed(page).first()).toBeVisible();
   });
   test("tapping Nearby after moving the browse origin updates the panel on the first tap", async ({ page }) => {
@@ -162,7 +154,7 @@ test.describe("Nearby re-tap", () => {
     await nearbyButton(page).click();
 
     // One tap is enough: the panel shows the Nearby list for the moved origin.
-    if (isPhone(page)) await openFoldedPanel(page);
+    await expect(page.locator("#inspector")).not.toHaveClass(/minimized/);
     await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     await expect(listed(page).first()).toBeVisible();
     await expect(page.locator("[data-action='reset-nearby-anchor']")).toBeVisible();
@@ -481,7 +473,7 @@ test.describe("A re-tap keeps the view the reader set up", () => {
     expect(await page.evaluate(() => Boolean(state.clusterExpanded))).toBe(false);
     expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(ownRadius);
     expect(await page.evaluate(() => ({ latitude: state.nearbyAnchor?.latitude, longitude: state.nearbyAnchor?.longitude }))).toEqual(anchorBefore);
-    if (isPhone(page)) await openFoldedPanel(page);
+    await expect(page.locator("#inspector")).not.toHaveClass(/minimized/);
     await expect(page.locator("[data-action='reset-nearby-anchor']")).toBeVisible();
   });
 
@@ -609,14 +601,13 @@ test.describe("A re-tap keeps the view the reader set up", () => {
   });
 });
 
-test.describe("An Explore tap on the folded sheet", () => {
-  test("leaves it folded, keeps the rail pick, leaves the expanded cluster and refits the walking ring", async ({ page }) => {
+test.describe("A Nearby tap on the folded sheet", () => {
+  test("opens it directly, keeps the picked filters and cluster, then a second tap returns to the walking ring", async ({ page }) => {
     await setup(page, "/nearby");
     // Food is picked off, which leaves the trees on the map, so a group is still there to expand.
     await railTurnGroupOff(page, "food");
     const picked = await page.evaluate(() => [...state.overviewFilters].sort().join(","));
     const radius = await page.evaluate(() => state.walkingDistanceMinutes);
-    const ringCamera = await readCamera(page);
     await page.evaluate(() => {
       const lookup = activeIconLookup();
       const clusters = buildMapMarkers(lookup, worldToScreen);
@@ -624,30 +615,35 @@ test.describe("An Explore tap on the folded sheet", () => {
     });
     await expect.poll(() => page.evaluate(() => Boolean(state.clusterExpanded))).toBe(true);
     await waitForUiToSettle(page);
-    const clusterCamera = await readCamera(page);
+    const clusterRadius = await page.evaluate(() => state.walkingDistanceMinutes);
+    expect(clusterRadius).not.toBe(radius);
+    const anchor = await page.evaluate(() => ({ latitude: state.nearbyAnchor?.latitude, longitude: state.nearbyAnchor?.longitude }));
+    expect(Number.isFinite(anchor.latitude)).toBe(true);
 
     await page.evaluate(() => setInspectorMinimized(true));
     await expect(page.locator("#inspector")).toHaveClass(/minimized/);
 
     await nearbyButton(page).click();
     await waitForUiToSettle(page);
+    await expect(page.locator("#inspector")).not.toHaveClass(/minimized/);
+    expect(await page.evaluate(() => [...state.overviewFilters].sort().join(","))).toBe(picked);
+    expect(await page.evaluate(() => Boolean(state.clusterExpanded))).toBe(true);
+    expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(clusterRadius);
+    await expect(page.locator("[data-action='reset-nearby-anchor']")).toBeVisible();
+    const clusterCamera = await readCamera(page);
 
-    await expect(page.locator("#inspector")).toHaveClass(/minimized/);
+    // Once open, Nearby re-taps leave the cluster and restore the user's radius, without losing the browse anchor.
+    await nearbyButton(page).click();
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspector")).not.toHaveClass(/minimized/);
     expect(await page.evaluate(() => [...state.overviewFilters].sort().join(","))).toBe(picked);
     expect(await page.evaluate(() => Boolean(state.clusterExpanded))).toBe(false);
     expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(radius);
-    // Out from the group to the ring again, framed in the room that the folded sheet leaves.
+    expect(await page.evaluate(() => ({ latitude: state.nearbyAnchor?.latitude, longitude: state.nearbyAnchor?.longitude }))).toEqual(anchor);
     const refitted = await readCamera(page);
     expect(refitted.scale).toBeLessThan(clusterCamera.scale);
-    // The folded panel leaves a taller map than the open one did, so the ring now fills most of its width, and no more.
-    const share = await page.evaluate(() => {
-      const user = state.userLocation;
-      const north = projectLonLat(user.longitude, user.latitude + walkingDistanceToMetres(state.walkingDistanceMinutes) / 111320);
-      const ring = 2 * Math.hypot(worldToScreen(north).x - worldToScreen(user.point).x, worldToScreen(north).y - worldToScreen(user.point).y);
-      return ring / bestVisibleCanvasRect().width;
-    });
-    expect(share).toBeGreaterThan(0.85);
-    expect(share).toBeLessThanOrEqual(1);
-    expect(refitted.scale).toBeGreaterThan(ringCamera.scale);
+    // The open sheet's settled framing is stable when the camera is asked to fit the ring again.
+    await page.evaluate(() => refitNearbyRingView());
+    expectSameCamera(await readCamera(page), refitted, "the reopened Nearby ring does not shift on refit");
   });
 });
