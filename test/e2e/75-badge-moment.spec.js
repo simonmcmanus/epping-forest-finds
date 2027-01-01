@@ -1167,25 +1167,76 @@ test.describe("A coin for each level", () => {
 });
 
 test.describe("Level coin snapshots", () => {
+  // Every level still checks its exact artwork and identity on both projects.
+  // Capture representative short/long labels, totals and dark/fallback states.
+  async function checkLevelCoin(img, name) {
+    await expect(img).toBeVisible();
+    await expect(img).toHaveAttribute("data-coin", name);
+    await expect.poll(() => loaded(img)).toBe(true);
+    expect(await img.evaluate((el) => el.currentSrc)).toContain(`/levels/${name}-front-`);
+    const box = await img.boundingBox();
+    expect(box?.width).toBeGreaterThan(0);
+    expect(box?.height).toBeGreaterThan(0);
+    await expect(img).toHaveAttribute("alt", "");
+  }
+
+  // Check the actual rendered text fragments, not just their block's width:
+  // a long level name or coin count must fit the card/pill at either breakpoint.
+  async function checkHorizontalFit(area, selector) {
+    await expect.poll(() => area.evaluate((root, selector) => {
+      const bounds = root.getBoundingClientRect();
+      const elements = [...root.querySelectorAll(selector)];
+      return elements.length > 0 && elements.every((el) => {
+        const rects = el instanceof HTMLImageElement ? [el.getBoundingClientRect()] : (() => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return [...range.getClientRects()];
+        })();
+        return rects.length > 0 && rects.every((r) =>
+          r.width > 0 && r.height > 0 && r.left >= bounds.left - 1 && r.right <= bounds.right + 1);
+      });
+    }, selector)).toBe(true);
+  }
+
   for (const [points, level, name] of /** @type {[number, string, string][]} */ ([[3, "Seedling", "seedling"], [120, "Warden", "warden"], [1200, "Master of the Forest", "master-of-the-forest"]])) {
     test(`snapshot: community hero, ${level}`, async ({ page }) => {
       await openApp(page, { path: "/community", points, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
       await expect(page.locator(".community-rank")).toHaveText(level);
-      await expect.poll(() => loaded(page.locator(".community-rank-card .community-level-coin"))).toBe(true);
+      await checkLevelCoin(page.locator(".community-rank-card .community-level-coin"), name);
+      await expect(page.locator("[data-hero='rank-points']")).toContainText(`${points} coins`);
       await waitForUiToSettle(page);
+      await checkHorizontalFit(page.locator("#communityContributions"), ".community-rank, .community-rank-card .community-level-coin, [data-hero=rank-points]");
       await expect(page.locator("#communityContributions")).toHaveScreenshot(`community-hero-${name}.png`);
     });
   }
 
-  for (const [points, level, name] of /** @type {[number, string, string][]} */ ([[25, "Sapling", "sapling"], [60, "Woodward", "woodward"], [250, "Verderer", "verderer"], [500, "Conservator", "conservator"]])) {
-    test(`snapshot: community hero, ${level}`, async ({ page }) => {
-      await openApp(page, { path: "/community", points, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
-      await expect(page.locator(".community-rank")).toHaveText(level);
-      await expect.poll(() => loaded(page.locator(".community-rank-card .community-level-coin"))).toBe(true);
-      await waitForUiToSettle(page);
-      await expect(page.locator("#communityContributions")).toHaveScreenshot(`community-hero-${name}.png`);
-    });
-  }
+  test("each remaining level has the exact Community and nav coin, total and readable layout @desktop", async ({ page }) => {
+    // The other levels are data variants of the same component. Exercise the
+    // real redraw path as points change; the three representative cold-load
+    // hero snapshots and four nav snapshots still cover initial presentation.
+    await openApp(page, { path: "/community", points: null, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
+    for (const [points, level, name] of /** @type {[number, string, string][]} */ ([[25, "Sapling", "sapling"], [60, "Woodward", "woodward"], [250, "Verderer", "verderer"], [500, "Conservator", "conservator"]])) {
+      await test.step(level, async () => {
+        await page.evaluate((score) => {
+          localStorage.setItem("ff-community-score-v1", JSON.stringify(score));
+          localStorage.setItem("ff-community-score-at-v1", String(Date.now()));
+          pointsHudSync();
+          return communityRenderContributions();
+        }, scoreOf(points, { generatedAt: points, keptRank: 0 }));
+        await expect(page.locator(".community-rank")).toHaveText(level);
+        await checkLevelCoin(page.locator(".community-rank-card .community-level-coin"), name);
+        await expect(page.locator("[data-hero='rank-points']")).toContainText(`${points} coins`);
+        const pill = page.locator("#navPoints");
+        await checkLevelCoin(pill.locator("img.nav-points-coin"), name);
+        await expect(pill).toHaveAttribute("data-total", String(points));
+        await expect(pill.locator(".nav-points-num")).toHaveText(String(points));
+        await expect(pill).toMatchAriaSnapshot(`- text: ${points} coins`);
+        await waitForUiToSettle(page);
+        await checkHorizontalFit(page.locator("#communityContributions"), ".community-rank, .community-rank-card .community-level-coin, [data-hero=rank-points]");
+        await checkHorizontalFit(pill, ".nav-points-num, img.nav-points-coin");
+      });
+    }
+  });
 
   test("snapshot: community hero, plain total coin failed to load", async ({ page }) => {
     await page.route("**/data/icons/coin/coin-simple-*", (route) => route.abort());
@@ -1209,24 +1260,32 @@ test.describe("Level coin snapshots", () => {
   });
 
   for (const [points, level, name] of /** @type {[number, string, string][]} */ ([[60, "Woodward", "woodward"], [120, "Warden", "warden"], [500, "Conservator", "conservator"], [25, "Sapling", "sapling-at-five"]])) {
-    test(`snapshot: rank-up card, ${name === "sapling-at-five" ? "sapling" : name}${name === "sapling-at-five" ? ", level coin" : ""}`, async ({ page }) => {
+    const capture = name === "conservator" || name === "sapling-at-five";
+    test(capture ? `snapshot: rank-up card, ${name === "sapling-at-five" ? "sapling" : name}${name === "sapling-at-five" ? ", level coin" : ""}` : `rank-up card: exact ${level} coin @desktop`, async ({ page }) => {
       await openApp(page, { points, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 0 } });
       const card = page.locator(`${DIALOG} .badge-moment-card`);
       await expect(card).toContainText(`You're now a ${level}`);
-      await expect.poll(() => loaded(card.locator(".badge-moment-coin img").first())).toBe(true);
+      await checkLevelCoin(card.locator(".badge-moment-coin img").first(), name === "sapling-at-five" ? "sapling" : name);
+      await expect(card.getByRole("button", { name: "Keep exploring" })).toBeVisible();
       await waitForUiToSettle(page);
-      await expect(card).toHaveScreenshot(`badge-moment-rank-up-${name}.png`);
+      await checkHorizontalFit(card, ".badge-moment-coin-img, .badge-moment-title");
+      if (capture) await expect(card).toHaveScreenshot(`badge-moment-rank-up-${name}.png`);
     });
   }
 
-  for (const [points, name, theme] of /** @type {[number, string, string | null][]} */ ([[3, "seedling", null], [3, "seedling-dark", "dark"], [25, "sapling", null], [60, "woodward", null], [120, "warden", null], [250, "verderer", null], [500, "conservator", null], [1200, "master", null]])) {
+  for (const [points, name, theme] of /** @type {[number, string, string | null][]} */ ([[3, "seedling", null], [3, "seedling-dark", "dark"], [120, "warden", null], [1200, "master", null]])) {
     test(`snapshot: nav points pill, ${name}`, async ({ page }) => {
       await openApp(page, { points, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 }, theme });
       const pill = page.locator("#navPoints");
       await expect(pill).toBeVisible();
-      await expect.poll(() => loaded(pill.locator("img.nav-points-coin"))).toBe(true);
+      await checkLevelCoin(pill.locator("img.nav-points-coin"), name === "master" ? "master-of-the-forest" : name.replace("-dark", ""));
+      const digits = points.toLocaleString("en-GB");
+      await expect(pill).toHaveAttribute("data-total", String(points));
+      await expect(pill.locator(".nav-points-num")).toHaveText(digits);
+      await expect(pill).toMatchAriaSnapshot(`- text: ${digits} coins`);
       if (theme) await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme);
       await waitForUiToSettle(page);
+      await checkHorizontalFit(pill, ".nav-points-num, img.nav-points-coin");
       await expect(pill).toHaveScreenshot(`nav-points-pill-${name}.png`);
     });
   }

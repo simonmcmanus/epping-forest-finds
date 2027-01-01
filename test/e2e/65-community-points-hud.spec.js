@@ -1789,7 +1789,7 @@ test.describe("Nav snapshots", () => {
     await expect(page).toHaveScreenshot("nav-dark-back-available.png", { clip: await navClip(page) });
   });
 
-  test("snapshot: nav, identity pending (neutral)", async ({ page }) => {
+  test("nav identity pending: neutral until account resolves @desktop", async ({ page }) => {
     // A remembered signed-in account whose /api/auth/me never answers: the nav shows no face and no total.
     const server = await openApp(page, { account: SAM, me: SAM, points: 7, holdMe: true });
     await expect.poll(() => server.meRequests).toBeGreaterThan(0);
@@ -1798,17 +1798,23 @@ test.describe("Nav snapshots", () => {
     await expect(page.locator("#reportToggle svg.nav-icon")).toBeVisible();
     expect(server.pictureRequests).toEqual([]);
     await settle(page);
-    await expect(page).toHaveScreenshot("points-hud-identity-pending.png", { clip: await navClip(page) });
+    // Same visible neutral state as points-hud-zero.png; keep privacy assertions after settling too.
+    await expect(page.locator("#navPoints")).toBeHidden();
+    await expect(page.locator("#reportToggle img")).toHaveCount(0);
+    expect(server.pictureRequests).toEqual([]);
   });
 
-  test("snapshot: nav, picture failed so standard icon", async ({ page }) => {
+  test("nav picture failed: standard icon and points @desktop", async ({ page }) => {
     const server = await openApp(page, { account: SAM, me: SAM, points: 7, picture: "fail" });
     await expect.poll(() => server.pictureRequests.length).toBeGreaterThan(0);
     await expect(page.locator("#reportToggle img")).toHaveCount(0);
     await expect(page.locator("#reportToggle svg.nav-icon")).toBeVisible();
     await expectPoints(page, "7", "7 coins");
     await settle(page);
-    await expect(page).toHaveScreenshot("points-hud-picture-failed.png", { clip: await navClip(page) });
+    // Same settled visible state as points-hud-signed-out.png, but preserve fallback semantics.
+    await expect(page.locator("#reportToggle img")).toHaveCount(0);
+    await expect(page.locator("#reportToggle svg.nav-icon")).toBeVisible();
+    await expectPoints(page, "7", "7 coins");
   });
 
   test("snapshot: nav, Community off", async ({ page }) => {
