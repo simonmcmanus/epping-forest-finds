@@ -7,6 +7,18 @@
 (function () {
   "use strict";
 
+  const milesOff = (metres) => {
+    const miles = metres / 1609.344;
+    const to = miles < 20 ? 1 : miles < 100 ? 5 : miles < 1000 ? 10 : 100;
+    const n = Math.round(miles / to) * to;
+    return miles < 1 ? "less than a mile" : `about ${n.toLocaleString("en-GB")} ${n === 1 ? "mile" : "miles"}`;
+  };
+  // The same small formatter is exercised by the Node unit tests without booting the DOM.
+  if (typeof document === "undefined" && typeof module !== "undefined" && module.exports) {
+    module.exports = { milesOff };
+    return;
+  }
+
   const story = document.querySelector(".story");
   if (!story) return;
   const $ = (q, e = story) => e.querySelector(q);
@@ -2754,12 +2766,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     if (strip && !questioned) say($("p", el).textContent);
     questioned ||= !!strip;
   }
-  const milesOff = (metres) => {
-    const miles = metres / 1609.344;
-    const to = miles < 20 ? 1 : miles < 100 ? 5 : miles < 1000 ? 10 : 100;
-    const n = Math.round(miles / to) * to;
-    return miles < 1 ? "less than a mile" : `about ${fmt(n)} ${n === 1 ? "mile" : "miles"}`;
-  };
+
   function tellFar(metres) {
     if (!opening()) return;
     const el = document.createElement("p");
