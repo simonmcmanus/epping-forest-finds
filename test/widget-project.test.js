@@ -233,3 +233,30 @@ test("both location prompts say the widget uses location to show what is near yo
     assert.match(text, /If you add the widget, .*location.*near you.*app is closed/, key);
   }
 });
+
+// These are source-wiring checks, not a substitute for a native WidgetKit layout/device test.
+test("home-screen widget separates rank artwork, balance, location and filters", () => {
+  const views = read("EFFWidgets", "AroundYouView.swift");
+  const components = read("EFFWidgets", "Components.swift");
+  const section = (source, name, next) => source.slice(source.indexOf(`struct ${name}:`), source.indexOf(`struct ${next}:`));
+  const small = section(views, "SmallView", "LockScreenView");
+  const medium = section(views, "MediumView", "SmallView");
+  const large = section(views, "LargeView", "MediumView");
+  const level = section(components, "WalletLevel", "WalletCount");
+  const footer = section(components, "WidgetFooter", "NearbyListHeading");
+  assert.match(views, /\.widgetURL\(link\(model\.url\)\)/, "the default tap remains the place or journey");
+  assert.match(small, /if signedIn/);
+  assert.match(small, /Picture\(path: hero\.icon\)/);
+  assert.match(small, /Text\(hero\.title\)/);
+  assert.doesNotMatch(small, /VisitStamp\(/);
+  assert.match(small, /Link\(destination: link\(AroundYou\.url\("\/community"\)\)\)/);
+  assert.match(medium, /NearbyListHeading\(title: "Nearby"\)/);
+  for (const view of [medium, large]) {
+    assert.match(view, /WalletLevel\(/);
+    assert.match(view, /WidgetFooter\(updated:/);
+    assert.doesNotMatch(view, /WalletCount\(/);
+  }
+  assert.doesNotMatch(level, /wallet\.coins/);
+  assert.match(footer, /UpdatedLine\(text: updated\)/);
+  assert.match(footer, /if let wallet = wallet \{ WalletCount\(wallet: wallet\) \}/);
+});

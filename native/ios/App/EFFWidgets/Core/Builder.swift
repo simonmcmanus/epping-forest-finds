@@ -18,6 +18,7 @@ private let liveFilters: Set<String> = ["cows", "events"]
 
 private enum Icon {
     static let tree = "icons/tree.png"
+    static let coin = "icons/coin.png"
     static let stories = "icons/stories.png"
     static let walkStart = "icons/walk-start.png"
     static let station = "icons/underground.png"
@@ -78,6 +79,9 @@ struct Builder {
         let next = notLaterThan.filter { $0 > now }.reduce(now + minutes * 60_000, min)
         let wallet = signedIn ? state?.wallet.map { Model.Wallet(coins: $0.coins, level: $0.level,
                                                                   levelIcon: $0.levelCoin.map { "icons/level-\($0).png" }) } : nil
+        var small = small
+        small.hero = Model.Small.Hero(icon: signedIn ? wallet?.levelIcon ?? Icon.coin : small.icon,
+                                      title: small.title, caption: small.caption, detail: small.subtitle)
         return Model(kind: kind, signedIn: signedIn, url: url ?? home, large: large, medium: medium, small: small,
                      lockScreen: lock, nextRefresh: next, wallet: wallet)
     }
@@ -151,13 +155,60 @@ struct Builder {
             .sorted { ($0.metres, $0.item.key) < ($1.metres, $1.item.key) }
         let away = town == nil && toForest > AroundYou.nearForest
 
-        // A place picked in the app comes first, while there is a position recent enough to measure from.
+        // A place picked in the app still controls the larger widgets and the small widget's tap.
+        // The small widget's headline is always the reader's actual location, not that destination.
+        var result: Model
         if let place = state?.destination, now - place.at < AroundYou.destinationLifetime,
-           now - fix.timestamp < AroundYou.destinationLifetime { return heading(fix, to: place, near: near) }
-        if now - fix.timestamp > AroundYou.oldFixAge { return old(fix, town: town, toForest: toForest, near: near) }
-        if away { return toForest > AroundYou.farAway ? far(fix, near: near) : awayFromForest(fix, metres: toForest, near: near) }
-        if let walking = walkInProgress(fix) { return onWalk(fix, walking, town: town, near: near) }
-        return around(fix, town: town, toForest: toForest, near: near)
+           now - fix.timestamp < AroundYou.destinationLifetime { result = heading(fix, to: place, near: near) }
+        else if now - fix.timestamp > AroundYou.oldFixAge { result = old(fix, town: town, toForest: toForest, near: near) }
+        else if away { result = toForest > AroundYou.farAway ? far(fix, near: near) : awayFromForest(fix, metres: toForest, near: near) }
+        else if let walking = walkInProgress(fix) { result = onWalk(fix, walking, town: town, near: near) }
+        else { result = around(fix, town: town, toForest: toForest, near: near) }
+        locateSmall(&result, fix: fix, town: town, toForest: toForest, near: near, away: away)
+        return result
+    }
+
+    /// Keep the small widget's location separate from an active walk's next stop or a selected destination.
+    /// The same accuracy, age, radius and filters as the rest of the widget govern a named arrival.
+    private func locateSmall(_ model: inout Model, fix: LocationFix, town: WidgetData.Town?, toForest: Double, near: [Near], away: Bool) {
+        let icon = signedIn ? model.wallet?.levelIcon ?? Icon.coin : town?.badge ?? Icon.tree
+        var title: String
+        var caption: String? = nil
+        var detail: String? = nil
+        if now - fix.timestamp > AroundYou.oldFixAge {
+            let previous = model.kind == .locationOld ? model.small : old(fix, town: town, toForest: toForest, near: near).small
+            title = previous.title
+            detail = previous.subtitle
+        } else if away {
+            title = toForest > AroundYou.farAway ? "Epping Forest" : "Forest \(Format.roughDistance(toForest))"
+            detail = toForest > AroundYou.farAway ? "Over 50 km away" : "Away"
+        } else {
+            let checked = checkedIn(fix, near)
+            if canVerify(fix), model.kind == .headingTo, let destination = state?.destination,
+               Geo.metres(fix.lat, fix.lon, destination.lat, destination.lon) <= AroundYou.visitRadius {
+                title = destination.name
+                caption = "You're at"
+            } else if let arrival = arrivedPlace(fix, near, checked: checked) {
+                title = Format.name(arrival.item)
+                caption = "You're at"
+            } else if let checked = checked {
+                title = Format.name(checked.item)
+                caption = "Checked in"
+            } else if canVerify(fix), let tree = near.prefix(while: { $0.metres <= AroundYou.visitRadius }).first(where: {
+                $0.item.kind == "tree" && !matched($0.item, filters).isEmpty
+            }) {
+                title = Format.name(tree.item)
+                caption = "You're at"
+            } else {
+                title = town?.name ?? placeTitle(town: town, toForest: toForest, checked: false)
+            }
+        }
+        model.small.hero = Model.Small.Hero(icon: icon, title: title, caption: caption, detail: detail)
+        // A currently fresh arrival or fix must not keep saying "You're at" after it becomes stale,
+        // even when the active journey has a longer lifetime than the location itself.
+        for expiry in [fix.timestamp + AroundYou.oldFixAge] + (caption == "You're at" ? [fix.timestamp + AroundYou.verifyFixAge] : []) where expiry > now {
+            model.nextRefresh = min(model.nextRefresh, expiry)
+        }
     }
 
     /// The recorded check-in the person is still at: a place before a tree, then the nearest.
@@ -266,6 +317,15 @@ struct Builder {
         fix.accuracy >= 0 && fix.accuracy <= AroundYou.maxAccuracy && now - fix.timestamp <= AroundYou.verifyFixAge
     }
 
+    /// Only a fresh, precise fix can say the reader is at a named place. Honour a recorded
+    /// check-in's existing leave radius; otherwise require the same 10 m used for "Here".
+    /// A tree to verify keeps its dedicated action, and app filters still decide what may be named.
+    private func arrivedPlace(_ fix: LocationFix, _ near: [Near], checked: Near?) -> Near? {
+        canVerify(fix) ? (checked ?? near.prefix { $0.metres <= AroundYou.visitRadius }.first {
+            $0.item.kind != "tree" && !matched($0.item, filters).isEmpty
+        }) : nil
+    }
+
     /// The medium size's single "also near" line.
     private func alsoNear(_ rows: [Model.Row]) -> Model.Row? {
         guard var first = rows.first(where: { $0.button != nil }) ?? rows.first else { return nil }
@@ -278,12 +338,7 @@ struct Builder {
     private func around(_ fix: LocationFix, town: WidgetData.Town?, toForest: Double, near: [Near]) -> AroundYouModel {
         let checked = checkedIn(fix, near)
         let canVerify = self.canVerify(fix)
-        // Only a fresh, precise fix can say the reader is at a named place. Honour a recorded
-        // check-in's existing leave radius; otherwise require the same 10 m used for "Here".
-        // A tree to verify keeps its dedicated action, and app filters still decide what may be named.
-        let arrival = canVerify ? (checked ?? near.prefix { $0.metres <= AroundYou.visitRadius }.first {
-            $0.item.kind != "tree" && !matched($0.item, filters).isEmpty
-        }) : nil
+        let arrival = arrivedPlace(fix, near, checked: checked)
 
         var excluded = Set<String>()
         if let checked = checked { excluded.insert(checked.item.key) }
@@ -466,9 +521,10 @@ struct Builder {
             button: Model.Button(title: "Continue the walk", url: url), solid: true, url: url)
         var short = guide
         short.suffix = "stop \(next + 1) of \(count) · \(time)"
+        short.footerSuffix = "stop \(next + 1) of \(count)"
         short.detail = travel
         short.button = nil
-        let head = header(town?.badge ?? Icon.tree, name, guide.caption, url: url)
+        let head = header(town?.badge ?? Icon.tree, name, guide.caption, asOf: "Last updated \(time)", url: url)
 
         return model(.onWalk,
                      large: Model.Large(header: head, rows: rows, card: nil, cardFirst: false, walk: nil, badges: nil, compact: true,
@@ -496,7 +552,7 @@ struct Builder {
         var short = guide
         short.suffix = time
         short.button = nil
-        let head = header(icon, place.name, guide.caption, url: url)
+        let head = header(icon, place.name, guide.caption, asOf: "Last updated \(time)", url: url)
 
         return model(.headingTo,
                      large: Model.Large(header: head, rows: rows, card: nil, cardFirst: false, walk: nil, badges: nil, compact: true,

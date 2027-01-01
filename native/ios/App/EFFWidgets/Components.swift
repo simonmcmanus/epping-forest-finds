@@ -179,61 +179,33 @@ struct VisitStamp: View {
     }
 }
 
-/// The reader's coins (the coin picture and the count) and their level's coin picture, the size of a town badge.
-/// Stacked on the small widget's right; beside the town badges on the large one, with the level's name under the coin.
-/// The name is read aloud with the rest.
-struct WalletLabel: View {
+/// The reader's level coin, separate from their coin count in the widget footer.
+struct WalletLevel: View {
     let wallet: AroundYouModel.Wallet
-    var levelSize: CGFloat = 44
-    var stacked = false
-    /// Shows the level's name under its coin (the town badge row).
+    var levelSize: CGFloat = 52
     var named = false
-    /// The coin count sits under the level in the stacked corner; the small widget puts it on its bottom row instead.
-    var withCount = true
 
     var body: some View {
-        let count = HStack(spacing: Space.s1) {
-            Picture(path: "icons/coin.png").frame(width: 16, height: 16)
-            Text("\(wallet.coins)").font(Fonts.strong).foregroundStyle(Theme.forestInk)
-        }
-        let level = wallet.levelIcon.map { icon in Picture(path: icon).frame(width: levelSize, height: levelSize) }
-        let levelName = Text(wallet.level)
-            .font(Fonts.small)
-            .foregroundStyle(Theme.muted)
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            .frame(maxWidth: 88)
-        // Tapping the level or the coins opens the community screen.
         Link(destination: link(AroundYou.url("/community"))) {
-            Group {
-                if stacked {
-                    VStack(alignment: .trailing, spacing: Space.s1) {
-                        level
-                        if withCount { count }
-                    }
-                } else if named {
-                    HStack(alignment: .center, spacing: Space.s2) {
-                        count
-                        VStack(spacing: 0) {
-                            level
-                            levelName
-                        }
-                    }
-                } else {
-                    HStack(spacing: Space.s2) {
-                        count
-                        level
-                    }
+            VStack(spacing: 0) {
+                Picture(path: wallet.levelIcon ?? "icons/coin.png").frame(width: levelSize, height: levelSize)
+                if named {
+                    Text(wallet.level)
+                        .font(Fonts.small)
+                        .foregroundStyle(Theme.muted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .frame(maxWidth: levelSize)
                 }
             }
             .fixedSize()
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(wallet.level), \(wallet.coins) \(wallet.coins == 1 ? "coin" : "coins")")
+            .accessibilityLabel(wallet.level)
         }
     }
 }
 
-/// The coin count on its own, for the small widget's bottom row. Tapping it opens the community screen.
+/// The coin count on its own, for the medium and large widgets' footer. Tapping it opens Community.
 struct WalletCount: View {
     let wallet: AroundYouModel.Wallet
 
@@ -246,6 +218,25 @@ struct WalletCount: View {
             .fixedSize()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(wallet.coins) \(wallet.coins == 1 ? "coin" : "coins")")
+        }
+    }
+}
+
+/// Keep an update timestamp readable beside the actual beta coin count. A missing wallet is not zero.
+struct WidgetFooter: View {
+    let updated: String?
+    let wallet: AroundYouModel.Wallet?
+
+    var body: some View {
+        if updated != nil || wallet != nil {
+            HStack(spacing: Space.s1) {
+                if let updated = updated {
+                    UpdatedLine(text: updated)
+                        .layoutPriority(1)
+                }
+                Spacer(minLength: 0)
+                if let wallet = wallet { WalletCount(wallet: wallet) }
+            }
         }
     }
 }
@@ -403,6 +394,7 @@ struct GuideView: View {
     @Environment(\.widgetRenderingMode) var mode
     let guide: AroundYouModel.Guide
     var compact = false
+    var timeInFooter = false
 
     var body: some View {
         VStack(spacing: compact ? Space.s1 : Space.s2) {
@@ -410,7 +402,9 @@ struct GuideView: View {
                 VStack(spacing: compact ? Space.s1 : Space.s2) {
                     HStack(spacing: Space.s1) {
                         Text(guide.caption).lineLimit(1)
-                        Text("· \(guide.suffix)").fixedSize()
+                        if let suffix = timeInFooter ? guide.footerSuffix : Optional(guide.suffix) {
+                            Text("· \(suffix)").fixedSize()
+                        }
                         Spacer(minLength: 0)
                     }
                     .font(Fonts.small)
@@ -595,7 +589,7 @@ struct BadgesView: View {
             .font(Fonts.small)
             .foregroundStyle(Theme.muted)
             .fixedSize()
-            if let wallet = wallet { WalletLabel(wallet: wallet, levelSize: 44, named: true) }
+            if let wallet = wallet { WalletLevel(wallet: wallet, levelSize: 60, named: true) }
         }
         .padding(Space.s2)
         .background(RoundedRectangle(cornerRadius: Space.s4).fill(Theme.accentSoft.opacity(mode == .fullColor ? 1 : 0.15)))
