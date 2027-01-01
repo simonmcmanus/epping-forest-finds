@@ -951,6 +951,7 @@ test("a deliberate Auto route from a turned town lands into the heading-up map, 
   assert.equal(app.stage.dataset.mode, "falling");
   assert.equal(app.moved().at(-1)[0], "drop");
   assert.equal(app.moved().at(-1)[1].gentle, true);
+  assert.deepEqual(app.moved().at(-1)[1].routeAnchor, [1, 2]);
   assert.equal(app.run("placesMap3d.routePitchHeld"), true);
   await app.land();
   assert.equal(app.stage.dataset.mode, "hidden");
@@ -2648,4 +2649,26 @@ test("a route trajectory preserves its ground anchor and is reversible across a 
   const reverse = Array.from({ length: 101 }, (_, i) => routeTrajectory(start, goal, high, 0, 1 - i / 100));
   assert.deepEqual(reverse[0].pose, goal);
   assert.deepEqual(reverse.at(-1).pose, start);
+});
+
+test("a pitched route's actual off-centre ground point has a monotone screen path with a changing optical centre", async () => {
+  const { routeTrajectory, routePoint, routeAnchorPose } = await engine("dive.js");
+  const start = { x: 0, z: -8, dist: 34, yaw: -0.3, pitch: 0.82, free: 1 };
+  const goal = { x: 9, z: 4, dist: 1.5, yaw: 0, pitch: Math.PI / 2, free: 0 };
+  const screen = { w: 393, h: 852 }, point = [9.35, 3.7], high = 4;
+  const focal = 420;
+  const from = routePoint(start, high, point, focal, { x: 0, y: 250 }, screen);
+  const end = routePoint(goal, 0, point, focal, { x: 0, y: 0 }, screen);
+  assert.ok(from && end);
+  for (let i = 0; i <= 100; i++) {
+    const u = i / 100, p = u * u * (3 - 2 * u);
+    const { pose, high: land } = routeTrajectory(start, goal, high, 0, u);
+    const offset = { x: 0, y: 250 * (1 - p) };
+    const pixel = from.map((x, k) => x + (end[k] - x) * p);
+    const fixed = routeAnchorPose(pose, land, point, pixel, focal, offset, screen);
+    const projected = routePoint(fixed, land, point, focal, offset, screen);
+    assert.ok(Math.hypot(projected[0] - pixel[0], projected[1] - pixel[1]) < 1e-7);
+    for (const k of ["yaw", "pitch", "dist", "free"]) assert.equal(fixed[k], pose[k]);
+    if (i === 0 || i === 100) assert.ok(Math.hypot(fixed.x - pose.x, fixed.z - pose.z) < 1e-7, "exact endpoint unchanged");
+  }
 });
