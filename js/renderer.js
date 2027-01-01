@@ -1134,6 +1134,7 @@ function drawFrame() {
   }
   drawSelectedRoadOverlay(ctx);
   drawSelectedPathOverlay(ctx);
+  if (typeof syncSearchResultVisibility === "function") syncSearchResultVisibility();
   drawTiltDistanceFade(ctx, width, height);
   drawOverlay();
 
@@ -3661,7 +3662,10 @@ const MARKER_TYPES = ["tree", "town-tree", "landmark", "cow", "path", "water"];
 // pass. They are kept out of MARKER_TYPES on purpose: that list is the categories a place can be selected
 // as (pinsHiddenBySelection, findHit), and the Community screen selects none of them.
 const COMMUNITY_MARKER_TYPE = "community";
-const MARKER_LOOKUP_TYPES = [...MARKER_TYPES, COMMUNITY_MARKER_TYPE];
+// Non-place Search results still have a start/anchor on the map (roads, railways, towns and
+// walks). They use the same marker grouping without becoming normal Nearby locations.
+const SEARCH_MARKER_TYPE = "search-result";
+const MARKER_LOOKUP_TYPES = [...MARKER_TYPES, COMMUNITY_MARKER_TYPE, SEARCH_MARKER_TYPE];
 // Tap geometry only (the frozen set during a zoom fade): breathing room around the box, and the
 // smallest comfortable touch target. Neither takes part in deciding what merges.
 const MARKER_COLLISION_GAP_CSS_PX = 4;
@@ -3772,6 +3776,7 @@ function clusterKindOf(type, item) {
   if (type === "tree" || type === "town-tree") return "tree";
   if (type === "cow" || type === "path" || type === "water") return "nature";
   if (type === COMMUNITY_MARKER_TYPE) return "community";
+  if (type === SEARCH_MARKER_TYPE) return item.result.type === "railway" || item.result.type === "road" ? "transport" : item.result.type === "walk" ? "nature" : "other";
   let kind = _clusterKindMemo.get(item);
   if (kind) return kind;
   if (isPubCategory(item) || isCafeCategory(item) || isRestaurantCategory(item)) kind = "food";
@@ -4654,6 +4659,7 @@ function pinSpreadElement(marker) {
   return root;
 }
 
+let _lastSearchMarkerLookup = null;
 function builtMarkersToPaint(toScreen, tilted) {
   // The forest-wide towns map shows the towns alone: no place pins, thumbnails or clusters.
   // Pins that leave the screen here are forgotten, so a later pause cannot bring them back.
@@ -4668,6 +4674,16 @@ function builtMarkersToPaint(toScreen, tilted) {
       try { return buildActiveMapMarkers(toScreen, tilted); } finally { state.overviewFilters = saved; }
     }
   }
+  if (state.searchScreenOpen && typeof searchUsesOwnPins === "function" && searchUsesOwnPins()) {
+    const lookup = activeIconLookup();
+    if (markerGroupingPaused() && lookup !== _lastSearchMarkerLookup) {
+      // Search has a small bounded lookup; never keep the previous query's frozen marker
+      // set over new result rows. Group once for this new set, then reproject as usual.
+      _lastMarkerBuild = buildMapMarkers(lookup, toScreen, "search", tilted);
+      _frozenPaintView = null;
+    }
+    _lastSearchMarkerLookup = lookup;
+  } else _lastSearchMarkerLookup = null;
   if (!markerGroupingPaused()) {
     // The next pause chooses its held set afresh: a pan rewrites the same array in place.
     if (_frozenPaintView) _frozenPaintView.stale = true;
@@ -6946,6 +6962,11 @@ function markerItemIconSrc(type, item) {
       return iconPath("cow");
     case COMMUNITY_MARKER_TYPE:
       return `vector:community-${item.kind}`;
+    case SEARCH_MARKER_TYPE: {
+      const { type, item: original } = item.result;
+      const name = type === "town" ? townButtonIconName(original.signpost) : type === "walk" || type === "path" ? "waymarked" : type === "water" ? "ponds" : type === "railway" ? "railway" : type === "road" ? "road" : "pin";
+      return iconPath(name) || iconPath("pin");
+    }
     case "path":
       return iconPath("waymarked");
     case "water":
@@ -7019,7 +7040,7 @@ function clusterKindsByCategoryUncached(marker) {
     for (const item of items) {
       const src = markerItemIconSrc(type, item);
       const key = type === "tree" || type === "town-tree" ? `${type}:${src}` : type === "landmark" ? `landmark:${landmarkClusterKey(item)}`
-        : type === COMMUNITY_MARKER_TYPE ? `community:${item.kind}` : type;
+        : type === COMMUNITY_MARKER_TYPE ? `community:${item.kind}` : type === SEARCH_MARKER_TYPE ? `search:${src}` : type;
       const entry = byKey.get(key);
       if (entry) entry.count++;
       else byKey.set(key, { key, src, count: 1, itemType: type });
@@ -7289,6 +7310,7 @@ function drawItemPin(ctx, type, item, x, y, size) {
   if (type === "path") return drawPngMapIcon(ctx, iconPath("waymarked"), x, y, size);
   if (type === "water") return drawPngMapIcon(ctx, iconPath("ponds"), x, y, size);
   if (type === COMMUNITY_MARKER_TYPE) return drawCommunityMark(ctx, item, x, y, size);
+  if (type === SEARCH_MARKER_TYPE) return drawPngMapIcon(ctx, markerItemIconSrc(type, item), x, y, size);
   return false;
 }
 
@@ -7875,6 +7897,17 @@ let _groupIconLookupCache = null;
 // not entries in this lookup, so a road/railway search match stays visible the way every line
 // already is; only the point types (tree/landmark/cow/path/water) need narrowing here.
 let _searchIconLookupCache = null;
+const _searchAnchorMarkers = new WeakMap();
+function searchAnchorMarker(result, point) {
+  let marker = _searchAnchorMarkers.get(result.item);
+  if (!marker) {
+    marker = { result, point };
+    _searchAnchorMarkers.set(result.item, marker);
+  }
+  marker.result = result;
+  marker.point = point;
+  return marker;
+}
 
 function buildSearchIconLookup() {
   const results = state.searchHighlightResults;
@@ -7883,11 +7916,13 @@ function buildSearchIconLookup() {
   }
   const result = {
     tree: new Set(), "town-tree": new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(),
-    outOfRadius: new Set(),
+    [SEARCH_MARKER_TYPE]: new Set(), outOfRadius: new Set(),
   };
   for (const entry of results) {
     const set = result[entry.type];
-    if (set) set.add(entry.item);
+    if (set && entry.item.point) { set.add(entry.item); continue; }
+    const point = searchResultPoint(entry.type, entry.item);
+    if (point) result[SEARCH_MARKER_TYPE].add(searchAnchorMarker(entry, point));
   }
   _searchIconLookupCache = { results, result };
   return result;

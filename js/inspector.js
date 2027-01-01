@@ -107,10 +107,10 @@ function handleMapClick(event) {
 
   const world = screenToWorld(screen.x, screen.y);
   const geometryHit = findHit(screen, world);
-  const foregroundPinTypes = ["tree", "town-tree", "addedtree", "cow", "landmark"];
+  const foregroundPinTypes = ["tree", "town-tree", "addedtree", "cow", "landmark", SEARCH_MARKER_TYPE];
   // The Walks filter's walking lines (drawn only on the overview): a tap on one opens that walk. A pin under the finger wins
   // (a place on the line opens as a place, and a group above was already handled); roads and paths under the line do not.
-  if (!foregroundPinTypes.includes(geometryHit.type)) {
+  if (!foregroundPinTypes.includes(geometryHit.type) && !(state.searchScreenOpen && searchUsesOwnPins())) {
     const walkLine = typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
     if (walkLine) { openWalk(walkLine.id); return; }
   }
@@ -131,9 +131,9 @@ function handleMapClick(event) {
 
   // Only something with a place of its own opens: a pin, a waymarked trail, or a label. A tap on anything else (ground, a
   // road, a railway) does nothing at all, as on other maps: the browse spot is set by a long press (setBrowseSpotFromPress).
-  const isPinHit = ["tree", "town-tree", "addedtree", "cow", "landmark"].includes(hit.type);
+  const isPinHit = ["tree", "town-tree", "addedtree", "cow", "landmark", SEARCH_MARKER_TYPE].includes(hit.type);
   // The Walks chip's route lines (Nearby only): a tap on a line opens that walk, but a pin under the finger always wins.
-  const walkOnLine = !isPinHit && typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
+  const walkOnLine = !isPinHit && !(state.searchScreenOpen && searchUsesOwnPins()) && typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
   if (walkOnLine) { openWalk(walkOnLine.id); return; }
   const fromLabel = geometryHit.type === "none" && hit.type !== "none";
   if (!isPinHit && !["water", "environment", "path"].includes(hit.type) && !fromLabel) {
@@ -162,12 +162,23 @@ function openMapHit(hit) {
   // A visible Search result pin and its result row must open through the same route.
   // This also covers a member of a spread group and restores the Search camera on Back.
   if (state.searchScreenOpen) {
+    if (hit.type === SEARCH_MARKER_TYPE) {
+      const result = hit.item.result;
+      if (state.searchHighlightResults.some(r => r.type === result.type && r.key === result.key)) {
+        appHaptic("select");
+        openSearchResult(result.type, result.key);
+      }
+      return;
+    }
     const result = state.searchHighlightResults.find((r) => r.type === hit.type && r.item === hit.item);
     if (result) {
       appHaptic("select");
       openSearchResult(result.type, result.key);
       return;
     }
+    // The ordinary base-map labels and lines are still context, not hidden Search results.
+    // Tapping one cannot silently replace the query with an unrelated place.
+    if (searchUsesOwnPins()) return;
   }
   state.clusterZoomed = false;
   appHaptic("select");
@@ -341,6 +352,18 @@ function findHit(screen, world) {
     }
     if (bestMark) return bestMark;
   }
+  // A Search-only route/area start is a real painted pin, not the unhighlighted line
+  // underneath it. Grouped starts are handled by findClusterHit as usual.
+  if (state.searchScreenOpen) {
+    let best = null;
+    for (const item of iconLookup[SEARCH_MARKER_TYPE] || []) {
+      const marker = markerByItem.get(item);
+      if (!marker || marker.items.length !== 1) continue;
+      const distance = pinDistance(toScreen(item.point), item);
+      if (distance < mapMarkerPinHitRadius(dpr, pinScaleFor(item)) && (!best || distance < best.distance)) best = { type: SEARCH_MARKER_TYPE, item, distance };
+    }
+    if (best) return best;
+  }
   function isTappablePin(type, item) {
     const marker = markerByItem.get(item);
     if (item === selectedItem) return true;
@@ -491,7 +514,7 @@ function findHit(screen, world) {
 // every pin. Ties keep the badge, matching the stable paint order.
 function pinDrawnOverCluster(screen, cluster) {
   const hit = findHit(screen, screenToWorld(screen.x, screen.y));
-  if (!hit || hit.type === "none" || !MARKER_TYPES.includes(hit.type) || !hit.item || !hit.item.point) return null;
+  if (!hit || hit.type === "none" || (!MARKER_TYPES.includes(hit.type) && hit.type !== SEARCH_MARKER_TYPE) || !hit.item || !hit.item.point) return null;
   return pinProjection().toScreen(hit.item.point).y > cluster.screenPt.y ? hit : null;
 }
 

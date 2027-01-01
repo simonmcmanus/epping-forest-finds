@@ -10,10 +10,8 @@
 // by name and finding it by walking past it end up in exactly the same place.
 
 const SEARCH_RESULT_LIMIT = 30;
-// How many of the top matches the map highlights and zooms out to fit, live as the user types.
-// Matches the Nearby list's own "closest 10" framing rather than SEARCH_RESULT_LIMIT's fuller
-// scrollable list, so the map isn't asked to frame a query that returns dozens of hits.
-const SEARCH_HIGHLIGHT_LIMIT = 10;
+// Every listed match has a map representation. Normal map clustering keeps broad searches readable.
+const SEARCH_HIGHLIGHT_LIMIT = SEARCH_RESULT_LIMIT;
 const SEARCH_MIN_QUERY_LENGTH = 2;
 // Pause after the last results recompute before the camera fits the highlighted matches.
 const SEARCH_CAMERA_FIT_DEBOUNCE_MS = 250;
@@ -341,8 +339,17 @@ function ensureRoadAnchor(road) {
   return anchor;
 }
 
+const searchDerivedAnchors = new WeakMap();
+function searchLineAnchor(segments) {
+  // The label helper deliberately rejects tiny lines, but a search result still has a
+  // real geographic position. If no label-sized line exists, use an actual vertex.
+  return pathLabelAnchor({ segments }) || segments.flat().find(point => Number.isFinite(point?.x) && Number.isFinite(point?.y)) || null;
+}
+
 function searchResultPoint(type, item) {
   if (!item) return null;
+  const anchor = type === "town" ? item.centre : type === "walk" ? item.start : null;
+  if (anchor && Number.isFinite(anchor.lat) && Number.isFinite(anchor.lon)) return projectLonLat(anchor.lon, anchor.lat);
   if (type === "road") ensureRoadAnchor(item);
   if (item.point) return item.point;
   if (Number.isFinite(item.latitude) && Number.isFinite(item.longitude)) {
@@ -352,10 +359,28 @@ function searchResultPoint(type, item) {
   if (props && Number.isFinite(props.latitude) && Number.isFinite(props.longitude)) {
     return projectLonLat(props.longitude, props.latitude);
   }
+  if ((type === "road" || type === "path") && Array.isArray(item.segments)) {
+    if (!searchDerivedAnchors.has(item)) searchDerivedAnchors.set(item, searchLineAnchor(item.segments));
+    return searchDerivedAnchors.get(item);
+  }
+  if (type === "railway" && item.geometry) {
+    if (!searchDerivedAnchors.has(item)) {
+      const geometry = projectedEnvironmentGeometry(item.geometry);
+      const segments = geometry.segments.map(flat => {
+        const points = [];
+        for (let i = 0; i < flat.length; i += 2) points.push({ x: flat[i], y: flat[i + 1] });
+        return points;
+      });
+      searchDerivedAnchors.set(item, geometry.point || searchLineAnchor(segments));
+    }
+    return searchDerivedAnchors.get(item);
+  }
   return null;
 }
 
-function searchResultLatLon(type, item) {
+// Use the original dataset position for ranking; derived display anchors do not change
+// the established search ordering.
+function searchDataLatLon(type, item) {
   if (type === "road") ensureRoadAnchor(item);
   if (item && Number.isFinite(item.latitude) && Number.isFinite(item.longitude)) {
     return { latitude: item.latitude, longitude: item.longitude };
@@ -367,11 +392,18 @@ function searchResultLatLon(type, item) {
   return null;
 }
 
+function searchResultLatLon(type, item) {
+  const position = searchDataLatLon(type, item);
+  if (position) return position;
+  const point = searchResultPoint(type, item);
+  return point ? unprojectPoint(point) : null;
+}
+
 // Too far to walk there is no distance to rank by: matches of a rank go by name.
 function searchResultDistance(type, item) {
   const origin = tooFarToWalk() ? null : nearbyOrigin();
   if (!origin) return null;
-  const position = item.waterRings ? item : searchResultLatLon(type, item);
+  const position = item.waterRings ? item : searchDataLatLon(type, item);
   if (!position) return null;
   return placeDistanceMetres(origin.latitude, origin.longitude, position);
 }
@@ -385,6 +417,8 @@ function searchResultKey(type, item) {
     case "road": return roadHashKey(item);
     case "water": return waterHashKey(item);
     case "railway": return railwayHashKey(item);
+    case "town": return item.slug;
+    case "walk": return String(item.id);
     default: return "";
   }
 }
@@ -398,6 +432,8 @@ function searchResultName(type, item) {
     case "road": return displayValue(item.name || item.ref || "Unnamed road");
     case "water": return displayValue(item.name);
     case "railway": return displayValue((item.properties && (item.properties.name || item.properties.ref)) || "Railway");
+    case "town": return item.name;
+    case "walk": return item.title;
     default: return "";
   }
 }
@@ -413,6 +449,8 @@ function searchResultTypeLabel(type, item) {
     case "road": return roadTypeLabel(item);
     case "water": return item.featureType === "hydrology_area" ? "Pond / lake" : "Stream / waterway";
     case "railway": return "Railway";
+    case "town": return "Place";
+    case "walk": return "Walk";
     default: return "";
   }
 }
@@ -545,18 +583,23 @@ function* searchMapFeatureSteps(query) {
   return results;
 }
 
-// Rings the top SEARCH_HIGHLIGHT_LIMIT matches on the map (drawSearchHighlights, js/renderer.js)
-// and then zooms the camera to fit all of them (and the user's own position), so typing a query shows where every top match sits,
+// Draws the listed spatial matches on the map (buildSearchIconLookup, js/renderer.js)
+// and then fits them (and the user's own position), so typing a query shows where each match sits,
 // including ones that started off screen. Called on every results recompute -- searchResultsHtml,
 // on open and on each debounced keystroke (renderSearchResults) -- so the highlight tracks the query
 // live. The highlight is immediate; the camera fit waits SEARCH_CAMERA_FIT_DEBOUNCE_MS past the last
 // recompute so the map does not chase every keystroke. An empty result set (cleared or too-short
 // query) cancels any pending fit and leaves the camera where it is.
 function updateSearchHighlight(results) {
-  state.searchHighlightResults = results.slice(0, SEARCH_HIGHLIGHT_LIMIT);
+  // The place list is bounded by SEARCH_RESULT_LIMIT; town rows and the Walks tab are
+  // separate lists with their own finite inventory. Keep all the actual listed entries.
+  state.searchHighlightResults = results;
+  searchVisibilityKey = "";
   requestDraw();
-  const key = JSON.stringify([state.searchQuery, state.searchSpecies, ...state.searchHighlightResults.map((r) => [r.key, searchResultLatLon(r.type, r.item)])]);
+  const key = JSON.stringify([state.searchQuery, state.searchSpecies, ...state.searchHighlightResults.map((r) => [r.type, r.key, searchResultLatLon(r.type, r.item)])]);
   if (searchCameraMoved || key === searchCameraFitKey) return;
+  // A new set should not keep sailing toward the old query while its new rows are visible.
+  if (state.viewportAnimationTo != null) stopViewportAnimation();
   searchCameraFitKey = key;
   clearTimeout(searchCameraFitTimer);
   searchCameraFitTimer = null;
@@ -604,13 +647,38 @@ function fitCameraToSearchHighlights() {
 }
 
 // True when a search match lies outside the visible map area right now (the camera fit lands after a short pause).
-function searchResultOffMap(result) {
+function searchResultOffMap(result, rect = bestVisibleCanvasRect({ assumeInspectorOpen: true })) {
   const point = searchResultPoint(result.type, result.item);
   if (!point) return false;
-  const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
   const screen = worldToScreen(point);
   return screen.x < rect.x || screen.x > rect.x + rect.width
     || screen.y < rect.y || screen.y > rect.y + rect.height;
+}
+
+// Search's row hint follows the same settled camera as the pins, not the frame before the
+// debounced fit. Update only a text span, never replace a row, its focus or its scroll position.
+let searchVisibilityKey = "";
+function syncSearchResultVisibility() {
+  if (!state.searchScreenOpen || state.viewportAnimationTo != null || state.dragging || state.activePointers?.size || markerGroupingPaused()) return;
+  const rect = bestVisibleCanvasRect();
+  const v = state.viewport;
+  const key = [v.scale, v.tx, v.ty, rect.x, rect.y, rect.width, rect.height].join(",");
+  if (key === searchVisibilityKey) return;
+  searchVisibilityKey = key;
+  const rows = document.getElementById("mapSearchResults")?.querySelectorAll("[data-search-off-map]") || [];
+  const entries = new Map(state.searchHighlightResults.map(result => [`${result.type}:${result.key}`, result]));
+  for (const hint of rows) {
+    const row = hint.closest("[data-search-type][data-search-key], [data-search-town]");
+    const result = row && entries.get(row.dataset.searchTown ? `town:${row.dataset.searchTown}` : `${row.dataset.searchType}:${row.dataset.searchKey}`);
+    if (!result) continue;
+    const next = searchResultOffMap(result, rect) ? "Off the map · " : "";
+    if (hint.textContent !== next) hint.textContent = next;
+  }
+}
+
+function searchOffMapHintHtml(result, rect) {
+  if (!searchResultPoint(result.type, result.item)) return "Location unavailable · ";
+  return `<span data-search-off-map>${searchResultOffMap(result, rect) ? "Off the map · " : ""}</span>`;
 }
 
 // Tappable starting points for the empty Search screen; each label is a query the index matches.
@@ -628,6 +696,7 @@ function searchExamplesHtml() {
 }
 
 function searchResultItemsHtml(results) {
+  const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
   return results.map((result) => {
     const position = searchResultLatLon(result.type, result.item);
     const walkInfo = nearestWalkInfoHtml(result.metres);
@@ -638,7 +707,7 @@ function searchResultItemsHtml(results) {
       attrs: `data-search-type="${escapeHtml(result.type)}" data-search-key="${escapeHtml(result.key)}"`,
       iconHtml: searchResultIconHtml(result.type, result.item),
       name: searchResultName(result.type, result.item),
-      metaParts: [searchResultOffMap(result) ? "Off the map" : "", walkInfo, `${escapeHtml(typeLabel)}${treeTagChip}`],
+      metaParts: [searchOffMapHintHtml(result, rect) + [walkInfo, `${escapeHtml(typeLabel)}${treeTagChip}`].filter(Boolean).join(" · ")],
       arrow: { lat: position ? position.latitude : "", lon: position ? position.longitude : "", hidden: isFarFromForest() },
     })}</li>`;
   }).join("");
@@ -713,14 +782,15 @@ function searchResultsHtml(query, found) {
   const walks = searchWalkHits(needle);
   const tabsHtml = searchTabsHtml(walks.length);
   if (searchResultsTab === "walks") {
-    updateSearchHighlight([]);
+    updateSearchHighlight(walks.map(item => ({ type: "walk", item, key: item.id })));
     const list = walks.length ? `<ul class="walk-list search-walks">${walks.map((walk) => walkCardTileHtml(walk)).join("")}</ul>` : `<p class="empty">No walks match “${escapeHtml(query.trim())}”.</p>`;
     return `${noticeHtml}${loadingHtml}${tabsHtml}${list}`;
   }
 
   const results = found || searchMapFeatures(query);
-  updateSearchHighlight(results);
-  const townsHtml = searchTownsHtml(needle);
+  const towns = searchTownHits(needle);
+  updateSearchHighlight([...towns.map(item => ({ type: "town", item, key: item.slug })), ...results]);
+  const townsHtml = searchTownsHtml(towns);
   if (!results.length && townsHtml) return `${noticeHtml}${loadingHtml}${tabsHtml}<div class="nearby-heading"><strong>Places</strong></div>${townsHtml}`;
   if (!results.length && walks.length) return `${noticeHtml}${loadingHtml}${tabsHtml}<p class="empty">No places or trees match “${escapeHtml(query.trim())}”. Walks do.</p>`;
   if (!results.length) {
@@ -742,6 +812,8 @@ function setSearchResultsTab(tab) {
   if (tab !== "places" && tab !== "walks") return;
   if (searchResultsTab === tab) return;
   searchResultsTab = tab;
+  searchCameraMoved = false;
+  searchCameraFitKey = "";
   renderSearchResults(() => {
     const chosen = document.querySelector(`#mapSearchResults [data-search-tab="${tab}"]`);
     // Not from under a reader who has gone back to typing while the results were being found.
@@ -760,15 +832,17 @@ function searchTabsHtml(walkCount) {
 // Towns whose name contains the query (partial match), each a link to its town page with the sign-post icon and a "Town"
 // label. An in-app link (the router opens the town sheet; no page load), and Back returns to Search at its own address. Nothing
 // until data/towns.json has arrived (the results re-run then: applyTowns, js/loader.js).
-function searchTownsHtml(needle) {
+function searchTownHits(needle) {
   const towns = typeof loadedTowns === "function" ? loadedTowns() : null;
-  if (!towns) return "";
-  const hits = towns.filter((town) => normalizeSearchText(town.name).includes(needle));
+  return (towns || []).filter((town) => normalizeSearchText(town.name).includes(needle));
+}
+function searchTownsHtml(hits) {
   if (!hits.length) return "";
+  const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
   return `<ul class="nearest-list search-towns">${hits.map((town) =>
     `<li class="nearest-item search-town"><a class="town-link" href="${escapeHtml(townPagePathFor(town.slug))}" data-search-town="${escapeHtml(town.slug)}">` +
     `${town.signpost ? `<span class="town-link-icon" aria-hidden="true">${appIconHtml(townButtonIconName(town.signpost), "app-icon town-link-badge")}</span>` : ""}` +
-    `<span class="nearest-name">${escapeHtml(town.name)}</span><span class="search-town-label">Place</span></a></li>`).join("")}</ul>`;
+    `<span class="nearest-name">${escapeHtml(town.name)}</span><span class="search-town-label">${searchOffMapHintHtml({ type: "town", item: town }, rect)}Place</span></a></li>`).join("")}</ul>`;
 }
 
 // Walks whose title contains the query (case- and punctuation-insensitive), each the standard walk tile the walks list shows
@@ -943,6 +1017,7 @@ function setSearchQuery(value) {
   const next = String(value ?? "");
   if (next && state.searchSpecies) state.searchSpecies = ""; // typing leaves the one-species list
   if (state.searchQuery === next) return;
+  if (!searchCameraMoved && state.viewportAnimationTo != null) stopViewportAnimation();
   state.searchQuery = next;
   searchCameraMoved = false;
   searchCameraFitKey = "";
@@ -966,12 +1041,24 @@ function setSearchQuery(value) {
 // SELECTION_ROUTES table -- which is also what lets roads and railway lines, neither of which
 // the Nearby list can offer, be navigated to from here.
 function openSearchResult(type, key) {
+  document.getElementById("mapSearchInput")?.blur?.();
+  if (type === "town" || type === "walk") {
+    const path = type === "town" ? townPagePathFor(key) : walkPagePathFor(key);
+    navigateInApp(path);
+    return;
+  }
   const route = SELECTION_ROUTES.find((entry) => entry.type === type);
   if (!route) return;
   const item = route.find(key);
   if (!item) {
     setStatus("That result is no longer on the map.");
     return;
+  }
+  // A real short road may have been too small for a map label. Its Search marker is
+  // still a usable destination, exactly on that line, when the reader explicitly opens it.
+  if (type === "road" && !item.point) {
+    const point = searchResultPoint(type, item);
+    if (point) { item.point = point; Object.assign(item, unprojectPoint(point)); }
   }
   rememberSearchResultsView();
   state.clusterZoomed = false;

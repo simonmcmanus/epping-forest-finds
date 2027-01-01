@@ -377,8 +377,8 @@ const state = {
   searchQuery: "",
   // A guide key (js/tree-guide.js) when the Search screen is showing one tree species ("Find other beech trees"), else "".
   searchSpecies: "",
-  // The top SEARCH_HIGHLIGHT_LIMIT results for the current query, kept so the renderer can ring
-  // them on the map and the camera can fit all of them (updateSearchHighlight). Reset
+  // The listed results for the current query/tab, kept so the renderer can mark
+  // their real locations and the camera can fit them (updateSearchHighlight). Reset
   // to [] wherever Search stands down (setInspectorSelectionChrome, js/inspector.js).
   searchHighlightResults: [],
   // A real fix more than FAR_FROM_FOREST_METRES from the forest boundary (updateFarFromForest):
@@ -6233,6 +6233,7 @@ function renderNearestItemsHtml(entries) {
 // What a Nearby entry is called, and the key its row opens it by (focusOverviewItem). Shared with the pill beside the dot
 // (js/ahead-hint.js), so both say and open the same thing.
 function nearestEntryName({ type, item }) {
+  if (type === SEARCH_MARKER_TYPE) return searchResultName(item.result.type, item.result.item);
   if (type === "town-tree") return townTreeName(item);
   if (type === "tree") return treeDisplayName(item);
   if (type === "cow") return cowName(item);
@@ -6241,6 +6242,7 @@ function nearestEntryName({ type, item }) {
 }
 
 function nearestEntryKey({ type, item }) {
+  if (type === SEARCH_MARKER_TYPE) return `${item.result.type}:${item.result.key}`;
   if (type === "tree") return treeHashKey(item);
   if (type === "cow") return cowKey(item);
   if (type === "path") return pathHashKey(item);

@@ -10227,6 +10227,37 @@ test("the map shows only the search matches, drawn with their normal pins -- not
   assert.equal(app.activeIconLookup(), lookup, "the shared draw/hit-test lookup is the search one while search has matches");
 });
 
+test("Search maps every listed result, including a road's true line anchor", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  for (let i = 0; i < 35; i += 1) {
+    app.state.landmarks.push({ id: `search-pub-${i}`, name: `Search Pub ${i}`, category: "pub", categoryTags: ["pub"], ...makePoint(app, 0.001 * i, 0) });
+  }
+  app.state.searchScreenOpen = true;
+  app.searchResultsHtml("Search Pub");
+  assert.equal(app.state.searchHighlightResults.length, 30, "all 30 listed results are mapped, not only ten");
+  assert.equal(app.buildSearchIconLookup().landmark.size, 30);
+  app.searchResultsHtml("Epping New Road");
+  const [road] = app.state.searchHighlightResults;
+  const [marker] = app.buildSearchIconLookup()["search-result"];
+  assert.equal(marker.result.item, road.item);
+  assert.deepEqual(marker.point, app.projectLonLat(0.005, 0.004), "the road has a real clickable point halfway along its nearest segment");
+});
+
+test("Search a railway without an explicit point uses its actual line and omits unlocated features", () => {
+  resetSearchData(app);
+  app.state.searchScreenOpen = true;
+  const rail = { properties: { name: "Rail fixture", featureType: "railway" }, geometry: { type: "LineString", coordinates: [[0, 0.01], [0.02, 0.01]] } };
+  const tiny = { properties: { name: "Tiny rail", featureType: "railway" }, geometry: { type: "LineString", coordinates: [[0.03, 0.01], [0.030001, 0.01]] } };
+  app.state.searchHighlightResults = [{ type: "railway", key: "rail", item: rail }, { type: "railway", key: "tiny", item: tiny }, { type: "railway", key: "missing", item: { properties: { name: "Unknown position" } } }];
+  const markers = [...app.buildSearchIconLookup()["search-result"]];
+  assert.equal(markers.length, 2, "even a tiny real line has a marker; an unknown location does not");
+  assert.deepEqual(markers[1].point, app.projectLonLat(0.03, 0.01));
+  assert.ok(Math.abs(markers[0].point.x - 0.01) < 1e-9);
+  assert.ok(Math.abs(markers[0].point.y - app.projectLonLat(0, 0.01).y) < 1e-9);
+});
+
 test("activeIconLookup falls back to the ordinary Nearby set once Search has no query", () => {
   resetSearchData(app);
   app.state.userLocation = makePoint(app, 0, 0);

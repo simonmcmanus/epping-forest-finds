@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, FIXTURE_TREE, waitForFrames, openMapSetup, expandAllCategoryGroups, tapCanvasPoint } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, FIXTURE_TREE, waitForFrames, openMapSetup, expandAllCategoryGroups, tapCanvasPoint, gotoAndWaitForMap } = require("./helpers");
 
 // A real pub and a real street from the shipped datasets. "Forest Road" arrives from
 // OpenStreetMap as 164 separate ways, which is exactly the case the results list has to
@@ -9,6 +9,92 @@ const FIXTURE_PLACE = "Railway Bell";
 const LEDGER_FEATURED_PLACE = "Fishfellas";
 const FIXTURE_ROAD = "Forest Road";
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
+
+// Observe actual canvas draw calls, not a second marker build. Cluster members count as represented
+// only if the cluster was drawn in clear map room at full opacity.
+async function observePaintedSearch(page) {
+  await page.evaluate(() => {
+    const draw = window.drawMapMarkers;
+    const drawItem = window.drawItemPin;
+    const drawGroup = window.drawClusterMarker;
+    let actualItems = new Set(), actualGroups = [];
+    window.__searchPainted = [];
+    window.drawItemPin = function (ctx, type, item) {
+      const alpha = ctx.globalAlpha;
+      const result = drawItem.apply(this, arguments);
+      // Underground and rail roundels draw directly and return false; all other pins must
+      // return a successful paint (not merely be scheduled while their bitmap is loading).
+      const vectorStation = type === "landmark" && isTransportCategory(item) &&
+        ["underground", "national_rail"].includes(getTransportType(item));
+      if (alpha >= 0.95 && (result || vectorStation)) actualItems.add(item);
+      return result;
+    };
+    window.drawClusterMarker = function (ctx, x, y, count) {
+      const alpha = ctx.globalAlpha;
+      const result = drawGroup.apply(this, arguments);
+      if (alpha >= 0.95) actualGroups.push({ x, y, count });
+      return result;
+    };
+    window.drawMapMarkers = function (ctx, markers, toScreen, tilted, options) {
+      actualItems = new Set();
+      actualGroups = [];
+      const result = draw.apply(this, arguments);
+      if (!state.searchScreenOpen || options?.allowSelectionExit) return result;
+      const rect = bestVisibleCanvasRect();
+      window.__searchPainted = markers.filter(marker =>
+        (marker.items.length === 1 ? actualItems.has(marker.items[0]) : actualGroups.some(group => group.count === marker.items.length && Math.hypot(group.x - marker.screenPt.x, group.y - marker.screenPt.y) < 2)) &&
+        _drawnMarkerSpecs.some(spec => spec.worldPt === marker.worldPt && spec.count === marker.items.length) &&
+        marker.screenPt.x >= rect.x && marker.screenPt.x <= rect.x + rect.width &&
+        marker.screenPt.y >= rect.y && marker.screenPt.y <= rect.y + rect.height
+      ).flatMap(marker => Object.entries(marker.itemsByType).flatMap(([type, items]) => items.map(item =>
+        type === SEARCH_MARKER_TYPE ? { key: `${item.result.type}:${item.result.key}`, type: item.result.type, x: marker.screenPt.x, y: marker.screenPt.y, count: marker.items.length }
+          : { key: `${type}:${searchResultKey(type, item)}`, type, x: marker.screenPt.x, y: marker.screenPt.y, count: marker.items.length }
+      )));
+      return result;
+    };
+    requestDraw();
+  });
+}
+
+async function waitForPaintedSearch(page) {
+  await page.waitForFunction(() => {
+    if (searchCameraFitTimer != null || state.viewportAnimationTo != null || markerGroupingPaused() || mapPinFadeOpacity() < 0.95) return false;
+    const expected = state.searchHighlightResults.filter(r => searchResultPoint(r.type, r.item)).map(r => `${r.type}:${r.key}`).sort();
+    return expected.length > 0 && JSON.stringify((window.__searchPainted || []).map(r => r.key).sort()) === JSON.stringify(expected);
+  }, undefined, { timeout: 15000 });
+}
+
+test("a direct Search route paints the actual road match rather than an unmarked base road", async ({ page }) => {
+  // Unlike setup(), retain the production boot camera and default-location fallback;
+  // setup's artificial no-location fixture deliberately replaces it with fitToBounds.
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await gotoAndWaitForMap(page, "/nearby/search?q=Robin%20Hood");
+  await observePaintedSearch(page);
+  await expect(page.locator("#mapSearchResults .nearest-item").first()).toContainText("Robin Hood");
+  await expect(page.locator('#mapSearchResults [data-search-type="road"]').first()).toBeVisible();
+  await waitForPaintedSearch(page);
+  expect(await page.evaluate(() => window.__searchPainted.some(r => r.type === "road"))).toBe(true);
+});
+
+test.describe("Search cold route with a delayed real fix", () => {
+  test.use({ geolocation: { latitude: 51.5074, longitude: -0.1278, accuracy: 10 }, permissions: ["geolocation"] });
+  test("late GPS outside the forest keeps query markers framed", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      const get = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+      navigator.geolocation.getCurrentPosition = (ok, fail, options) => setTimeout(() => get(ok, fail, options), 2500);
+    });
+    await gotoAndWaitForMap(page, "/nearby/search?q=Robin%20Hood", { suppressAdventure: true });
+    await observePaintedSearch(page);
+    await expect(page.locator("#mapSearchResults .nearest-item").first()).toContainText("Robin Hood");
+    await expect(page.locator('#mapSearchResults [data-search-type="road"]').first()).toBeVisible();
+    await page.waitForFunction(() => hasRealLocation() && state.farFromForest && !routerBooting);
+    await waitForPaintedSearch(page);
+    expect(await page.evaluate(() => window.__searchPainted.some(r => r.type === "road"))).toBe(true);
+  });
+});
 
 test.describe("Searching the map", () => {
   test.beforeEach(async ({ page }) => {
@@ -512,9 +598,10 @@ test.describe("Searching the map", () => {
       count: state.searchHighlightResults.length,
       fitScale: state.fitScale,
       keys: state.searchHighlightResults.map((r) => r.key),
+      rows: document.querySelectorAll("#mapSearchResults [data-search-type], #mapSearchResults [data-search-town]").length,
     }));
     expect(afterRoad.count).toBeGreaterThan(0);
-    expect(afterRoad.count).toBeLessThanOrEqual(10);
+    expect(afterRoad.count).toEqual(afterRoad.rows);
 
     // Narrowing to a single, local match re-fits tighter and swaps the highlighted set.
     await page.fill("#mapSearchInput", FIXTURE_TREE.tagNumber);
@@ -531,6 +618,97 @@ test.describe("Searching the map", () => {
     // Clearing the query drops the highlight entirely.
     await page.click("#mapSearchClear");
     await page.waitForFunction(() => state.searchHighlightResults.length === 0);
+  });
+
+  test("actual drawn search markers match every listed spatial result and stale labels clear after fitting", async ({ page }) => {
+    await page.click("#searchToggle");
+    await observePaintedSearch(page);
+    const input = page.locator("#mapSearchInput");
+    await input.fill("Forest Road");
+    await expect(page.locator('#mapSearchResults [data-search-type="road"]').first()).toBeVisible();
+    await page.waitForFunction(() => !treesOrPlacesLoading() && !pathsOrRoadsLoading());
+    await waitForPaintedSearch(page);
+    let broad;
+    // Read list keys, location availability and actual drawn keys in the same browser task.
+    // A late data refresh may replace the result list between two separate Playwright reads.
+    await expect.poll(async () => {
+      broad = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll("#mapSearchResults [data-search-type], #mapSearchResults [data-search-town]")];
+        const expected = state.searchHighlightResults.filter(r => searchResultPoint(r.type, r.item)).map(r => `${r.type}:${r.key}`).sort();
+        const missing = state.searchHighlightResults.filter(r => !searchResultPoint(r.type, r.item));
+        const unknownRows = rows.filter(r => r.textContent.includes("Location unavailable"));
+        const painted = window.__searchPainted || [];
+        return { rows: rows.length, painted, expected, missing: missing.length, unknownRows: unknownRows.length,
+          aligned: JSON.stringify(painted.map(r => r.key).sort()) === JSON.stringify(expected) &&
+            expected.length + missing.length === rows.length && unknownRows.length === missing.length };
+      });
+      return broad.aligned;
+    }).toBe(true);
+    expect(broad.rows).toBeGreaterThan(10);
+    expect(broad.painted.length + broad.missing).toBe(broad.rows);
+    expect(broad.painted.some(r => r.type === "road")).toBe(true);
+    const map = await page.evaluate(() => {
+      window.__searchOriginalRow = document.querySelector("#mapSearchResults [data-search-type]");
+      const rect = bestVisibleCanvasRect(), dpr = pixelRatio();
+      return { x: (rect.x + rect.width / 2) / dpr, y: (rect.y + rect.height / 2) / dpr, scale: state.viewport.scale };
+    });
+    await page.mouse.move(map.x, map.y);
+    await page.mouse.wheel(0, -900);
+    await page.waitForFunction(scale => state.viewport.scale > scale && searchCameraMoved && !state.viewportAnimationTo && !markerGroupingPaused(), map.scale);
+    // Move the actual map, not the row scroller, after zooming. Zoom further if all the
+    // points still fit in the viewport's original padding.
+    await page.mouse.move(map.x, map.y);
+    await page.mouse.down();
+    await page.mouse.move(map.x + 90, map.y + 50, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForFunction(() => !state.viewportAnimationTo && !markerGroupingPaused());
+    for (let tries = 0; tries < 3; tries++) {
+      if (await page.evaluate(() => state.searchHighlightResults.some(r => searchResultOffMap(r, bestVisibleCanvasRect())))) break;
+      await page.mouse.move(map.x, map.y);
+      await page.mouse.wheel(0, -600);
+      await page.waitForFunction(() => !state.viewportAnimationTo && !markerGroupingPaused());
+    }
+    expect(await page.evaluate(() => state.searchHighlightResults.some(r => searchResultOffMap(r, bestVisibleCanvasRect())))).toBe(true);
+    await expect.poll(() => page.evaluate(() => {
+      const rows = [...document.querySelectorAll("#mapSearchResults [data-search-off-map]")];
+      const rect = bestVisibleCanvasRect();
+      return rows.every(hint => {
+        const row = hint.closest("[data-search-type][data-search-key], [data-search-town]");
+        const r = state.searchHighlightResults.find(r => row?.dataset.searchTown ? r.type === "town" && r.key === row.dataset.searchTown : r.type === row?.dataset.searchType && r.key === row?.dataset.searchKey);
+        return r && Boolean(hint.textContent.trim()) === searchResultOffMap(r, rect);
+      });
+    })).toBe(true);
+    await expect(page.locator("#mapSearchResults [data-search-off-map]").filter({ hasText: "Off the map" }).first()).toBeAttached();
+    expect(await page.evaluate(() => window.__searchOriginalRow === document.querySelector("#mapSearchResults [data-search-type]"))).toBe(true);
+    // The previous result set must not remain painted after quick successive edits.
+    await input.fill("Loughton station");
+    await input.fill("church");
+    await input.fill("Railway Bell");
+    await expect(page.locator("#mapSearchResults .nearest-item").first()).toContainText("Railway Bell");
+    await waitForPaintedSearch(page);
+    expect(await page.evaluate(() => window.__searchPainted.every(r => state.searchHighlightResults.some(e => r.key === `${e.type}:${e.key}`)))).toBe(true);
+    await expect(page.locator("#mapSearchResults [data-search-off-map]").filter({ hasText: "Off the map" })).toHaveCount(0);
+  });
+
+  test("the matching town and walk start have actual painted markers and Back restores the Search tab", async ({ page }) => {
+    await page.click("#searchToggle");
+    await observePaintedSearch(page);
+    await page.fill("#mapSearchInput", "Loughton");
+    await expect(page.locator("#mapSearchResults [data-search-town=loughton]")).toBeVisible();
+    await waitForPaintedSearch(page);
+    expect(await page.evaluate(() => window.__searchPainted.some(r => r.key === "town:loughton"))).toBe(true);
+    await page.fill("#mapSearchInput", "Turpin");
+    await page.locator('#mapSearchResults [data-search-tab="walks"]').click();
+    await expect(page.locator("#mapSearchResults .walk-card").first()).toBeVisible();
+    await waitForPaintedSearch(page);
+    const pin = await page.evaluate(() => window.__searchPainted.find(r => r.type === "walk" && r.count === 1));
+    expect(pin).toBeTruthy();
+    await tapCanvasPoint(page, { x: pin.x, y: pin.y - 10 });
+    await expect(page).toHaveURL(/\/walks\//);
+    await page.goBack();
+    await expect(page.locator("#mapSearchInput")).toHaveValue("Turpin");
+    await expect(page.locator('#mapSearchResults [data-search-tab="walks"]')).toHaveAttribute("aria-pressed", "true");
+    await waitForPaintedSearch(page);
   });
 
   test("a co-located Search result badge spreads its matching pins in place and Back returns to the query", async ({ page }) => {
@@ -840,7 +1018,7 @@ test.describe("Search field visibility", () => {
 // A long search is made in pieces (renderSearchResults), with the last query's rows left up meanwhile: Enter must open the
 // typed query's first result, not the row that happens to be on screen.
 for (const [when, frames] of [["before its search has started", 0], ["while its search is under way", 1]]) {
-  test(`Enter pressed ${when} opens the typed query's first result`, async ({ page }) => {
+  test(`Enter pressed ${when} commits the typed query, not the old results`, async ({ page }) => {
     await setup(page);
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", "Turpin");
@@ -855,7 +1033,11 @@ for (const [when, frames] of [["before its search has started", 0], ["while its 
       for (let i = 0; i < frames; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     }, frames);
-    await expect(page.locator("#inspectorTitle")).toContainText("Lidl");
+    if (await page.evaluate(() => isBottomSheetLayout() && matchMedia("(pointer: coarse)").matches)) {
+      await expect(page.locator("#mapSearchInput")).toHaveValue("Lidl");
+      await expect(page.locator("#mapSearchResults .nearest-item").first()).toContainText("Lidl");
+      await expect(page).toHaveURL(/nearby\/search/);
+    } else await expect(page.locator("#inspectorTitle")).toContainText("Lidl");
   });
 }
 
