@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
 
 // /places/ (Explore) on a phone: the map has the room, with the sheet folded to its title and the section tabs. A panel beside
 // the map never folds (146-desktop-panel-full.spec.js).
@@ -64,8 +64,18 @@ test("a direct load of /places/ is folded from the first paint", async ({ page }
 });
 
 test("snapshot: Explore with its panel folded", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-06-01T12:00:00Z"));
+  await mockCowApi(page);
   await gotoAndWaitForMap(page, "/places/");
   await folded(page);
+  // The settled Explore screen also covers the choosing-map names and server list.
+  // Do not capture the thin loading strip before its last background load has finished.
+  await page.waitForFunction(() => loadedTowns());
+  await expect(page.locator("body")).toHaveClass(/town-choosing/);
+  await expect(page.locator("#inspectorBody .town-tab[data-town-tab='places']")).toHaveAttribute("aria-current", "page");
+  await expect(page.locator("#loadingOverlay")).toBeHidden();
+  await waitForUiToSettle(page);
+  await settleMapIconsAndDraw(page);
   await expect(page).toHaveScreenshot("explore-folded.png");
 });
 

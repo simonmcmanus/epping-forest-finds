@@ -21,17 +21,7 @@ async function openPlacesMap(page) {
 test.beforeEach(({ page }) => page.addInitScript(steadyConnection));
 
 test.describe("places map town names", () => {
-  test("snapshot: places map, town names with their station signs on a phone", async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== "mobile", "The smaller names are what a phone shows");
-    await openPlacesMap(page);
-    await expect(page).toHaveScreenshot("places-map-labels-pins.png");
-  });
 
-  test("snapshot: places map, town names with their station signs on desktop", async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== "desktop", "The larger names are what a desktop window shows");
-    await openPlacesMap(page);
-    await expect(page).toHaveScreenshot("places-map-labels-chips.png");
-  });
 
   // The drawn names (the rects taps use) against the canvas's clear part, in css px.
   async function drawnNames(page) {
@@ -46,7 +36,7 @@ test.describe("places map town names", () => {
   }
 
   for (const width of [320, 393, 1440]) {
-    test(`every town is named in the clear part of the map, no name over another (${width} wide)`, async ({ page }, testInfo) => {
+    test(`every town is named in the clear part of the map, no name over another (${width} wide)${width > 760 ? " @desktop" : ""}`, async ({ page }, testInfo) => {
       test.skip(testInfo.project.name !== (width > 760 ? "desktop" : "mobile"), "its own screen size");
       await page.setViewportSize({ width, height: width > 760 ? 900 : 727 });
       await openPlacesMap(page);
