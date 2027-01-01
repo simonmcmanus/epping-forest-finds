@@ -1052,6 +1052,26 @@ button.settings-toggle.has-update::after {
   font-size: min(0.8rem, 13px);
 }
 
+/* Five primary tabs leave less room to either side of Community on narrow phones. Keep the
+   full number and the badge centred on its tab, with a smaller coin and tighter padding only here. */
+@media (max-width: 360px) {
+  .nav-points .nav-points-body {
+    padding: 0 2px;
+    font-size: min(0.875rem, 14px);
+  }
+  .nav-points[data-long] .nav-points-body {
+    padding: 0 2px;
+    font-size: min(0.72rem, 11.5px);
+  }
+  .nav-points-coin-slot,
+  .nav-points-coin-slot > *,
+  .nav-points-coin-slot img {
+    width: 12px;
+    height: 12px;
+  }
+  .nav-points-coin-slot { margin-right: 2px; }
+}
+
 /* Rests muted at zero (the Community screen's zero look); turns gold with the first point. */
 .nav-points .nav-points-body.is-zero {
   color: var(--muted);
