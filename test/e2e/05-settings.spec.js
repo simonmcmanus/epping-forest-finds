@@ -176,6 +176,7 @@ test.describe("Settings screen", () => {
     });
 
     test("with 3D off, the map still turns with the phone so the radar keeps pointing ahead", async ({ page }) => {
+      await mode3d(page, "off").check();
       // Rotation the user actually sees: the angle the map was last drawn at, plus the CSS
       // spin applied on top of that bitmap between redraws.
       const paintedRotation = () => page.evaluate(() => {
@@ -217,6 +218,7 @@ test.describe("Settings screen", () => {
     });
 
     test("the phone's pitch gives the gentle tilt only, however far it is lifted", async ({ page }) => {
+      await mode3d(page, "always").check();
       await pitchPhone(page, 55);
       await expect.poll(() => page.evaluate(() => state.renderedTiltRotateXDeg), { message: "normal viewing angle shows noticeable depth" }).toBeGreaterThan(55);
       const upright = await pitchPhone(page, 85);

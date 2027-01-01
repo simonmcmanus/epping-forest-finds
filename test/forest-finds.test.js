@@ -4206,6 +4206,9 @@ test("a real painted pub and church use category pointers in selected, singleton
       app.drawSelectedOverlay(ctx, () => ({ x: 100, y: 100 }));
       assert.deepEqual(drawn, [app.iconPath(icon)], "selected pointer uses same category");
       assert.equal(individualRequested.some((src) => src.includes("data/icons/places/")), false, "canvas never asks for individual pointer art even when it would already be loaded");
+      const tile = app.nearestEntryTileHtml({ type: "landmark", kind: icon === "beer" ? "pubs" : "churches", item: place, metres: 100 }, { cues: false });
+      assertShowsImage(tile, app.iconPath(icon), "Nearby uses the same category graphic as the pointer");
+      assert.ok(!tile.includes(painting), "Nearby never asks for the detail painting");
       assertShowsImage(app.landmarkEmoji(place), painting, "panel keeps the individual place painting");
     } finally {
       app.swapGlobalFunction("drawPngMapIcon", realPin);

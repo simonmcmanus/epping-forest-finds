@@ -221,7 +221,11 @@ test.describe("Location tap directions", () => {
     await open(page, "/nearby?show=pubs", { view: "auto", on: null });
     await page.waitForFunction(() => canGuideToPlaces());
     const depth = await page.evaluate(() => navDepth());
-    await page.locator('#inspectorBody [data-overview-type="landmark"]').filter({ hasText: PUB.name }).first().click();
+    const row = page.locator('#inspectorBody [data-overview-type="landmark"]').filter({ hasText: PUB.name }).first();
+    await expect(row.locator(".nearest-icon img")).toHaveAttribute("src", "data/icons/beer.png");
+    await expect(row.locator(".nearest-icon img")).toHaveAttribute("alt", "");
+    await expect(row).toContainText(PUB.name);
+    await row.click();
     await assertPicked(page, depth, false);
     await assertPubPointer(page);
     if (process.env.FF_NAV_PREVIEW) await page.screenshot({ path: testInfo.outputPath("auto-navigation.png") });

@@ -6920,16 +6920,9 @@ function markerItemIconSrc(type, item) {
     case "water":
       return iconPath("ponds");
     case "landmark": {
-      if (isPubCategory(item)) return iconPath("beer");
-      if (isCafeCategory(item)) return iconPath("cafe");
-      if (isShopCategory(item)) return iconPath("shop");
-      if (isTransportCategory(item)) {
-        const transportType = getTransportType(item);
-        if (transportType === "parking") return iconPath("landmark-parking");
-        if (transportType === "underground" || transportType === "national_rail") return `vector:${transportType}`;
-        return iconPath("bus");
-      }
-      const slug = placeIconSlug(item);
+      const slug = placePointerIconSlug(item);
+      if (slug === "underground") return "vector:underground";
+      if (slug === "national-rail") return "vector:national_rail";
       return (slug && iconPath(slug)) || iconPath("pin");
     }
     default:
@@ -8108,28 +8101,20 @@ function shouldDrawMapIcon(type, item, nearbyIconLookup) {
 }
 
 // One category graphic for a landmark pointer, whether unselected, emerging from a cluster,
-// or selected on the flat or raised 3D map. The individual's painting belongs in the panel/list,
+// or selected on the flat or raised 3D map. The individual's painting belongs in the selected panel,
 // and the actual 3D building is a separate model; neither is painted into the pointer's face.
 function drawLandmarkIcon(ctx, place, x, y, iconSize, motion = null) {
-  if (isPubCategory(place)) return drawPngMapIcon(ctx, iconPath("beer"), x, y, iconSize, motion);
-  if (isCafeCategory(place)) return drawPngMapIcon(ctx, iconPath("cafe"), x, y, iconSize, motion);
-  if (isShopCategory(place)) return drawPngMapIcon(ctx, iconPath("shop"), x, y, iconSize, motion);
-  if (isTransportCategory(place)) {
-    const transportType = getTransportType(place);
-    if (transportType === "underground") {
-      drawUndergroundRoundel(ctx, x, y, iconSize, motion);
-      return false;
-    }
-    if (transportType === "national_rail") {
-      drawNationalRailLogo(ctx, x, y, iconSize, motion);
-      return false;
-    }
-    if (transportType === "parking") return drawPngMapIcon(ctx, iconPath("landmark-parking"), x, y, iconSize, motion);
-    return drawPngMapIcon(ctx, iconPath("bus"), x, y, iconSize, motion);
+  const iconSlug = placePointerIconSlug(place);
+  if (iconSlug === "underground") {
+    drawUndergroundRoundel(ctx, x, y, iconSize, motion);
+    return false;
   }
-  const iconSlug = placeIconSlug(place);
+  if (iconSlug === "national-rail") {
+    drawNationalRailLogo(ctx, x, y, iconSize, motion);
+    return false;
+  }
   if (iconSlug) return drawPngMapIcon(ctx, iconPath(iconSlug), x, y, iconSize, motion);
-  return drawEmojiMapPin(ctx, landmarkTypeEmoji(place) || "📍", x, y, iconSize);
+  return drawEmojiMapPin(ctx, landmarkTypeEmoji(place), x, y, iconSize);
 }
 
 // The cone's outer radius in device pixels: the walking-scale metres, or on a town's map at least TOWN_RADAR_MIN_RADIUS_CSS_PX.

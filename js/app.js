@@ -6237,15 +6237,14 @@ function nearestEntryKey({ type, item }) {
 function nearestEntryTileHtml(entry, { index = 0, hideTypeLabel = false, href = "", cues = true } = {}) {
   const townTree = entry.type === "town-tree" ? entry.item : null;
   const name = nearestEntryName(entry);
-  // A place takes its icon from landmarkEmoji (placeIconSlug), the same
-  // resolver the map pin uses, so the two always agree. Only the types with
-  // no per-place artwork -- cows, trails, water -- are drawn from the kind.
+  // Nearby rows (including Places close by) use the map pointer’s category.
+  // The individual painting stays on the selected place header.
   const emoji = townTree
     ? appIconHtml(townTreeIconSlug(townTree.commonName, townTree.latinName), "app-icon tree-species-icon")
     : entry.type === "tree"
     ? (treeSpeciesIconHtml(entry.item.commonName, entry.item.latinName) || filterKindEmoji(entry.kind))
     : entry.type === "landmark"
-      ? landmarkEmoji(entry.item)
+      ? (appIconHtml(placePointerIconSlug(entry.item)) || landmarkTypeEmoji(entry.item) || appIconHtml("pin"))
       : (filterKindEmoji(entry.kind) || landmarkEmoji(entry.item));
   const key = nearestEntryKey(entry);
   const walkInfo = nearestWalkInfoHtml(entry.metres);
@@ -7048,7 +7047,7 @@ function outsideSearchAreaHtml(entries) {
   return `<div class="nearby-outside-area"><p class="empty">No ${escapeHtml(noun)} found nearby. ${escapeHtml(where)}</p>${button}</div>`;
 }
 
-// The icon used in lists, search results and the selected place's heading. Its own painting
+// The icon used in Search and the selected place's heading (not Nearby rows). Its own painting
 // wins here, while the map pointer consistently uses its category (the same placeIconSlug
 // resolver used for the fallback, including the specific archaeological/site glyphs).
 function landmarkEmoji(place) {
