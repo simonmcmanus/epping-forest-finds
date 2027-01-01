@@ -9199,23 +9199,24 @@ test.describe("The 3D Places map's recorded trees", () => {
       await page.mouse.move(width / 2, height * 0.3);
       await page.mouse.wheel(0, -400);
       await rest(page, (at) => !at.moving);
-      lone = await page.evaluate(() => placesMap3d.painted.filter((pin) => pin.items.length === 1 && pin.items[0].type === "town-tree").length);
+      lone = await page.evaluate(() => placesMap3d.painted.filter((pin) => pin.items.length === 1 && pin.itemType === "town-tree").length);
       ppu = await page.evaluate(() => placesMap3d.map.state.ppu);
     }
     expect(ppu).toBeGreaterThanOrEqual(140);
     // where each single tree with a pin is, and the drawn tree nearest to it: how far off, in metres, and how tall it is drawn
     const feet = await page.evaluate(() => {
       const drawn = placesMap3d.map.woods("walthamstow");
-      return placesMap3d.painted.filter((pin) => pin.items.length === 1 && pin.items[0].type === "town-tree").map(({ items }) => {
-        const { longitude, latitude } = items[0].item ?? items[0];
+      return placesMap3d.painted.filter((pin) => pin.items.length === 1 && pin.itemType === "town-tree").map(({ items }) => {
+        const { longitude, latitude, townTree } = items[0];
         const [x, y] = [(longitude - 0.035) * Math.cos((51.65 * Math.PI) / 180) * 1000, (51.64 - latitude) * 1000];
         const near = drawn.map((tree) => ({ off: Math.hypot(tree.from[0] - x, tree.from[1] - y) * 111.2, tall: tree.tall })).sort((a, b) => a.off - b.off)[0];
         // A station's platforms have taken the place of the trees right by it.
         const station = placesMap3d.map.spots().some((spot) => spot.id.startsWith("station-") && Math.hypot(spot.on[0] - x, spot.on[1] - y) * 111.2 < 60);
-        return { off: Math.round(near.off), tall: near.tall, station };
+        return { off: Math.round(near.off), tall: near.tall, station, townTree };
       });
     });
     expect(feet.length).toBeGreaterThanOrEqual(3);
+    expect(feet.every((foot) => foot.townTree === true), "each pin is a non-veteran town tree").toBe(true);
     expect(feet.filter((foot) => foot.off > 8 && !foot.station), JSON.stringify(feet.map((foot) => foot.off))).toEqual([]);
     expect(Math.min(...feet.map((foot) => foot.tall)), "each to be seen").toBeGreaterThan(8);
   });
