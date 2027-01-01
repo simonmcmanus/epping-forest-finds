@@ -8546,7 +8546,12 @@ for (const theme of ["light", "dark"]) {
       // With reduced motion, as the other still pictures are: nothing sways, so two runs draw the same frame.
       await openReal(page, "/places/loughton/restaurants/");
       await noStrip(page);
-      for (let taps = 0; taps < 6 && !(await page.evaluate(() => Boolean(state.clusterExpanded))); taps += 1) {
+      const pairExpanded = () => page.evaluate(() => {
+        const names = state.clusterExpanded?.items.map((item) => item.name) || [];
+        return names.length === 2 && names.includes("Bengal Spice") && names.some((name) => /Forest tandoori/.test(name));
+      });
+      // Larger groups can expand before their nested, co-located pair is spread.
+      for (let taps = 0; taps < 6 && !(await pairExpanded()); taps += 1) {
         const index = await page.evaluate(() => placesMap3d.painted.findIndex(({ items }) => items.some((item) => item.name === "Bengal Spice")));
         const [x, y] = (await pinsOf(page))[index].face;
         await (isMobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
@@ -9059,10 +9064,10 @@ test.describe("The Explore tab with the 3D map", () => {
   test("from a place on the raised town it goes to the forest, and Back is the place @desktop", async ({ page }) => {
     await open(page, "/places/loughton/");
     await expectTownPage(page, "loughton");
-    const slug = await page.evaluate(() => placesOf("loughton")[0].findSlug);
+    const { findSlug: slug, name: title } = await page.evaluate(() => placesOf("loughton")[0]);
     await goTo(page, `/find/${slug}/`);
     await expect(stage(page)).toHaveAttribute("data-mode", "place");
-    const title = await page.locator("#inspectorTitle").textContent();
+    await expect(page.locator("#inspectorTitle")).toHaveText(title);
     await tapExplore(page);
     expect((await calls(page)).at(-1)).toBe("leave");
     await page.goBack();
