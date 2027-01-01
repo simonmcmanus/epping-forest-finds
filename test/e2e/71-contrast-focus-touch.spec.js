@@ -66,7 +66,7 @@ test.describe("Touch targets and legend contrast", () => {
     const handle = page.locator("#inspectorDragHandle");
     const real = await page.evaluate(() => {
       const sheet = document.getElementById("inspector").getBoundingClientRect();
-      return Math.round(sheet.height / document.getElementById("inspector").offsetParent.getBoundingClientRect().height * 100);
+      return Math.round(sheet.height / window.innerHeight * 100);
     });
     const now = Number(await handle.getAttribute("aria-valuenow"));
     expect(Math.abs(now - real)).toBeLessThanOrEqual(1);

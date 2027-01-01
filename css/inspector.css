@@ -421,9 +421,9 @@
   --nav-bar-shadow-small: 0 1px 0 rgba(255, 255, 255, 0.9) inset, var(--inspector-shadow-small);
   --nav-ink: #545b63;
   display: grid;
-  /* Back (.nav-back) is the first cell. Its column is always reserved, enabled or not, so the four tabs
+  /* Back (.nav-back) is the first cell. Its column is always reserved, enabled or not, so the five tabs
      never move when Back appears or goes. */
-  grid-template-columns: 44px repeat(4, minmax(0, 1fr));
+  grid-template-columns: 44px repeat(5, minmax(0, 1fr));
   /* Radii nest: outer 24px less the 1px border less the 7px padding leaves 16px for the tabs and the
      shared highlight (--nav-tab-radius). The padding also feeds --nav-bar-h (css/base.css). */
   --nav-tab-radius: 16px;
@@ -740,6 +740,8 @@ button.search-screen-toggle {
 
 /* The tabs sit edge to edge, so the browser's default outline (2px out, dark blue) spills onto
    the next tab. Keep the keyboard ring inside its own tab instead. */
+a.nearby-toggle:focus-visible,
+a.explore-toggle:focus-visible,
 a.search-screen-toggle:focus-visible,
 a.settings-toggle:focus-visible {
   outline: 2px solid var(--nav);
@@ -899,17 +901,17 @@ button.settings-toggle.has-update::after {
 
 .inspector-actions .nav-label {
   /* Grows with the reader's text size only as far as the narrowest column has room for. */
-  font-size: min(0.6875rem, 3.25vw);
+  font-size: min(0.6875rem, 3vw);
   font-weight: 600;
   line-height: 1.3;
   letter-spacing: -0.05px;
   white-space: nowrap;
 }
 
-/* On the narrowest phones the Back column is narrower (26px) so the four tabs keep their room. */
-@media (max-width: 320px) {
+/* On narrow phones the Back column is narrower (26px) so the five tabs keep their room. */
+@media (max-width: 360px) {
   .inspector-actions {
-    grid-template-columns: 26px repeat(4, minmax(0, 1fr));
+    grid-template-columns: 26px repeat(5, minmax(0, 1fr));
   }
 
   .inspector-actions > .nav-back .nav-icon {
@@ -936,10 +938,16 @@ button.settings-toggle.has-update::after {
 
 }
 
+/* Community is the widest label; keep it within the 52–62px phone tab at enlarged text sizes. */
+@media (max-width: 430px) {
+  .inspector-actions #reportToggle .nav-label { font-size: min(0.65rem, 2.65vw); letter-spacing: -0.2px; }
+}
+
 /* Up to 340px the bold active label (Community) does not fit the roughly 60px tab at 0.6875rem, so the labels tighten. */
 @media (max-width: 340px) {
-  .inspector-actions .nav-label {
-    font-size: min(0.625rem, 3.25vw);
+  .inspector-actions .nav-label,
+  .inspector-actions #reportToggle .nav-label {
+    font-size: min(0.625rem, 3vw);
     letter-spacing: -0.6px;
   }
 }
@@ -990,7 +998,7 @@ button.settings-toggle.has-update::after {
 /* The points total (js/points-hud.js): a pill above the Community tab, a child of the nav card (not of the tab), with a small coin
    before the number. It is centred over the rightmost tab and straddles the card's top edge (14px above it, 6px in), so it floats
    in the space above the bar and stays clear of the icon (the icon starts about 15px below the card's top). It takes the nav
-   grid's fifth cell (the Community tab's own) as its containing block and centres itself on its middle (even when wider than the cell), so it is exact at every width,
+   grid's sixth cell (the Community tab's own) as its containing block and centres itself on its middle (even when wider than the cell), so it is exact at every width,
    gap and text size with no arithmetic. Absolutely positioned, so the tab, the icon and the bar keep their size. 20px high,
    a circle for one digit growing to a pill (growing both ways from the centre), a 1px ring, weight 900 at 0.77rem. A tap on the
    pill opens Community, as the tab does (js/points-hud.js). The ring sits under the number and the sparks above the pill body
@@ -998,7 +1006,7 @@ button.settings-toggle.has-update::after {
 .nav-points {
   position: absolute;
   top: -16px;
-  grid-column: 5 / 6;
+  grid-column: 6 / 7;
   grid-row: 1;
   left: 50%;
   width: max-content;
@@ -1042,6 +1050,26 @@ button.settings-toggle.has-update::after {
 .nav-points[data-long] .nav-points-body {
   padding: 0 var(--space-1);
   font-size: min(0.8rem, 13px);
+}
+
+/* Five primary tabs leave less room to either side of Community on narrow phones. Keep the
+   full number and the badge centred on its tab, with a smaller coin and tighter padding only here. */
+@media (max-width: 360px) {
+  .nav-points .nav-points-body {
+    padding: 0 calc(var(--space-1) / 2);
+    font-size: min(0.875rem, 14px);
+  }
+  .nav-points[data-long] .nav-points-body {
+    padding: 0 calc(var(--space-1) / 2);
+    font-size: min(0.72rem, 11.5px);
+  }
+  .nav-points-coin-slot,
+  .nav-points-coin-slot > *,
+  .nav-points-coin-slot img {
+    width: var(--space-3);
+    height: var(--space-3);
+  }
+  .nav-points-coin-slot { margin-right: calc(var(--space-1) / 2); }
 }
 
 /* Rests muted at zero (the Community screen's zero look); turns gold with the first point. */
@@ -6143,7 +6171,8 @@ body.town-choosing #consentBanner:not([data-question="location"]), body.town-cho
 }
 /* A notice above the strip (mapDataNoticeHtml, townNoticeHtml) already takes the body's top padding: nothing to cancel. */
 .town-notice + .town-tabs, #placeDataNote + .town-tabs { margin-top: 0; }
-.town-tabs + .filter-rail { margin-top: 0; }
+.town-tabs + .filter-rail,
+.town-notice + .filter-rail, #placeDataNote + .filter-rail { margin-top: 0; }
 .town-tabs:not(:has(+ .filter-rail)) { margin-bottom: var(--panel-pad-top); }
 .town-tab {
   flex: 1 1 0; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0 var(--space-3); text-align: center;

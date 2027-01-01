@@ -131,10 +131,9 @@ for (const [label, location, inForest] of [
 ]) {
   test.describe(`Community zoom ${label}`, () => {
     test.use({ geolocation: location, permissions: ["geolocation"] });
-    // Nearby with its panel open, and as the Explore tab leaves it, the panel folded (spec-data-rendering.md, "Explore
-    // folds a phone's panel"): a taller map, so the ring is framed closer.
+    // Nearby opens the panel directly: capture the initial framing and the result of its own re-tap.
     let nearbyFit;
-    let exploreFit;
+    let nearbyTapFit;
 
     // Back from Nearby to Community in the page, as the beforeEach does after its boot.
     const toCommunity = async (page) => {
@@ -159,7 +158,7 @@ for (const [label, location, inForest] of [
       await page.click("#nearbyToggle");
       await waitForUiToSettle(page);
       await waitForCameraIdle(page);
-      exploreFit = await readZoom(page);
+      nearbyTapFit = await readZoom(page);
       await page.click("#reportToggle");
       await waitForUiToSettle(page);
       await waitForCameraIdle(page);
@@ -186,7 +185,7 @@ for (const [label, location, inForest] of [
         await expect.poll(() => readPinsAndGestures(page)).toMatchObject({ gestureLive: false, grouping: false, pinch: false });
         await waitForCameraIdle(page);
         const after = await readZoom(page);
-        expectSameFit(after, exploreFit);
+        expectSameFit(after, nearbyTapFit);
         expect(after.minutes).toBe(start.minutes);
         if (inForest) await expectFollowing(page);
         else await expect(page.locator("#recentreMapButton")).toBeHidden();

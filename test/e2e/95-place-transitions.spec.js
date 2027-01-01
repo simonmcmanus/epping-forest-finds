@@ -45,7 +45,7 @@ test.describe("with motion", () => {
 
   test("opening a town from the Places list slides it in, and Back slides the list in again", async ({ page }) => {
     await OPEN(page, "/nearby");
-    await page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Places" }).click();
+    await page.locator("#exploreToggle").click();
     await openPlacesList(page);
     await expect(page.locator(".town-row").first()).toBeVisible();
     await waitForUiToSettle(page);
@@ -149,7 +149,7 @@ test.describe("with motion", () => {
 
   test("tapping Back right after opening a town settles on the list with nothing left sliding", async ({ page }) => {
     await OPEN(page, "/nearby");
-    await page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Places" }).click();
+    await page.locator("#exploreToggle").click();
     await openPlacesList(page);
     await expect(page.locator(".town-row").first()).toBeVisible();
     await waitForUiToSettle(page);
@@ -167,7 +167,7 @@ test.describe("with motion", () => {
 test.describe("with reduced motion", () => {
   test("a town opens and closes with no slide", async ({ page }) => {
     await OPEN(page, "/nearby");
-    await page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Places" }).click();
+    await page.locator("#exploreToggle").click();
     await openPlacesList(page);
     await expect(page.locator(".town-row").first()).toBeVisible();
     await waitForUiToSettle(page);

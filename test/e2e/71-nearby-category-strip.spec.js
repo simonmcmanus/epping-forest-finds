@@ -1591,22 +1591,22 @@ test.describe("Nearby category strip motion", () => {
     expect(await anchoring(page), "after a replaced move").toBe("auto");
   });
 
-  // The rail is not pinned. It scrolls away with the list, and nothing it paints (a shadow, a band) reaches up over the tab strip:
-  // iOS Safari painted a sticky rail's upward shadow over the tab labels' lower part.
-  test("scrolled, the rail moves up with the list and nothing covers the tab strip's full height while a card opens and closes", async ({ page }) => {
+  // The rail is not pinned. It scrolls away with the list, and nothing it paints (a shadow, a band) reaches up over the panel heading:
+  // iOS Safari painted a sticky rail's upward shadow over the heading.
+  test("scrolled, the rail moves up with the list and nothing covers the panel heading's full height while a card opens and closes", async ({ page }) => {
     const probe = () => page.evaluate(() => {
-      const strip = document.querySelector("#inspectorBody .town-tabs");
-      if (!strip) return { missing: true };
+      const heading = document.querySelector(".inspector-title-section");
+      if (!heading) return { missing: true };
       const scroller = document.querySelector(".inspector-scroll").getBoundingClientRect();
-      const box = strip.getBoundingClientRect();
+      const box = heading.getBoundingClientRect();
       const hits = [];
-      for (const tab of strip.querySelectorAll(".town-tab")) {
+      for (const tab of [heading]) {
         const t = tab.getBoundingClientRect();
         for (const f of [0.1, 0.3, 0.5, 0.7, 0.9]) {
           const y = t.top + t.height * f;
           if (y < scroller.top + 2 || y > scroller.bottom - 2) continue;
           const hit = document.elementFromPoint(t.left + t.width / 2, y);
-          hits.push({ f, ok: Boolean(hit && hit.closest(".town-tab") === tab), hit: hit ? hit.className : null });
+          hits.push({ f, ok: Boolean(hit && (hit.closest(".inspector-title-section") === tab || hit.closest("#inspectorDragHandle"))), hit: hit ? hit.className : null });
         }
       }
       return { height: box.height, hits, railTop: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().top - scroller.top };
@@ -1615,19 +1615,19 @@ test.describe("Nearby category strip motion", () => {
     await listAtTop(page);
     const rest = await probe();
     expect(await rail(page).evaluate((el) => getComputedStyle(el).position)).not.toBe("sticky");
-    expect(rest.missing, "the tab strip exists on this screen").toBeUndefined();
+    expect(rest.missing, "the panel heading exists on this screen").toBeUndefined();
     // WebKit coverage rests on the computed box-shadow check below: its hit test cannot see a painted shadow.
-    expect(rest.height, "the tab strip is whole").toBe(44);
-    // WebKit paints a box-shadow reaching up from the rail over the strip's lower part (Chromium stacks the strip above it, so the
+    expect(rest.height, "the panel heading is whole").toBeGreaterThan(0);
+    // WebKit paints a box-shadow reaching up from the rail over the heading's lower part (Chromium stacks the heading above it, so the
     // hit test alone cannot see it): the rail casts nothing and covers nothing outside its own box.
-    expect(await rail(page).evaluate((el) => getComputedStyle(el).boxShadow), "the rail casts no shadow over the tab strip").toBe("none");
+    expect(await rail(page).evaluate((el) => getComputedStyle(el).boxShadow), "the rail casts no shadow over the panel heading").toBe("none");
     for (const scrolled of [0, 10, 24, 40]) {
       await page.evaluate((y) => { document.querySelector(".inspector-scroll").scrollTop = y; }, scrolled);
       await waitForUiToSettle(page);
       const now = await probe();
-      expect(now.height).toBe(44);
-      expect(now.hits.length, "part of the strip is in view").toBeGreaterThan(0);
-      expect(now.hits.filter((h) => !h.ok), `scrolled ${scrolled}px: only the tab is on top across the strip's height`).toEqual([]);
+      expect(now.height).toBe(rest.height);
+      expect(now.hits.length, "part of the heading is in view").toBeGreaterThan(0);
+      expect(now.hits.filter((h) => !h.ok), `scrolled ${scrolled}px: only the heading or its intentional drag handle is on top`).toEqual([]);
       expect(now.railTop, `scrolled ${scrolled}px: the rail has moved up with the content`).toBeCloseTo(rest.railTop - scrolled, 0);
     }
     await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 10; });

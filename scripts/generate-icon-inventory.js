@@ -17,6 +17,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const webpSize = require("./lib/webp-size.js");
 
 const root = path.join(__dirname, "..");
 const catalogue = require("../design-system/icon-catalogue.js");
@@ -50,8 +51,9 @@ function walk(dir) {
   return out;
 }
 
-/** Pixel size of a PNG from its IHDR header; null for svg or anything else. */
+/** Pixel size of a PNG or an explicitly catalogued WebP; null for SVG. */
 function pngSize(rel) {
+  if (/\.webp$/i.test(rel)) return webpSize(fs.readFileSync(path.join(root, rel)));
   if (!/\.png$/i.test(rel)) return null;
   const fd = fs.openSync(path.join(root, rel), "r");
   try {

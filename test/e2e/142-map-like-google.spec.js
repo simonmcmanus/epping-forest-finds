@@ -75,7 +75,8 @@ const settled = async (page) => {
 
 test("on a walk, \"Back to the walk\" undoes a twist and frames the route again", async ({ page }) => {
   await openNearby(page);
-  await page.getByRole("link", { name: "Walks", exact: true }).first().click();
+  await page.locator("#exploreToggle").click();
+  await page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Walks", exact: true }).first().click();
   await page.waitForFunction(() => loadedWalks());
   await waitForUiToSettle(page);
   await page.locator(".walk-card[data-walk-id='save-the-forest']").first().click();
@@ -545,7 +546,8 @@ test("while a route is followed, the pointer button's corner is chosen a few tim
 
 for (const [name, open, pill] of [
   ["a walk", async (page) => {
-    await page.getByRole("link", { name: "Walks", exact: true }).first().click();
+    await page.locator("#exploreToggle").click();
+    await page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Walks", exact: true }).first().click();
     await page.waitForFunction(() => loadedWalks());
     await waitForUiToSettle(page);
     await page.locator(".walk-card[data-walk-id='save-the-forest']").first().click();

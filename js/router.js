@@ -469,7 +469,7 @@ function townTreeLinkHeld() {
 }
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
   document.addEventListener("click", (event) => {
-    if (!event.target.closest?.("#nearbyToggle, #inspectorBack, [data-forest-nearby]")) return;
+    if (!event.target.closest?.("#nearbyToggle, #exploreToggle, #inspectorBack, [data-forest-nearby]")) return;
     // A walk link still waiting (to hear whether walks are on, or for the walks) is dropped by a reader who goes back to Nearby.
     const { pathname } = window.location;
     if (walkIdFromPath(pathname)) {

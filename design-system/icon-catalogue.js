@@ -91,6 +91,7 @@
     { group: "source", test: "^data/icons/src/" },
     { group: "monarchs", test: "^data/icons/monarchs/" },
     { group: "trees", test: "^data/icons/(trees/|tree\\.png$|tree-dead\\.png$|oak\\.png$)" },
+    { group: "walks", test: "^data/icons/motion/walking-detail-sprite-v1\\.webp$" },
     { group: "walks", test: "^data/icons/(walk-badges/|walk-stops/|walk-stat-|walks-|walk-open-in-maps\\.png$|walk-share\\.png$|walk-start(?:-large)?\\.png$|difficulty-mountain\\.png$|did-you-know\\.png$|distance\\.png$|walking(?:-(?:small|large|far|detail))?\\.png$|boudica-hillforts\\.png$|pub-crawl\\.png$|royal-hunting-forest\\.png$|save-forest\\.png$|turpins-trail\\.png$)" },
     { group: "detail", test: "^data/icons/detail/" },
     { group: "status", test: "^data/icons/(badges/|coin/|community/warning-v1\\.png$|tick\\.png$|loading\\.png$)" },
@@ -103,8 +104,9 @@
     { group: "categories", test: "^data/icons/(art|beer|blue-plaques|cafe|campsite|celebreties|church|cow|crown|education|event|film|food|ghost|historic|history|legends|literature|medicine|nature|plaques|politics|ponds|restaurant|science|shop|social-history|stories|theatre|waymarked|wwII)\\.png$" },
   ];
 
-  // Image files outside data/icons that the inventory also covers (marketing icons are an independent surface, listed for reference).
+  // Explicit non-PNG motion atlas and separate marketing icons, listed for reference.
   const extraFiles = [
+    "data/icons/motion/walking-detail-sprite-v1.webp",
     "assets/home/favicon.png", "assets/home/apple-touch-icon.png", "assets/home/logo.png",
     "assets/home/next-to-tree.png",
     "assets/home/register.png", "assets/home/review-place.png", "assets/home/two-people.png", "assets/home/ledger.svg", "assets/home/mail.svg",
@@ -143,9 +145,12 @@
     { id: "nav-back", name: "Back", group: nav, size: "22 x 22", source: "app.html", marker: '<polyline points="14 4 7 11 14 18"/>',
       where: "The Back button at the left of the bottom bar (#inspectorBack): returns from a place, tree, walk or town to the list it came from.",
       svg: '<svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14 4 7 11 14 18"/></svg>' },
-    { id: "nav-nearby", name: "Explore (nav)", group: nav, size: "24 x 24", source: "app.html", marker: 'd="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"',
-      where: "The Explore button in the bottom bar (#nearbyToggle): places, trees and walks around you.",
+    { id: "nav-nearby", name: "Nearby (nav)", group: nav, size: "24 x 24", source: "app.html", marker: 'd="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"',
+      where: "The Nearby button in the bottom bar (#nearbyToggle): places, trees and walks around you.",
       svg: `<svg viewBox="0 0 24 24" ${lineAttrs}><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>` },
+    { id: "nav-explore", name: "Explore (nav)", group: nav, size: "24 x 24", source: "app.html", marker: 'd="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"',
+      where: "The Explore tab in the bottom bar (#exploreToggle): opens the whole forest map.",
+      svg: `<svg viewBox="0 0 24 24" ${lineAttrs}><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15m6-12v15"/></svg>` },
     { id: "nav-search", name: "Search (nav)", group: nav, size: "24 x 24", source: "app.html", marker: '<circle class="nav-fill" cx="10.5" cy="10.5" r="7"/>',
       where: "The Search tab in the bottom bar (#searchToggle): opens the search screen.",
       svg: `<svg viewBox="0 0 24 24" ${lineAttrs}><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>` },

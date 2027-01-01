@@ -1,7 +1,7 @@
 // @ts-check
 // Heading-up on a phone with location and compass (issue #60): opening Map setup and tapping Nearby straight
-// away, or after closing it, brings the tight nearby foraging framing back and it stays there. The tap folds the panel,
-// so that framing is the folded panel's (spec/spec-data-rendering.md, "Explore folds a phone's panel").
+// away, or after closing it, brings the tight nearby foraging framing back and it stays there. The dedicated
+// Nearby tab opens the panel, so the camera must fit its settled open footprint (not the folded Explore sheet).
 const { test, expect } = require("@playwright/test");
 const { setup, waitForUiToSettle, openMapSetup } = require("./helpers");
 
@@ -42,14 +42,23 @@ async function enterHeadingUpNearby(page) {
   return scale(page);
 }
 
-/** The tap's framing is the folded panel's own: fitting again, once the panel has come to rest, changes nothing. */
-async function expectFoldedFraming(page, label) {
-  await expect(page.locator("#inspector")).toHaveClass(/\bminimized\b/);
+/** The tap's framing is the open panel's own: fitting again, once the panel has come to rest, changes nothing. */
+async function expectOpenFraming(page, label, { setupStillOpen = false } = {}) {
+  // The second case deliberately calls the button behind the modal in JS, as a stress test.
+  // The actual dialog remains open and owns the filter route until dismissed.
+  if (setupStillOpen) {
+    await expect(page).toHaveURL(/\/nearby\/filter(?:\?.*)?$/);
+    await expect(page.locator("#onboardingOverlay")).toBeVisible();
+  } else {
+    await expect(page).toHaveURL(/\/nearby(?:\?.*)?$/);
+    await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
+  }
+  await expect(page.locator("#inspector")).not.toHaveClass(/\bminimized\b/);
   const landed = await scale(page);
   await page.evaluate(() => Promise.all(document.getElementById("inspector").getAnimations().map((animation) => animation.finished)));
   await page.evaluate(() => { resizeCanvas(); alignHeadingUpNavigationViewport({ force: true }); });
-  const folded = await scale(page);
-  expect(Math.abs(landed - folded) / folded, label).toBeLessThan(0.02);
+  const opened = await scale(page);
+  expect(Math.abs(landed - opened) / opened, label).toBeLessThan(0.02);
 }
 
 test("heading-up: returning to Nearby from Map setup re-fits the tight nearby zoom", async ({ page }) => {
@@ -63,7 +72,7 @@ test("heading-up: returning to Nearby from Map setup re-fits the tight nearby zo
   await page.click("#nearbyToggle");
   await waitForCameraStill(page);
 
-  await expectFoldedFraming(page, "Nearby zoom after Map setup fits the folded panel");
+  await expectOpenFraming(page, "Nearby zoom after Map setup fits the open panel");
 });
 
 test("heading-up: tapping Nearby straight after opening Map setup keeps the tight nearby zoom", async ({ page }) => {
@@ -74,5 +83,5 @@ test("heading-up: tapping Nearby straight after opening Map setup keeps the tigh
   await page.evaluate(() => document.getElementById("nearbyToggle").click());
   await waitForCameraStill(page);
 
-  await expectFoldedFraming(page, "Nearby zoom after a quick Map setup visit fits the folded panel");
+  await expectOpenFraming(page, "Nearby zoom after a quick Map setup visit fits the open panel", { setupStillOpen: true });
 });

@@ -65,7 +65,7 @@ test.describe("Bottom nav bar highlight and icon pulse", () => {
 
   test("holding a tab does not offer iOS's link preview: no callout, no selection, no touch context menu, still a real link", async ({ page }) => {
     await setup(page, "/nearby");
-    for (const id of ["#nearbyToggle", "#searchToggle", "#reportToggle", "#settingsToggle", "#inspectorBack"]) {
+    for (const id of ["#nearbyToggle", "#exploreToggle", "#searchToggle", "#reportToggle", "#settingsToggle", "#inspectorBack"]) {
       const style = await page.locator(id).evaluate((el) => {
         const css = getComputedStyle(el);
         return { callout: css.getPropertyValue("-webkit-touch-callout"), userSelect: css.userSelect, tap: css.getPropertyValue("-webkit-tap-highlight-color") };
@@ -165,7 +165,7 @@ test.describe("Bottom nav bar labels on the narrowest phones", () => {
           const box = tab.getBoundingClientRect();
           return { id: tab.id, overLeft: box.left - label.left, overRight: label.right - box.right };
         }));
-      expect(fits.length).toBe(4);
+      expect(fits.length).toBe(5);
       for (const fit of fits) {
         expect(fit.overLeft, `${fit.id} label left overflow`).toBeLessThanOrEqual(0.5);
         expect(fit.overRight, `${fit.id} label right overflow`).toBeLessThanOrEqual(0.5);

@@ -2,7 +2,7 @@
    bundle is built (layout.js), because none of it changes while the map is running. */
 import TOWNS from 'places-map:towns';
 import D from '../data/woods-and-rails.json';
-import STATION_SITES from '../data/station-sites.json';
+import STATION_SITES from '../data/station-sites.json' with { type: 'json' };
 import WATER from '../data/water.json';
 import RIVERS from '../data/rivers.json';
 import { MARKS, GREENS } from './monuments.js';

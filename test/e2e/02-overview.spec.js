@@ -32,6 +32,58 @@ async function firePinch(page, { startHalfGap, endHalfGap, step = 10 }) {
   }, { startHalfGap, endHalfGap, step });
 }
 
+test("mobile inspector and nav keep a common gap while the map stage differs from the viewport", async ({ page, baseURL }) => {
+  // Keep this geometry test local, including on a cold boot.
+  await page.context().route(/^https?:\/\//, route => new URL(route.request().url()).origin === new URL(baseURL).origin ? route.continue() : route.abort());
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setup(page);
+  await page.evaluate(() => navigateInApp("/find/the-hobo-club/"));
+  await expect(page.locator("#inspectorTitle")).toHaveText("The Hobo Club");
+  const fold = page.locator("#inspectorFold");
+  if (await fold.getAttribute("aria-expanded") === "true") await fold.click();
+  await expect(page.locator("#inspector")).toHaveClass(/minimized/);
+  const gap = () => page.evaluate(() => Math.round(
+    document.querySelector(".inspector-actions").getBoundingClientRect().top
+    - document.getElementById("inspector").getBoundingClientRect().bottom));
+  await expect.poll(gap).toBe(10);
+
+  // Model a map stage temporarily shorter than the layout viewport. A 42px
+  // difference must not add 42px of empty space above the fixed nav.
+  await page.locator(".map-stage").evaluate(stage => {
+    stage.style.height = "calc(100% - 42px)";
+  });
+  await expect.poll(() => page.evaluate(() => Math.round(innerHeight
+    - document.querySelector(".map-stage").getBoundingClientRect().height))).toBe(42);
+  await expect.poll(gap).toBe(10);
+
+  await fold.click();
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
+  await expect.poll(gap).toBe(10);
+  const handle = page.locator("#inspectorDragHandle");
+  await handle.focus();
+  await page.keyboard.press("Home");
+  await expect(handle).toHaveAttribute("aria-valuenow", "20");
+  await expect.poll(gap).toBe(10);
+  await page.keyboard.press("End");
+  await expect(handle).toHaveAttribute("aria-valuenow", "85");
+  await expect.poll(gap).toBe(10);
+
+  await page.locator("#searchToggle").click();
+  await page.evaluate(() => {
+    const height = visualViewport.height;
+    Object.defineProperty(visualViewport, "height", { get: () => height - 200, configurable: true });
+    visualViewport.dispatchEvent(new Event("resize"));
+  });
+  await expect.poll(gap).toBe(210);
+  await page.evaluate(() => {
+    delete visualViewport.height;
+    visualViewport.dispatchEvent(new Event("resize"));
+  });
+  await expect.poll(gap).toBe(10);
+  await page.setViewportSize({ width: 740, height: 390 });
+  await expect.poll(gap).toBe(10);
+});
+
 test.describe("Overview / Nearby screen", () => {
   test.beforeEach(async ({ page }) => {
     await page.route("**/api/community/overlay", (route) => route.abort("failed")); // pre-feature pixels: the overlay never lands, so no tree carries the cue
@@ -45,7 +97,7 @@ test.describe("Overview / Nearby screen", () => {
   test("labelled navigation stays readable and separate from the inspector panel at narrow widths", async ({ page }) => {
     await page.click("#settingsToggle");
     await expect(page.locator("#inspectorBack")).toBeVisible();
-    await expect(page.locator(".inspector-actions .nav-label")).toHaveText(["Explore", "Search", "Settings", "Community"]);
+    await expect(page.locator(".inspector-actions .nav-label")).toHaveText(["Nearby", "Explore", "Search", "Settings", "Community"]);
     await page.locator(".inspector-actions").evaluate(nav => nav.getAnimations({ subtree: true }).forEach(animation => animation.finish()));
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 844 });
@@ -67,7 +119,7 @@ test.describe("Overview / Nearby screen", () => {
             separate: (!i || buttons[i - 1].getBoundingClientRect().right <= box.left)
               && (navBox.bottom <= panel.top || navBox.top >= panel.bottom) };
         });
-      })).toEqual(Array(4).fill({ target: true, artwork: true, fits: true, separate: true }));
+      })).toEqual(Array(5).fill({ target: true, artwork: true, fits: true, separate: true }));
     }
   });
 
@@ -378,12 +430,12 @@ test.describe("Overview / Nearby screen", () => {
     await expect(page.locator("#reportToggle")).toBeVisible();
   });
 
-  test("nav buttons read left to right: back, nearby, search, settings, community", async ({ page }) => {
+  test("nav buttons read left to right: back, nearby, explore, search, settings, community", async ({ page }) => {
     const ids = await page.locator(".inspector-actions > a, .inspector-actions > button").evaluateAll((els) => els.map((el) => el.id));
-    expect(ids).toEqual(["inspectorBack", "nearbyToggle", "searchToggle", "settingsToggle", "reportToggle"]);
+    expect(ids).toEqual(["inspectorBack", "nearbyToggle", "exploreToggle", "searchToggle", "settingsToggle", "reportToggle"]);
   });
 
-  test("the four tabs stay put when Back is enabled or disabled, and the highlight stays on the active tab", async ({ page }) => {
+  test("the five tabs stay put when Back is enabled or disabled, and the highlight stays on the active tab", async ({ page }) => {
     const geometry = () => page.evaluate(() => {
       const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, width: r.width, height: r.height }; };
       const nav = document.querySelector(".inspector-actions");
@@ -413,7 +465,7 @@ test.describe("Overview / Nearby screen", () => {
   test("inactive nav tabs have no fill in dark mode", async ({ page }) => {
     await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
     const fills = await page.locator(".inspector-actions > a:not(.screen-active)").evaluateAll((tabs) => tabs.map((tab) => getComputedStyle(tab).backgroundColor));
-    expect(fills).toHaveLength(3);
+    expect(fills).toHaveLength(4);
     const none = await transparent(page);
     for (const fill of fills) expect(fill).toBe(none);
   });

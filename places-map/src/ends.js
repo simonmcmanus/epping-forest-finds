@@ -3,7 +3,7 @@
 import * as T from 'three';
 import { clamp, inPoly, lerp, smooth, xy } from './util.js';
 import { CAR, SHORT } from './constants.js';
-import STATION_SITES from '../data/station-sites.json';
+import STATION_SITES from '../data/station-sites.json' with { type: 'json' };
 
 /* how far past the edge a line is gone, in map units: [from far off, from close to] */
 const PAST_EDGE = [0.6, 0.3];

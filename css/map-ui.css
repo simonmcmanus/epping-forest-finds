@@ -124,20 +124,7 @@ a.nearest-item {
   object-fit: contain;
 }
 
-/* The walking artwork fills only ~23% x 39% of its square (the tree and category art fill ~85%), so on the
-   Everything tile the image is drawn larger than the icon box, centred on it, to read as big as its neighbours.
-   It is taken out of flow so the percentages resolve against the box: in flow the height followed the width and
-   dropped the figure below the title. */
-.nearest-item--everything .nearest-icon { position: relative; overflow: visible; }
-.nearest-item--everything .nearest-icon .app-icon,
-.inspector.nearby-overview .nearest-item--everything .nearest-icon .app-icon {
-  position: absolute;
-  left: -60%;
-  top: -60%;
-  width: 220%;
-  height: 220%;
-  max-width: none;
-}
+
 
 .nearest-name {
   flex: 1;
@@ -415,6 +402,8 @@ a.nearest-item {
   }
 
   .inspector {
+    /* Share the fixed viewport with the nav, even while the map stage is resizing. */
+    position: fixed;
     top: auto;
     left: 10px;
     right: 10px;
@@ -518,8 +507,8 @@ a.nearest-item {
   }
   /* A panel with no tabs (a place, a walk, Search) is as tall as its title. */
   /* :has(.inspector-body) leaves out the empty copy the camera measures the open sheet with (settledExpandedInspectorRect). */
-  .inspector.minimized:has(.inspector-body):not(:has(.town-tabs)) { height: auto; padding-bottom: var(--space-2); }
-  .inspector.minimized .inspector-body:not(:has(.town-tabs)) { display: none; }
+  .inspector:is(.minimized, html.places-folded-boot *):has(.inspector-body):not(:has(.town-tabs)) { height: auto; padding-bottom: var(--space-2); }
+  .inspector:is(.minimized, html.places-folded-boot *) .inspector-body:not(:has(.town-tabs)) { display: none; }
   /* A card asking over the panel stands above the folded one, so the tabs stay in reach. */
   body.town-choosing:has(.inspector.places-sheet.minimized) .consent-banner:not(#bootFailed) {
     bottom: calc(var(--nav-bar-h) + var(--safe-bottom) + var(--space-5) + var(--folded-h) + var(--space-3));

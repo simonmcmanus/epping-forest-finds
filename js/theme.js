@@ -119,6 +119,17 @@ var drawCommunityTab = function (tab, on) {
   try { kept = JSON.parse(window.localStorage.getItem("ff-features-v1")); } catch (e) {}
   var member = Boolean(kept && kept.community && (!kept.at || kept.v === 2));
   var parsed = new MutationObserver(function () {
+    var template = member && document.getElementById("explore-beta-tabs");
+    if (template && template.nextElementSibling && template.content.firstElementChild) {
+      if (!document.querySelector("#inspectorBody > .town-tabs")) {
+        var strip = template.content.cloneNode(true);
+        strip.querySelector("[data-town-tab=walks]").setAttribute("href", "/walks");
+        template.before(strip);
+      }
+      template.remove();
+      parsed.disconnect();
+      return;
+    }
     var served = member ? document.querySelector("#inspectorBody > .town-tabs") : document.getElementById("reportToggle");
     // It is whole once there is something after it. Not every page has tabs.
     if (served ? !served.nextElementSibling : !document.querySelector(".app + *")) return;

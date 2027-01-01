@@ -287,9 +287,11 @@ test.describe("town sheet and walks", () => {
       await gotoAndWaitForMap(page, address);
       await page.waitForFunction(() => loadedTowns());
       await waitForUiToSettle(page);
-      // Forest-wide Nearby: the app's title, with the shared section strip on its Nearby tab.
+      // Forest-wide Nearby has the app title and its own primary navigation, without redundant tabs.
       await expect(page.locator(SHEET_TITLE)).toHaveText("Epping Forest Finds");
-      await expect(page.locator("#inspectorBody [aria-current=page]").first()).toHaveText("Nearby");
+      await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
+      await expect(page.locator("#inspectorBody .town-tabs")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .filter-rail")).toBeVisible();
       await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(0);
     }
   });
@@ -1254,7 +1256,7 @@ test.describe("the towns page", () => {
       await gotoAndWaitForMap(page, "/nearby");
       await page.waitForFunction(() => loadedTowns());
       await waitForUiToSettle(page);
-      await page.locator("#inspector .town-tabs").getByRole("link", { name: "Places" }).click();
+      await page.locator("#exploreToggle").click();
       await expect(page).toHaveURL(/\/places\/$/);
       await openPlacesList(page);
       await page.locator("[data-forest-town='leytonstone']").first().click();

@@ -2,7 +2,7 @@
    It shows the whole forest, or one town raised by itself (`up`), and from either can go down into the app's own map
    (dive.js). Each is made when a screen asks for it, in
    short pieces, so the page never stops: a town's page does not make the forest behind it. */
-import STATION_SITES from '../data/station-sites.json';
+import STATION_SITES from '../data/station-sites.json' with { type: 'json' };
 import * as T from 'three';
 import { GUARD, extension, landOf, shownOf, windowOf, wrapped } from './patch.js';
 import SIZES from 'places-map:pictures';
@@ -905,7 +905,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const shaped = Promise.allSettled(tale.on ? W.marks.filter((m) => standsOverForest(m) && shapeSheet(m)).map((m) => art.load([shapeSheet(m)]).finally(changed)) : []);
     const rising = fromSouth(W);
     /* on the homepage nothing is shown before all of them are there */
-    art.queue(rising.flatMap((t) => W.marks.filter((m) => m.town === t).map((m) => m.id)), tale.on ? W.marks.length : undefined);
+    const overview = !tale.on && host.farPictures && size().w * size().dpr <= 2560 && size().h * size().dpr <= 2200;
+    art.queue(rising.flatMap((t) => W.marks.filter((m) => m.town === t).map((m) => m.id)), tale.on ? W.marks.length : undefined, overview);
     await base();
     for (const t of rising) await stand(t);
     await kit.rails.lay(null);
@@ -3322,6 +3323,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const [all1, town1] = [ppu / far, ppu / Math.max(framed, ppuOf(rests))];
     const rest = view.dist / to.dist;
     const near = { mark: [all1, all1 * rest], local: [town1, town1 * rest] };
+    const plannedGrain = host.farPictures ? grainOf() : 0;
     /* it has not come here from there, but simply is here */
     const leapt = !nearWas || Math.abs(Math.log(all1 / nearWas)) > 0.3;
     nearWas = all1;
@@ -3413,7 +3415,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const much = dive.clear ? (m.H * k) / 50 : m.H;
       stir = Math.max(stir, Math.abs(m.speed) * much * (dive.clear ? 0.2 : 1), Math.abs(goal - m.pop) * much);
       /* from near it is at its real size, or not far off that, in its real place */
-      m.size = lerp(normal, 1, e) * m.scale;
+      const give = m.bounce * clamp((m.speed * 0.045 * S.squash) / Math.max(size1, 0.02), -0.12 * S.squash, 0.16 * S.squash);
+      const shapeReady = !!m.solid && (m.fountain || !dive.on) && art.ready(shapeSheet(m));
+      m.size = stature.physicalSize(m, lerp(normal, 1, e) * m.scale, Math.max(m.pop, 0), give, shapeReady);
       /* A pub or church of a raised town makes way for the others with its town in view, and is on its real place from nearer. One whose two places
          are next to each other eases over */
       const home = apart ? m.side : m.local ? Math.max(e, smooth(1.25, 3, near.local[0])) : up ? 1 : Math.max(e, smooth(1.15, 1.9, near.mark[0]));
@@ -3450,7 +3454,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
           (m.anchor ||= [])[k] = m.q[k] - (m.hold.by[k] * tall + stepped[k]) * part;
         }
       }
-      const give = m.bounce * clamp((m.speed * 0.045 * S.squash) / Math.max(size1, 0.02), -0.12 * S.squash, 0.16 * S.squash);
       /* A street-anchored shape grows away from the road, just as a station grows away from its track.
          Use the same horizontal squash as shaped.pose so its front edge stays at the kerb through a spring.
          Keep the real pin unchanged; only its drawn centre and resting hit area move. */
@@ -3504,7 +3507,19 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       // Stand on the existing bridge deck wherever the engine has one; the
       // true station entrance is not pulled across or laid in the railway.
       const deck = STATION_SITES[m.id]?.grade === 'over-track' && !dive.on ? Math.max(0, kit.rails.bus(...m.q) || 0) : 0;
-      const shaped = !!m.solid && pose(m, (m.fountain || !dive.on) && art.ready(shapeSheet(m)), tale.on ? detailAt(ppu / far) : ppu, m.full * (m.roadward || 0), deck);
+      const shaped = !!m.solid && pose(m, shapeReady, tale.on ? detailAt(ppu / far) : ppu, m.full * (m.roadward || 0), deck);
+      if (!shaped && plannedGrain && SIZES[`far/${m.pic}`] && art.distant(m.pic) && m.pop > 0.003) {
+        const height = m.H * m.size * Math.max(m.pop, 1) * plannedGrain;
+        const normalLimit = SIZES[m.pic][1] * 1.1;
+        const { w, h } = size();
+        const at = pr(m.q[0], markHeight(m) + m.H * m.size / 2, m.q[1]);
+        const reach = height / size().dpr;
+        if (height > SIZES[`far/${m.pic}`][1] * 0.65 && at[0] > -reach && at[0] < w + reach && at[1] > -reach && at[1] < h + reach) {
+          // If a very large close picture is already needed, leave that to the existing
+          // enlarge pass instead of paying for both larger sizes.
+          if (height < normalLimit) art.normal(m.pic).then((yes) => yes && changed()).catch(ignore);
+        }
+      }
       /* about its painting, where they have not been put yet (its shape puts them about itself) */
       if (m.bushes && !shaped) {
         const y = -m.H * m.size * 0.012 * (1 - e);
@@ -5270,6 +5285,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         front: m.solid?.on ? frontOf(m) : null,
         /* drawn as a 3D shape, turned so many degrees from facing south, and the box that it takes on the screen, [left, top, right, foot] */
         shape: m.solid?.on ? { heading: Math.round((m.solid.heading * 180) / Math.PI), box: boxed(shapeBox(m).map(([x, y, z]) => pr(x, heightOf(m.town) + y, z))) } : null,
+        // For surveyed life-size landmarks, report the actual rendered model dimensions in metres.
+        ...(m.lifeSize && m.solid?.on ? { metres: [m.solid.shape.wide * m.solid.mesh.scale.x, m.solid.shape.deep * m.solid.mesh.scale.z, m.solid.shape.high * m.solid.mesh.scale.y].map((v) => v / METRE) } : {}),
         bushes: bushSpots(m),
         seen: !!m.mesh?.visible && groups[m.town.i].visible,
       })),
