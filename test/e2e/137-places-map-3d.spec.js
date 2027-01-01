@@ -810,9 +810,30 @@ const seeAllRound = async (page) => {
 // The phone's sensor, saying over and over how it is held, as a phone's does. `window.__beta` null: it says nothing.
 async function holdPhone(page, beta) {
   await page.evaluate((value) => {
+    // Observe the real spring passed to the renderer, without changing its readings or motion.
+    // Equal camera samples can otherwise report "settled" before a delayed sensor event arrives.
+    const map = placesMap3d.map;
+    if (window.__watchedSway !== map) {
+      const sway = map.sway;
+      map.sway = function (follow) {
+        return sway.call(this, (...args) => {
+          const reading = follow(...args);
+          window.__swayReading = reading;
+          return reading;
+        });
+      };
+      window.__watchedSway = map;
+      window.__swayReading = null;
+    }
     window.__beta = value;
-    window.__sensor ||= setInterval(() => window.__beta !== null && window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: null, beta: window.__beta, gamma: 0 })), 50);
+    const send = () => window.__beta !== null && window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: null, beta: window.__beta, gamma: 0 }));
+    window.__sensor ||= setInterval(send, 50);
+    send();
   }, beta);
+  if (beta !== null) await page.waitForFunction((value) => {
+    const reading = window.__swayReading;
+    return state.tiltBetaSensor === value && reading?.[1] === tiltLiftShare(value) && reading[2] === false;
+  }, beta, { timeout: 20_000 });
 }
 // How much of its depth the land keeps (1 is straight down on it), once the view has stopped going after the phone.
 async function looksDown(page) {
