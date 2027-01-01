@@ -1121,7 +1121,8 @@ function renderTownsIndexPage(appHtml, context) {
   const jsonLd = { "@context": "https://schema.org", "@type": "CollectionPage", name: titleTag, description, url: canonical, isPartOf: { "@type": "WebSite", name: SITE_NAME, url: `${SITE_ORIGIN}/` } };
   // No strip off beta. The inert template lets the early theme script show the real two-tab
   // strip before paint when a prior feature answer already says the reader is in the beta.
-  const tabs = `<template id="explore-beta-tabs">${require("../js/section-tabs.js").sectionTabsMarkup({ current: "places", hrefs: { places: "/places/", walks: "/walks" }, label: "Epping Forest sections", scope: "forest", walksAttrs: "data-all-walks", placesAttrs: "data-explore-forest", escape: escapeHtml })}</template>`;
+  // Leave Walks without an href until activation, so the public HTML contains no beta link.
+  const tabs = `<template id="explore-beta-tabs">${require("../js/section-tabs.js").sectionTabsMarkup({ current: "places", hrefs: { places: "/places/", walks: "/walks" }, label: "Epping Forest sections", scope: "forest", walksAttrs: "data-all-walks", placesAttrs: "data-explore-forest", escape: escapeHtml }).replace(' href="/walks"', "")}</template>`;
   const list = `<nav class="towns-index" aria-labelledby="townsIndexHeading"><h2 id="townsIndexHeading">Pick a place</h2><ul class="towns-index-list">${towns.map((town) =>
     `<li><a class="town-link" href="${escapeHtml(townPagePathFor(town.slug))}">${town.signpost ? `<span class="town-link-icon" aria-hidden="true">${rules.appIconHtml(town.signpost).replace("<img ", '<img width="28" height="28" ')}</span>` : ""}<span>${escapeHtml(town.name)}</span></a></li>`).join("")}</ul></nav>`;
   let html = withoutShellNoscript(appHtml);

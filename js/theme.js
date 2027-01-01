@@ -121,7 +121,11 @@ var drawCommunityTab = function (tab, on) {
   var parsed = new MutationObserver(function () {
     var template = member && document.getElementById("explore-beta-tabs");
     if (template && template.nextElementSibling && template.content.firstElementChild) {
-      if (!document.querySelector("#inspectorBody > .town-tabs")) template.before(template.content.cloneNode(true));
+      if (!document.querySelector("#inspectorBody > .town-tabs")) {
+        var strip = template.content.cloneNode(true);
+        strip.querySelector("[data-town-tab=walks]").setAttribute("href", "/walks");
+        template.before(strip);
+      }
       template.remove();
       parsed.disconnect();
       return;

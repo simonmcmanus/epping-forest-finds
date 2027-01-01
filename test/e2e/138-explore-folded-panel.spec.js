@@ -141,6 +141,7 @@ test("a returning beta member has the Places and Walks tabs on the served Explor
   await page.goto("/places/");
   await expect(tabs(page).getByRole("link")).toHaveText(["Places", "Walks"]);
   await expect(tabs(page).locator('[aria-current="page"]')).toHaveText("Places");
+  await expect(tabs(page).getByRole("link", { name: "Walks" })).toHaveAttribute("href", "/walks");
   await page.goto("/nearby");
   await expect(tabs(page)).toHaveCount(0);
 });
