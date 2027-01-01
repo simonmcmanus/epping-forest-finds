@@ -421,6 +421,26 @@ test.describe("Choosing your leaderboard name in Settings", () => {
     await expect(nameSection(page)).toBeHidden();
   });
 
+  test("a name refused while a sign-in check is still on its way ends signed out", async ({ page }) => {
+    const sent = await openName(page, { path: "/nearby", answer: () => json({ error: "no" }, 401) });
+    let refused = false;
+    let answerEarlier;
+    const held = new Promise((resolve) => { answerEarlier = resolve; });
+    // The check sent on opening Settings was asked while still signed in, and is answered only after the refusal.
+    await page.route("**/api/auth/me", async (route) => {
+      if (refused) return route.fulfill(json({ signedIn: false }));
+      await held;
+      await route.fulfill(json(SIGNED_IN));
+    });
+    await page.click("#settingsToggle");
+    await expect.poll(() => sent.length).toBeGreaterThan(0);
+    await expect(nameSection(page)).toBeHidden();
+    refused = true;
+    answerEarlier();
+    await expect(page.locator("#settingsSignIn")).toBeVisible();
+    await expect(nameSection(page)).toBeHidden();
+  });
+
   test("signing out in another tab removes the name", async ({ page }) => {
     await openName(page);
     await expect(nameField(page)).toHaveValue("Priya");

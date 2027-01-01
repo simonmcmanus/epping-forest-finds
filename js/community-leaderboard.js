@@ -39,9 +39,10 @@ function communityLeaderboardBodyHtml(state) {
 }
 
 // A 403 asks again what this account has; a 401 asks who is signed in (which may answer that the account was deleted).
+// A check already on its way was asked before the refusal and may still say signed in: it is waited for and asked anew.
 function communityAfterRefusal(status) {
   if (status === 403) communityRefreshFeatures();
-  if (status === 401) communityRefreshAccount().then(communityRepaintIfSignedOut, () => {});
+  if (status === 401) Promise.resolve(communityAccountInflight).catch(() => {}).then(communityRefreshAccount).then(communityRepaintIfSignedOut, () => {});
 }
 
 // Settings is redrawn only if the check found no one signed in: a redraw drops the notes under Your account.
