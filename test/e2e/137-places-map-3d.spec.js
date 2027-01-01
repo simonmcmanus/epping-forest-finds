@@ -7502,6 +7502,8 @@ test.describe("A town's page from its first paint", () => {
     }, force);
     await page.goto(path, { waitUntil: "commit" });
     await expect(page.locator("#inspector")).toBeVisible();
+    // The panel can be there before the first frame has been noted, and there is nothing to read until one has.
+    await page.waitForFunction(() => window.__frames.length > 0);
     return release;
   }
   const frames = (page) => page.evaluate(() => window.__frames.slice());
