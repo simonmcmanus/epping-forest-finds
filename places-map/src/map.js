@@ -2470,8 +2470,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const [c, n] = [Math.cos(v.yaw), Math.sin(v.yaw)];
     const [wide, deep] = [Math.hypot(c * w, n * d), Math.hypot(n * w, c * d)];
     up.shore ||= shore([up.poly], up.box);
-    /* On a phone a reader can deliberately explore the edge, while a majority of the weighted clear view still contains land. */
-    let least = LAND_SHARE * smooth(0, 1, over) * (phoneTownEdges() ? 0.65 : 1);
+    let least = LAND_SHARE * smooth(0, 1, over);
+    /* A phone's deliberate edge pan can show beyond the rim, but not leave the town in a thin corner of the clear view.
+       Limit the required share to what the town's own centre can supply at this scale (some towns are long and narrow). */
+    if (phoneTownEdges() && nextPan) {
+      const { x, z } = under0(rests);
+      least = Math.min(Math.max(0.56, least * 0.72), up.shore.share(x, z, wide, deep));
+    }
     /* a place that is open near the edge stays in the middle, and there is as much land in view as that leaves */
     if (visit) {
       if (told && !visit.free) return;
@@ -2537,7 +2542,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       out.x += ((x - out.x) * spare) / near2;
       out.z += ((z - out.z) * spare) / near2;
     }
-    if (up && over > 0) keepOver(v, out, over);
+    if (up && (over > 0 || (phoneTownEdges() && nextPan))) keepOver(v, out, over);
     out.x += v.x - x;
     out.z += v.z - z;
     const wide = up ? (up.box[2] - up.box[0]) / 2 : half[0];

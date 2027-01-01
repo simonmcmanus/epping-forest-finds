@@ -924,6 +924,18 @@ const panToTownEdge = async (page, slug, { tries = 4, requireHint = true } = {})
   }
   const after = await page.evaluate(() => placesMap3d.map.state.at);
   expect(Math.hypot(after[0] - before[0], after[1] - before[1]), "the overview has actually stayed panned").toBeGreaterThan(0.1);
+  const share = await page.evaluate(`(() => {
+    const ring = placesMap3d.map.state.land[0], [left, top, right, bottom] = (${clearPart})();
+    const stage = placesMapStage().getBoundingClientRect();
+    const edge = Math.min(bottom, document.getElementById("inspector").getBoundingClientRect().top - stage.y);
+    let inside = 0;
+    for (let x = 0; x < 24; x++) for (let y = 0; y < 16; y++) {
+      const at = [left + (x + 0.5) * (right - left) / 24, top + (y + 0.5) * (edge - top) / 16];
+      if ((${within})(at, ring)) inside++;
+    }
+    return inside / (24 * 16);
+  })()`);
+  expect(share, "a substantial part of the map still shows the current town").toBeGreaterThan(0.35);
   if (requireHint) await expect.poll(offered).toEqual([slug]);
   await touch.detach();
 };

@@ -1491,6 +1491,28 @@ html[data-arrival="wait"] { opacity: 0; }
 /* `inherit`: nothing of it where the map's stage is hidden */
 .places-next-town.is-there { opacity: 1; visibility: inherit; transition: opacity var(--motion-base) var(--ease-out); }
 .places-next-face { position: absolute; max-width: none; transition: transform var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out); }
+/* The mobile hint is a short two-line name and the same direction arrow, only when its edge is explored.
+   The full desktop station artwork remains unchanged. A disappearing mobile hint gives up its hit area immediately. */
+.places-next-town.is-compact:not(.is-there) { pointer-events: none; visibility: hidden; transition: none; }
+.places-next-compact {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 44px;
+  max-width: 67px;
+  padding: 4px 5px;
+  border: 1px solid var(--border-accent);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font: 700 12px/1.12 system-ui, sans-serif;
+  text-align: center;
+  white-space: normal;
+}
+.places-next-compact.is-single { max-width: none; white-space: nowrap; }
 .places-next-face.is-hot { opacity: 0; }
 .places-next-town:focus-visible { outline: 2px solid var(--border-accent); outline-offset: 2px; }
 .places-next-town:focus-visible .places-next-face { transform: scale(1.1); }

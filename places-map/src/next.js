@@ -318,13 +318,27 @@ export function nextMarkers({ stage, towns, stations, into, height, tops, depth,
     });
   }
   /* its name, with the station's sign on the side that the land is and the chevron on the other */
-  function paint(q, side, dark) {
-    const art = `${side},${dark}`;
+  function paint(q, side, dark, compact = false) {
+    const art = `${side},${dark},${compact}`;
     if (art === q.art) return;
     q.art = art;
     q.side = side;
-    for (const old of q.el.querySelectorAll('canvas')) old.remove();
-    for (const hot of [false, true]) {
+    q.compact = compact;
+    q.el.classList.toggle('is-compact', compact);
+    for (const old of q.el.querySelectorAll('canvas, .places-next-compact')) old.remove();
+    if (compact) {
+      /* Narrow map: a compact real text name, in at most two words per line, without a station emblem.
+         Keep the 44px button; only the visual name is smaller, so it fits a clear edge without covering places. */
+      const name = document.createElement('span');
+      name.className = 'places-next-compact';
+      name.classList.toggle('is-single', !q.t.name.includes(' '));
+      name.setAttribute('aria-hidden', 'true');
+      name.textContent = q.t.name;
+      name.style.left = `${side > 0 ? 0 : ARROW}px`;
+      q.el.append(name);
+      q.w = Math.ceil(name.getBoundingClientRect().width) + ARROW;
+      q.h = FINGER;
+    } else for (const hot of [false, true]) {
       const is = tag(q.t, -side, hot);
       const c = is.canvas;
       c.className = `places-next-face${hot ? ' is-hot' : ''}`;
@@ -408,7 +422,7 @@ export function nextMarkers({ stage, towns, stations, into, height, tops, depth,
         q.u[1] = (point[3] - point[1]) / far;
         /* those on a line have their places first, then the nearest; one that stands there keeps its turn */
         q.rank = Math.hypot(q.e[0] - mx, q.e[1] - my) - (q.n.line ? 1e5 : 0) - (q.there ? 40 : 0);
-        if (!q.art) paint(q, q.u[0] < -0.05 ? -1 : 1, dark);
+        if (!q.art || q.compact !== !!edge) paint(q, q.u[0] < -0.05 ? -1 : 1, dark, !!edge);
       }
       active.sort((p, q) => p.rank - q.rank);
       const placed = [];
@@ -421,7 +435,7 @@ export function nextMarkers({ stage, towns, stations, into, height, tops, depth,
           const dx = q.out ? q.e[0] + q.u[0] * REACH - q.x - q.w / 2 : q.u[0];
           const dy = q.out ? q.e[1] + q.u[1] * REACH - q.y - q.h / 2 : q.u[1];
           const way = dx / (Math.hypot(dx, dy) || 1);
-          paint(q, way < -0.2 ? -1 : way > 0.2 ? 1 : q.side, dark);
+          paint(q, way < -0.2 ? -1 : way > 0.2 ? 1 : q.side, dark, !!edge);
           q.el.style.transform = `translate(${Math.round(q.x)}px, ${Math.round(q.y)}px)`;
           q.arrow.style.transform = `rotate(${Math.round((Math.atan2(dy, dx) * 180) / Math.PI)}deg)`;
         }
