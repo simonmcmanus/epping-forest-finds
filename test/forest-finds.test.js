@@ -18138,6 +18138,7 @@ test("openInMapsHtml is an icon-only control with an accessible name", () => {
 
 test("nearbyWithinWalkHtml renders a Nearby-list-styled card carrying the exact coordinates it should browse, and is empty without coordinates or nearby locations", () => {
   const html = app.nearbyWithinWalkHtml(51.65, 0.05);
+  assertHasElement(html, 'button.nearest-item--everything img[src="data/icons/walking-detail.png"]', "the natural figure is reserved for this Everything card");
   assertHasElement(html, 'li > button.nearest-item[data-action="walk-radius"][data-lat="51.65"][data-lon="0.05"]');
   assertShowsText(html, `within ${app.state.walkingDistanceMinutes} min walk`, "copy names the reader's own walking radius, not a fixed 15");
   assertLacksElement(html, ".detail-map-link", "shares the Nearby list's own card styling, not the unrelated pill");

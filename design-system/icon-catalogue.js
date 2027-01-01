@@ -91,6 +91,7 @@
     { group: "source", test: "^data/icons/src/" },
     { group: "monarchs", test: "^data/icons/monarchs/" },
     { group: "trees", test: "^data/icons/(trees/|tree\\.png$|tree-dead\\.png$|oak\\.png$)" },
+    { group: "walks", test: "^data/icons/motion/walking-detail-sprite-v1\\.webp$" },
     { group: "walks", test: "^data/icons/(walk-badges/|walk-stops/|walk-stat-|walks-|walk-open-in-maps\\.png$|walk-share\\.png$|walk-start(?:-large)?\\.png$|difficulty-mountain\\.png$|did-you-know\\.png$|distance\\.png$|walking(?:-(?:small|large|far|detail))?\\.png$|boudica-hillforts\\.png$|pub-crawl\\.png$|royal-hunting-forest\\.png$|save-forest\\.png$|turpins-trail\\.png$)" },
     { group: "detail", test: "^data/icons/detail/" },
     { group: "status", test: "^data/icons/(badges/|coin/|community/warning-v1\\.png$|tick\\.png$|loading\\.png$)" },
@@ -103,8 +104,9 @@
     { group: "categories", test: "^data/icons/(art|beer|blue-plaques|cafe|campsite|celebreties|church|cow|crown|education|event|film|food|ghost|historic|history|legends|literature|medicine|nature|plaques|politics|ponds|restaurant|science|shop|social-history|stories|theatre|waymarked|wwII)\\.png$" },
   ];
 
-  // Image files outside data/icons that the inventory also covers (marketing icons are an independent surface, listed for reference).
+  // Explicit non-PNG motion atlas and separate marketing icons, listed for reference.
   const extraFiles = [
+    "data/icons/motion/walking-detail-sprite-v1.webp",
     "assets/home/favicon.png", "assets/home/apple-touch-icon.png", "assets/home/logo.png",
     "assets/home/next-to-tree.png",
     "assets/home/register.png", "assets/home/review-place.png", "assets/home/two-people.png", "assets/home/ledger.svg", "assets/home/mail.svg",
