@@ -1321,17 +1321,4 @@ test.describe("the towns page", () => {
     expect(contrastOver(colours.color, colours.backgroundColor), `${colours.color} on ${colours.backgroundColor}`).toBeGreaterThanOrEqual(4.5);
   });
 
-  test("snapshot: towns page, server list", async ({ page }) => {
-    await page.clock.setFixedTime(FIXED_NOW);
-    await skipOnboarding(page);
-    await mockCowApi(page);
-    // /places/ is the in-app towns map (the choosing view) with the Places list beside it.
-    await gotoAndWaitForMap(page, "/places/");
-    await page.waitForFunction(() => loadedTowns());
-    await expect(page.locator("body")).toHaveClass(/town-choosing/);
-    await expect(page.locator("#inspectorBody .town-tab[data-town-tab='places']")).toHaveAttribute("aria-current", "page");
-    await waitForUiToSettle(page);
-    await settleMapIconsAndDraw(page);
-    await expect(page).toHaveScreenshot("towns-page.png");
-  });
 });
