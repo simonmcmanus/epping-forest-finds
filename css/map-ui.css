@@ -715,8 +715,7 @@ a.nearest-item {
 }
 
 .north-dial { stroke: currentColor; stroke-width: 1; opacity: 0.42; }
-.north-tip { fill: #b9483d; }
-:root[data-theme="dark"] .north-tip { fill: #ef796a; }
+.north-tip { fill: var(--compass-north); }
 .south-tip { fill: currentColor; opacity: 0.50; }
 .north-letter {
   fill: currentColor;
@@ -1502,7 +1501,7 @@ html[data-arrival="wait"] { opacity: 0; }
   width: max-content;
   min-width: 44px;
   max-width: 67px;
-  padding: 4px 5px;
+  padding: var(--space-1);
   border: 1px solid var(--border-accent);
   border-radius: 12px;
   background: var(--surface);
