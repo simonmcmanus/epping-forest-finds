@@ -5,6 +5,7 @@
 import { S } from './settings.js';
 import { clamp, lerp, smooth } from './util.js';
 import { METRE } from './plan.js';
+import STATION_SITES from '../data/station-sites.json';
 
 /* all of its size with the forest in view, `at` of it with a town, and less from nearer still: `by` 1 would keep it as large
    on the screen as it is, and 0 as large on the land */
@@ -79,6 +80,21 @@ export function measuredSize(m, usual, ppu, scale = m.scale ?? 1) {
   // Keep the residential estate’s actual relative footprints.
   if (m.k === 'tower') return real * lerp(1.25, 1, smooth(8.5, 36, ppu));
   return lerp(Math.max(usual, real * lerp(2.25, 1, near)), real, near);
+}
+
+/* A surveyed building that must never be enlarged. Cap the final rendered size, after the
+   overview/story, hover and opening spring have chosen theirs. The surveyed geometry is in
+   the bundle, so even the first frame before buildings.json arrives obeys the same limit.
+   While its atlas is late, the painting must fit the same physical width and height. */
+export function physicalSize(m, usual, pop, give, shaped) {
+  if (!m.lifeSize || !(pop > 0)) return usual;
+  const site = STATION_SITES[m.id];
+  if (!site) return usual;
+  const shape = m.outline?.shape;
+  const bound = shaped && shape
+    ? Math.min(site.widthMetres / shape.wide, site.depthMetres / shape.deep, site.illustrativeHeightMetres / shape.high) / (m.H * (shape.size ?? SHAPE_SIZE))
+    : Math.min(site.widthMetres / m.W, site.illustrativeHeightMetres / m.H);
+  return Math.min(usual, bound * METRE / (pop * (1 + Math.abs(give))));
 }
 
 /* The six towers should read as an estate skyline even when the town is

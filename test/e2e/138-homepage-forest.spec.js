@@ -158,6 +158,7 @@ test.describe("the homepage's 3D forest", () => {
       return Object.fromEntries([["historic-bancrofts-school", "church-all-saints"], ["station-loughton", "church-loughton"]].map(([id, by]) => {
         const [m, church] = [id, by].map((name) => all.find((v) => v.id === name));
         const tall = church.at[1] - church.top[1];
+        if (id === "station-loughton" && m.metres) window.__stationMetres = m.metres;
         const { box: [left, top, right, foot] } = m.shape || { box: [0, 0, 0, 0] };
         return [id, m.shape && m.pop > 0.98 ? [right - left, foot - top, (left + right) / 2 - church.at[0], foot - church.at[1]].map((v) => v / tall) : "not there"];
       }));
@@ -165,12 +166,19 @@ test.describe("the homepage's 3D forest", () => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await forest(page, { size, insets });
     const first = await seen();
+    const checkStationSize = async () => {
+      const metres = await page.evaluate(() => window.__stationMetres);
+      metres.forEach((m, i) => expect(m).toBeLessThanOrEqual([32.25, 44.25, 10.5][i] + .02));
+    };
+    await checkStationSize();
     await waitForFrames(page, 60);
     const home = await seen();
+    await checkStationSize();
     await forest(page, { size, insets, app: true });
     await expect.poll(async () => Object.values(await seen()).includes("not there"), { timeout: 40_000 }).toBe(false);
     await waitForFrames(page, 60);
     const app = await seen();
+    await checkStationSize();
     for (const [when, is] of /** @type {const} */ ([["in the first frame", first], ["at rest", home]])) for (const [id, own] of Object.entries(app)) {
       expect(is[id], `${id} ${when}`).not.toBe("not there");
       own.forEach((v, i) => expect(Math.abs(is[id][i] - v), `${id} ${when}: ${["its width", "its height", "how far to its side", "how far up"][i]}, ${is[id]} and in the app ${own}`).toBeLessThan(0.2));

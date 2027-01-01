@@ -1487,25 +1487,37 @@ test.describe("The 3D Places map, real engine", () => {
     await expect.poll(() => page.evaluate(() => Boolean(window.__shadowed))).toBe(true);
   });
 
-  test("Loughton station stands as its shape over the whole forest without any town's shapes being asked for", async ({ page }) => {
+  test("Loughton station never exceeds its surveyed shape throughout the forest, town and closer zooms @desktop", async ({ page }) => {
+    test.setTimeout(120_000);
     const asked = [];
     page.on("request", (request) => { if (request.url().includes("/places-map/shapes/")) asked.push(new URL(request.url()).pathname); });
-    await openReal(page, "/places/");
-    await expect.poll(() => page.evaluate(() => Boolean(placesMap3d.map.spots().find((spot) => spot.id === "station-loughton")?.shape))).toBe(true);
+    const limit = [32.25, 44.25, 10.5];
+    const measure = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "station-loughton")?.metres);
+    const check = async (exact = false) => {
+      await expect.poll(measure).not.toBeUndefined();
+      (await measure()).forEach((m, i) => {
+        expect(m).toBeGreaterThan(0);
+        expect(m).toBeLessThanOrEqual(limit[i] + .02);
+        if (exact) expect(Math.abs(m - limit[i])).toBeLessThan(.02);
+      });
+    };
+    await openReal(page, "/places/", { drawn: true });
     expect(asked).toEqual([]);
-    const width = () => page.evaluate(() => {
-      const box = placesMap3d.map.spots().find((spot) => spot.id === "station-loughton").shape.box;
-      return box[2] - box[0];
-    });
-    const distant = await width();
+    await check();
+    await goTo(page, "/places/loughton/");
+    await settled(page, "/places/loughton/");
+    await check(true);
+    for (let i = 0; i < 4; i++) {
+      await page.evaluate(() => placesMap3d.map.nearer([[0.05515, 51.6416]]));
+      await expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving)).toBe(false);
+      await check(true);
+    }
     const owner = require("../../data/places-map/buildings.json");
     await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: {
-      ...owner, buildings: owner.buildings.map((row) => row.id === "station-loughton" ? { ...row, overviewScale: 1 } : row),
+      ...owner, buildings: owner.buildings.map((row) => row.id === "station-loughton" ? { ...row, overviewScale: 5, scale: 5 } : row),
     } }));
-    await openReal(page, "/places/");
-    await expect.poll(() => page.evaluate(() => Boolean(placesMap3d.map.spots().find((spot) => spot.id === "station-loughton")?.shape))).toBe(true);
-    expect(distant / await width()).toBeGreaterThan(0.4);
-    expect(distant / await width()).toBeLessThan(0.65);
+    await openReal(page, "/places/", { drawn: true });
+    await check();
   });
 
   test("on a place's own page its building keeps the size it has among the others, and the camera comes nearer, so that it does not spread over the road", async ({ page }) => {
