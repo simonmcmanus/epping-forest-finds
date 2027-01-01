@@ -7868,7 +7868,7 @@ test.describe("A town's page when the app takes it over", () => {
     expect(first.tabs.says).toBe("AboutNearby");
     expect(first["open tab"].says).toBe("About");
     expect(first.numbers.says).toMatch(/^[1-9][\d,]* notable trees[1-9]\d* pubs/);
-    expect(first.bar.says).toBe("Explore Search Settings Feedback");
+    expect(first.bar.says).toBe("Nearby Explore Search Settings Feedback");
   });
 
   test("a member of the beta has Community in the bar and the Walks tab from the first frame, too @desktop", async ({ page }) => {
@@ -7877,7 +7877,7 @@ test.describe("A town's page when the app takes it over", () => {
     await waitForFrames(page, 20);
     const { first, changed } = await seen();
     expect(first.tabs.says).toBe("AboutNearbyWalks");
-    expect(first.bar.says).toBe("Explore Search Settings Community");
+    expect(first.bar.says).toBe("Nearby Explore Search Settings Community");
     // Among the numbers a member has that of the walks too, and it comes with the walks.
     expect(changed.filter((at) => at.name !== "numbers")).toEqual([]);
     await expect(page.getByRole("link", { name: "Walks", exact: true })).toHaveAttribute("href", "/places/loughton/walks/");
