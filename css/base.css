@@ -38,7 +38,16 @@
   --motion-entrance: 1600ms; --motion-stagger: 60ms;
   /* The town entrances (js/town-entrance.js). */
   --motion-town-entrance: 1.5s;
+  /* The land of the 3D Places map while its forest is on the way: the light going over it once, and its trees breathing. */
+  --motion-waking: 2.6s;
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1); --ease-in-out: cubic-bezier(0.45, 0, 0.2, 1);
+  /* The still picture of the 3D Places map (js/places-map.js), timed by eye: coming up over the forest, going off it, covering the
+     one before, and a town springing up. */
+  --motion-still-up: 760ms; --motion-still-off: 420ms; --motion-still-seen: 110ms; --motion-still-town: 560ms;
+  --ease-still-up: cubic-bezier(0.22, 0.8, 0.3, 1); --ease-still-off: cubic-bezier(0.5, 0, 0.2, 1);
+  --ease-still-settle: ease-in-out; /* the forest's last step into rest */
+  --ease-still-shift: ease-out; /* the picture moving with the panel */
+  --ease-clump-sink: ease-in; /* the small trees of the wait going into the ground */
   /* System-bar insets. Android WebView older than 140 reports env() as 0 under edge-to-edge, so
      the Capacitor shell's injected --safe-area-inset-* values are taken when they are larger. */
   --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
@@ -85,6 +94,9 @@
   --current-ink: #806100;
   --current-soft: #fff8e7;
   --status-error: #b34733;
+  /* Transport's own colours, as the 3D map paints them: the Central line and London buses red, the Overground orange. */
+  --line-central: #dc241f; --line-overground: #ee7c10; --bus-red: #dc241f; --bus-red-ink: #ffffff;
+  --roundel-bar: #0019a8;
   --paper: #e7e5e1;
   --panel: #ffffff;
   --forest: #4f8b62;
@@ -102,6 +114,10 @@
      as the verified green, so the two rings read as a pair. */
   --reported-amber-rgb: 214, 138, 12;
   --reported-amber: rgb(var(--reported-amber-rgb));
+  /* The blue of the reader: their dot on the 2D map, "You" on the 3D town and the arrow towards them when they are off the view.
+     The canvases read the channels (youBlueRgb, js/renderer.js). */
+  --you-blue-rgb: 31, 94, 255;
+  --you-blue: rgb(var(--you-blue-rgb));
   /* Deliberately separate from --c-reward (the reward gold): this one mirrors the map's "Reported wrong" marker, so
      retuning the reward colour must never shift it. */
   /* The row tile: a Nearby row (.nearest-item) and a Your Finds row (.community-log-item) share these, so
@@ -239,6 +255,8 @@
    dark-only rules sit at the end of each stylesheet. */
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --you-blue-rgb: 112, 163, 255;
+  --you-blue: rgb(var(--you-blue-rgb));
   --ink: #e9ecef;
   --muted: #a9b0b8;
   --line: #3b434c;
@@ -516,7 +534,7 @@ canvas {
 }
 
 /* The first /places/ open (js/town-sheet.js townsPageLoadReveal): the canvas fades up while the camera eases in from a slightly wider frame. */
-.map-stage.towns-load-in canvas {
+.map-stage.towns-load-in > canvas {
   animation: towns-load-fade-in calc(var(--motion-slow) * 2) var(--ease-out) both;
 }
 @keyframes towns-load-fade-in {
@@ -528,7 +546,7 @@ canvas {
   .map-stage::after {
     transition: none;
   }
-  .map-stage.towns-load-in canvas {
+  .map-stage.towns-load-in > canvas {
     animation: none;
   }
 }
@@ -553,12 +571,16 @@ canvas.dragging {
   background: var(--panel);
   border: 1px solid var(--edge-hairline);
   box-shadow: var(--shadow);
+}
+
+/* Not the panel: it is solid, so a blur behind it shows nothing, and iOS works one out anew for every frame of the map's canvas. */
+.legend {
   backdrop-filter: blur(12px);
 }
 
 /* Android WebView re-blurs everything behind a backdrop-filter on every canvas frame, which costs
    more than the effect is worth on mid-range phones. The panels are already near-opaque. */
-html.native-android :is(.inspector, .inspector-actions, .update-banner,
+html.native-android :is(.inspector-actions, .update-banner,
   .compass-calibration-banner-card, .onboarding-overlay) {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;

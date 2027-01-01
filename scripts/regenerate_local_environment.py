@@ -1,13 +1,15 @@
 import argparse
 import json
 import os
+import sys
 import urllib.request
 import urllib.parse
 import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
 
-from environment_data import write_environment_files
+from environment_data import environment_feature, is_building, write_environment_files
+from geojson_format import write_feature_lines
 
 ROOT = Path.cwd()
 DATA = ROOT / "data"
@@ -142,12 +144,89 @@ def way_properties(key, osm_type, element, tags, feature_type):
     }
 
 
+# The area both queries ask for (data/local-environment*.overpassql): south, west, north, east.
+QUERY_BBOX = (51.545, -0.035, 51.745, 0.145)
+
+
+def in_query_area(ring):
+    south, west, north, east = QUERY_BBOX
+    return any(west <= lon <= east and south <= lat <= north for lon, lat in ring)
+
+
+def relation_features(elements, seen):
+    """Features of the multipolygon relations in an Overpass response whose ids are not in `seen`.
+
+    Features come only from relation elements. Member ways and nodes in the response are lookup
+    tables for ring assembly and are never emitted.
+    """
+    ways_by_id = {e["id"]: e for e in elements if e.get("type") == "way"}
+    nodes_by_id = {e["id"]: [e["lon"], e["lat"]] for e in elements
+                   if e.get("type") == "node"
+                   and isinstance(e.get("lon"), (int, float)) and isinstance(e.get("lat"), (int, float))}
+    features = []
+    for element in elements:
+        if element.get("type") != "relation":
+            continue
+        tags = element.get("tags") or {}
+        if tags.get("type") != "multipolygon":
+            continue
+        feature_type = classify_feature(tags)
+        for index, polygon in enumerate(multipolygon_polygons(element, ways_by_id, nodes_by_id)):
+            key = f"relation/{element.get('id')}"
+            if index:
+                key = f"{key}/{index}"
+            if key in seen:
+                continue
+            seen.add(key)
+            features.append({
+                "type": "Feature",
+                "id": key,
+                "geometry": {"type": "Polygon", "coordinates": polygon},
+                "properties": way_properties(key, "relation", element, tags, feature_type),
+            })
+    return features
+
+
+def add_relations(input_file):
+    """Add the relations of an Overpass JSON file to the environment file that is there.
+
+    The header and the features already there stay as they are. Left out: a relation that is
+    there already, one whose outline is there as a way (the same area twice) and one with no
+    point of its outline in the queried area.
+    """
+    data = json.loads(GEOJSON_PATH.read_text(encoding="utf-8"))
+    elements = json.loads(Path(input_file).read_text(encoding="utf-8")).get("elements", [])
+    present = {f.get("id") for f in data["features"]}
+    there_as_way = {
+        f"relation/{e.get('id')}" for e in elements if e.get("type") == "relation"
+        for m in e.get("members") or []
+        if m.get("role") == "outer" and f"way/{m.get('ref')}" in present
+    }
+    added = [
+        environment_feature(f) for f in relation_features(elements, set(present))
+        if not is_building(f)
+        and f"relation/{f['properties']['osmId']}" not in there_as_way
+        and in_query_area(f["geometry"]["coordinates"][0])
+    ]
+    header = {key: value for key, value in data.items() if key != "features"}
+    write_feature_lines(GEOJSON_PATH, {**header, "features": data["features"] + added})
+    print(f"Added {len(added)} relation features to {GEOJSON_PATH.name}")
+
+
 _parser = argparse.ArgumentParser()
 _parser.add_argument("--input-ways", default=os.environ.get("OVERPASS_INPUT_WAYS_JSON"),
                      help="read this Overpass JSON file for the way query instead of calling Overpass")
 _parser.add_argument("--input-relations", default=os.environ.get("OVERPASS_INPUT_RELATIONS_JSON"),
                      help="read this Overpass JSON file for the relation query instead of calling Overpass")
+
+
+_parser.add_argument("--add-relations", metavar="FILE",
+                     help="add the relations of this Overpass JSON file to the data as it is; no way query, nothing fetched")
 _args = _parser.parse_args()
+
+if _args.add_relations:
+    add_relations(_args.add_relations)
+    sys.exit(0)
 
 
 def fetch_overpass(query_path, input_file):
@@ -284,33 +363,7 @@ for element in parsed.get("elements", []):
         },
     })
 
-# Relations: features come only from relation elements. Member ways and nodes in this response
-# are lookup tables for ring assembly and are never emitted.
-_relation_elements = parsed_relations.get("elements", [])
-_ways_by_id = {e["id"]: e for e in _relation_elements if e.get("type") == "way"}
-_nodes_by_id = {e["id"]: [e["lon"], e["lat"]] for e in _relation_elements
-                if e.get("type") == "node"
-                and isinstance(e.get("lon"), (int, float)) and isinstance(e.get("lat"), (int, float))}
-for element in _relation_elements:
-    if element.get("type") != "relation":
-        continue
-    tags = element.get("tags") or {}
-    if tags.get("type") != "multipolygon":
-        continue
-    feature_type = classify_feature(tags)
-    for index, polygon in enumerate(multipolygon_polygons(element, _ways_by_id, _nodes_by_id)):
-        key = f"relation/{element.get('id')}"
-        if index:
-            key = f"{key}/{index}"
-        if key in seen:
-            continue
-        seen.add(key)
-        features.append({
-            "type": "Feature",
-            "id": key,
-            "geometry": {"type": "Polygon", "coordinates": polygon},
-            "properties": way_properties(key, "relation", element, tags, feature_type),
-        })
+features.extend(relation_features(parsed_relations.get("elements", []), seen))
 
 geojson = {
     "type": "FeatureCollection",

@@ -76,7 +76,8 @@ test("leaving a town for Epping Forest pans the map out from the town's own view
   const start = frames[0].scale;
   const moved = frames.findIndex((frame) => frame.scale !== start);
   // The towns map is far wider than one town, so there is a real move to judge.
-  expect(final / start).toBeLessThan(0.5);
+  // The folded panel leaves the forest more of the screen, so it is drawn less small than beside an open one.
+  expect(final / start).toBeLessThan(0.7);
   // How much of the zoom the first moving frame has covered, against how much a smooth ease can cover in the time that frame
   // took. A slow machine's long first frame covers more of the ease honestly; a cut covers nearly all of it whatever the time.
   // The sample may read a frame before or after the camera's own step, so the time runs from two samples back.

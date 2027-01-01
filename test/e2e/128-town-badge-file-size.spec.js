@@ -6,6 +6,7 @@
 
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+const { openPlacesList } = require("./helpers");
 
 const SIZES = [96, 192, 384];
 
@@ -54,6 +55,7 @@ for (const density of [2, 3]) {
         await gotoAndWaitForMap(page, path);
         await page.waitForFunction(() => loadedTowns());
         await waitForUiToSettle(page);
+        if (path === "/places/") await openPlacesList(page);
         await check(path);
       }
 

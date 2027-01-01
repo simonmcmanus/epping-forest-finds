@@ -4,7 +4,7 @@
 // baseline on both projects, so a visible change to any of them shows up as a diff in the PR. The
 // functional behaviour of each screen is covered by its journey spec; these only guard what it looks like.
 const { test, expect } = require("@playwright/test");
-const { useSourcePlaces, expectDimmedPinHeads, setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, openMapSetup, expandCategoryGroup } = require("./helpers");
+const { useSourcePlaces, expectDimmedPinHeads, setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, openMapSetup, expandCategoryGroup, dragMapFrom } = require("./helpers");
 
 // These specs serve their own fixtures for the place source files, so the loader reads those, not the boot file.
 test.beforeEach(async ({ page }) => { await useSourcePlaces(page); });
@@ -513,10 +513,8 @@ test.describe("Free-panned map snapshot", () => {
     await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0);
     await waitForUiToSettle(page);
     const box = await page.locator("#mapCanvas").boundingBox();
-    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.25);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.3, { steps: 6 });
-    await page.mouse.up();
+    await dragMapFrom(page, { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 }, { x: box.x + box.width * 0.2, y: box.y + box.height * 0.3 }, { steps: 6 });
+    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.3);
     await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
     // Pins are drawn for the area the map settled on, past the walking radius.
     await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null);
@@ -540,10 +538,8 @@ test.describe("Free-panned map snapshot", () => {
       await page.waitForFunction(`(${panel.ready})()`);
       await waitForUiToSettle(page);
       const box = await page.locator("#mapCanvas").boundingBox();
-      await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.2);
-      await page.mouse.down();
-      await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.25, { steps: 6 });
-      await page.mouse.up();
+      await dragMapFrom(page, { x: box.x + box.width * 0.5, y: box.y + box.height * 0.2 }, { x: box.x + box.width * 0.2, y: box.y + box.height * 0.25 }, { steps: 6 });
+      await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.25);
       await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
       await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null);
       await settle(page);
@@ -590,10 +586,8 @@ test.describe("Free-panned map snapshot", () => {
     await page.waitForFunction(() => state.compassAnimationFrame == null);
     await waitForUiToSettle(page);
     const box = await page.locator("#mapCanvas").boundingBox();
-    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.25);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.3, { steps: 6 });
-    await page.mouse.up();
+    await dragMapFrom(page, { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 }, { x: box.x + box.width * 0.25, y: box.y + box.height * 0.3 }, { steps: 6 });
+    await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.3);
     await expect(page.getByRole("button", { name: "Back to route" })).toBeVisible();
     await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1);
     await expect(page.locator("#inspector")).toBeVisible();
@@ -624,10 +618,8 @@ test.describe("Free-panned map snapshot", () => {
     await page.waitForFunction(() => tiltActive() && state.compassAnimationFrame == null);
     await waitForUiToSettle(page);
     const box = await page.locator("#mapCanvas").boundingBox();
-    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.25);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.4, { steps: 6 });
-    await page.mouse.up();
+    await dragMapFrom(page, { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 }, { x: box.x + box.width * 0.4, y: box.y + box.height * 0.4 }, { steps: 6 });
+    await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.4);
     await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
     // Zoomed out, so the receding ground the pan holds in perspective is in the frame.
     await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.3);
@@ -841,6 +833,57 @@ test.describe("Legend place snapshots", () => {
     await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /ghost\.png$/);
     await settle(page);
     await expect(page).toHaveScreenshot("place-legend-selected.png", { fullPage: false });
+  });
+});
+
+// A place with a painting of its own has that, not its kind's icon, on its tile, beside its name and on its pin (spec/spec-icons.md
+// "Painted places"). The statue is one whose pin shows part of the picture.
+test.describe("Painted place snapshots", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+  const PAINTING = "data/icons/places/churchill.webp";
+
+  async function openStatueNearby(page) {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    const feature = {
+      type: "Feature",
+      id: "node/3590858249",
+      geometry: { type: "Point", coordinates: [0.0452, 51.6652] },
+      properties: {
+        id: "node/3590858249", osmType: "node", osmId: 3590858249, name: "Sir Winston Churchill", category: "memorial", categoryLabel: "Memorial",
+        historic: "memorial", website: null, phone: null, address: null, distanceToForestBoundaryMetres: 10, distanceLimitFromForestBoundaryMetres: 466.7,
+      },
+    };
+    await page.route("**/data/local-landmarks-*.geojson", (route) => route.fulfill({ json: { type: "FeatureCollection", features: [] } }));
+    await page.route("**/data/local-landmarks-historic.geojson", (route) => route.fulfill({ json: { type: "FeatureCollection", features: [feature] } }));
+    await page.route("**/data/epping_forest_folklore_locations.json", (route) => route.fulfill({ json: { locations: [] } }));
+    // The category's page: nothing but the statue on the map and in the list, so its pin stands alone and its row is on the screen.
+    await setup(page, "/nearby/monuments/");
+    // The trees too: the list says how many results the category leaves out.
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0 && state.landmarks.some((p) => p.id === "node/3590858249"));
+    const row = page.locator("#inspectorBody .nearest-item", { hasText: "Sir Winston Churchill" });
+    await expect(row).toBeVisible();
+    await paintingIsThere(page, row.locator(".nearest-icon img"));
+    return row;
+  }
+
+  async function paintingIsThere(page, icon) {
+    await expect(icon).toHaveAttribute("src", PAINTING);
+    await expect.poll(() => icon.evaluate((img) => img.naturalWidth > 0)).toBe(true);
+    await page.waitForFunction((src) => { requestDraw(); return getMapImage(src).naturalWidth > 0; }, PAINTING);
+  }
+
+  test("snapshot: nearby row and map pin for a painted place", async ({ page }) => {
+    await (await openStatueNearby(page)).evaluate((row) => row.scrollIntoView({ block: "center" }));
+    await settle(page);
+    await expect(page).toHaveScreenshot("nearby-painted-place.png", { fullPage: false });
+  });
+
+  test("snapshot: inspector title icon and map pin for a selected painted place", async ({ page }) => {
+    await (await openStatueNearby(page)).click();
+    await expect(page.locator("#inspectorTitle")).toContainText("Sir Winston Churchill");
+    await paintingIsThere(page, page.locator("#inspectorTitleEmoji img"));
+    await settle(page);
+    await expect(page).toHaveScreenshot("place-painted-selected.png", { fullPage: false });
   });
 });
 
@@ -1224,8 +1267,7 @@ test.describe("from far away", () => {
     await gotoAndWaitForMap(page, "/walks/loughton-pub-crawl");
     await page.waitForFunction(() => loadedWalks() && hasRealLocation());
     await page.getByRole("button", { name: "Start the walk" }).click();
-    await expect(page.locator(".walk-travel")).toContainText("Too far to walk");
-    await page.locator("#locationInviteBanner").evaluate((el) => { el.hidden = true; });
+    await expect(page.locator(".walk-travel")).toHaveAccessibleName("Too far away to walk");
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walk-stop-too-far.png", { fullPage: false });
@@ -1235,17 +1277,17 @@ test.describe("from far away", () => {
 test("snapshot: station departures with a long line name and a Due row", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
   await page.route("**/.netlify/functions/transport-departures*", (route) => route.fulfill({ json: { departures: [
-    { line: "Hammersmith & City", direction: "Hammersmith via King's Cross St Pancras", minutesAway: 4 },
-    { line: "Central", direction: "Ealing Broadway via Newbury Park", due: true },
+    { mode: "bus", line: "SL2", lineId: "sl2", direction: "Walthamstow Central Bus Station via King George Hospital", minutesAway: 4 },
+    { mode: "tube", line: "Central", lineId: "central", direction: "Ealing Broadway via Newbury Park", due: true, minutesAway: 0 },
   ] } }));
   await setup(page, "/nearby");
   // Opened by its address, as a shared link would.
   const key = await page.evaluate(() => placeHashKey(state.landmarks.find((place) => place.name === "South Woodford" && isTrainCategory(place))));
   await page.goto(`/nearby#place=${encodeURIComponent(key)}`);
-  await expect(page.locator(".departure-line")).toHaveText(["Hammersmith & City", "Central"]);
+  await expect(page.locator(".departure-direction")).toHaveCount(2);
   await expect(page.locator(".departure-time.due")).toHaveText("Due");
   await settle(page);
-  await page.locator(".departures-section").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.locator(".station-board").evaluate((el) => el.scrollIntoView({ block: "center" }));
   await expect(page.locator(".departure-time.due")).toBeInViewport();
   await waitForUiToSettle(page);
   await expect(page).toHaveScreenshot("station-departures-long-line.png", { fullPage: false });
@@ -1283,16 +1325,14 @@ test.describe("offline, with the service worker", () => {
   });
 });
 
-// A station's own screen ends with its live departures (js/app.js loadTransportDepartures): loading, the list, none due
-// and unavailable. The departures endpoint is mocked, so nothing depends on TfL or the time of day.
-test.describe("Station departures snapshots", () => {
+// A station's own screen has its card (js/station-card.js): loading, the live board, none due, unavailable and offline. The departures endpoint is mocked, so nothing depends on TfL or the time of day.
+test.describe("Station card snapshots", () => {
   const STATION = "/nearby#place=id:node/3076573914";
   const DEPARTURES = {
-    stopName: "Buckhurst Hill Underground Station",
     departures: [
-      { line: "Central", direction: "West Ruislip", minutesAway: 0, due: true },
-      { line: "Central", direction: "Epping", minutesAway: 4, due: false },
-      { line: "Central", direction: "Ealing Broadway", minutesAway: 11, due: false },
+      { mode: "tube", line: "Central", lineId: "central", direction: "West Ruislip", minutesAway: 0, due: true },
+      { mode: "bus", line: "167", lineId: "167", direction: "Loughton", minutesAway: 2, due: false },
+      { mode: "tube", line: "Central", lineId: "central", direction: "Epping", minutesAway: 4, due: false },
     ],
   };
 
@@ -1307,10 +1347,7 @@ test.describe("Station departures snapshots", () => {
 
   async function shoot(page, state, file) {
     await expect(state).toBeVisible();
-    // Scroll the panel to its very end, so the section (the last thing on the page) is clear of the panel's edge.
-    await page.locator("#inspectorBody .departures-section").evaluate((el) => {
-      for (let node = el.parentElement; node; node = node.parentElement) node.scrollTop = node.scrollHeight;
-    });
+    await page.locator("#inspectorBody .station-card").evaluate((el) => el.scrollIntoView({ block: "start" }));
     await settle(page);
     await expect(state).toBeInViewport();
     await expect(page).toHaveScreenshot(file, { fullPage: false });
@@ -1318,20 +1355,37 @@ test.describe("Station departures snapshots", () => {
 
   const answer = (body, status = 200) => (route) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
-  test("snapshot: station page, next departures", async ({ page }) => {
+  test("snapshot: station page, live trains and buses", async ({ page }) => {
     await openStation(page, answer(DEPARTURES));
     await expect(page.locator(".departure-item")).toHaveCount(3);
-    await shoot(page, page.locator(".departures-list"), "station-departures.png");
+    await shoot(page, page.locator(".station-board-live"), "station-departures.png");
+  });
+
+  test("snapshot: dark, station page, live trains and buses", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    await openStation(page, answer(DEPARTURES));
+    await expect(page.locator(".departure-item")).toHaveCount(3);
+    await shoot(page, page.locator(".station-board-live"), "dark-station-departures.png");
   });
 
   test("snapshot: station page, no departures due", async ({ page }) => {
-    await openStation(page, answer({ stopName: null, departures: [] }));
-    await shoot(page, page.locator(".departures-empty"), "station-departures-empty.png");
+    await openStation(page, answer({ departures: [] }));
+    await shoot(page, page.locator(".station-board .departures-empty"), "station-departures-empty.png");
   });
 
   test("snapshot: station page, departures unavailable", async ({ page }) => {
     await openStation(page, answer({ error: "Departures lookup failed" }, 502));
-    await shoot(page, page.locator(".departures-error"), "station-departures-unavailable.png");
+    await shoot(page, page.locator(".station-board .departures-error"), "station-departures-unavailable.png");
+  });
+
+  test("snapshot: station page, offline", async ({ page, context }) => {
+    await openStation(page, answer(DEPARTURES));
+    await expect(page.locator(".departure-item")).toHaveCount(3);
+    await context.setOffline(true);
+    // Opened again with no connection.
+    await page.evaluate(() => { state.transportLookupCache.clear(); const { item } = state.selected; showLandmarkDetails(item); });
+    await expect(page.locator(".station-board .departures-error")).toHaveText("Live times need a connection.");
+    await shoot(page, page.locator(".station-board .departures-error"), "station-departures-offline.png");
   });
 
   test("snapshot: station page, departures loading", async ({ page }) => {
@@ -1342,9 +1396,80 @@ test.describe("Station departures snapshots", () => {
         await released;
         await answer(DEPARTURES)(route);
       });
-      await shoot(page, page.locator(".departures-loading"), "station-departures-loading.png");
+      await shoot(page, page.locator(".station-board .departures-loading"), "station-departures-loading.png");
     } finally {
       release();
     }
+  });
+});
+
+// A bus stop's board (js/app.js keepDeparturesLive): a bus on a route the 3D map follows is a button.
+test.describe("Bus stop departures board", () => {
+  const STOP = "/nearby#place=id:node/281480053";
+  const BOARD = {
+    stopName: "Southend Road",
+    stopDirection: "Debden",
+    departures: [
+      // `expected` holds the time of day in the picture still, however long the page takes to load.
+      { line: "20", lineId: "20", vehicleId: "LX1", direction: "Debden", minutesAway: 3, due: false, expected: "2026-06-13T11:03:00Z" },
+      { line: "20", lineId: "20", vehicleId: "LX2", direction: "Walthamstow", minutesAway: 9, due: false, expected: "2026-06-13T11:09:00Z" },
+    ],
+  };
+
+  async function openStop(page) {
+    const board = { answer: BOARD };
+    await page.clock.install({ time: new Date("2026-06-13T11:00:00Z") });
+    await page.route("https://api.github.com/search/issues**", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ total_count: 0, items: [] }) }));
+    await page.route("**/.netlify/functions/transport-departures?**", (route) =>
+      route.fulfill(board.answer ? { json: board.answer } : { status: 502, json: { error: "Departures lookup failed" } }));
+    await setup(page, STOP);
+    await expect(page.locator(".departure-go")).toHaveCount(2);
+    await expect(page.locator(".departure-time").first()).toHaveText(/^\d{2}:03 · 3 min$/);
+    return board;
+  }
+
+  async function shoot(page, state, file) {
+    await page.locator("#inspectorBody .departures-section").evaluate((el) => {
+      for (let node = el.parentElement; node; node = node.parentElement) node.scrollTop = node.scrollHeight;
+    });
+    await settle(page);
+    await expect(state).toBeInViewport();
+    await expect(page).toHaveScreenshot(file, { fullPage: false });
+  }
+
+  test("snapshot: bus stop page, departures that lead to their bus", async ({ page }) => {
+    await openStop(page);
+    await shoot(page, page.locator(".departure-go").first(), "bus-stop-departures-buttons.png");
+  });
+
+  test("snapshot: bus stop page, live times lost", async ({ page }) => {
+    const board = await openStop(page);
+    board.answer = null;
+    await page.clock.fastForward(65000);
+    await page.clock.fastForward(900000);
+    await expect(page.locator(".departures-error")).toHaveText("Live times are not available right now.");
+    await expect(page.locator(".departures-empty")).toHaveCount(0);
+    await shoot(page, page.locator(".departures-error"), "bus-stop-departures-lost.png");
+  });
+
+  test("the keyboard stays on the same bus as the board counts down @desktop", async ({ page }) => {
+    const board = await openStop(page);
+    const row = page.locator('.departure-go[data-bus="LX2"]');
+    await row.focus();
+    board.answer = { ...BOARD, departures: [{ ...BOARD.departures[1], minutesAway: 8 }] };
+    await page.clock.fastForward(65000);
+    await expect(row).toContainText("8 min");
+    await expect(row).toBeFocused();
+  });
+
+  test("closing the bus panel gives the keyboard back to the departure it was opened from @desktop", async ({ page }) => {
+    await openStop(page);
+    const row = page.locator('.departure-go[data-bus="LX2"]');
+    await row.press("Enter");
+    await expect(page.locator(".transit-title")).toBeFocused();
+    await page.clock.fastForward(65000);
+    await page.locator(".transit-close").press("Enter");
+    await expect(row).toBeFocused();
   });
 });

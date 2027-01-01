@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForNearbyListStable, openMapSetup, expandCategoryGroup, expandAllCategoryGroups } = require("./helpers");
+const { openNearbyTab, setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForNearbyListStable, openMapSetup, expandCategoryGroup, expandAllCategoryGroups } = require("./helpers");
 
 test.describe("Map setup", () => {
   test.beforeEach(async ({ page }) => {
@@ -532,6 +532,7 @@ test.describe("Car parks by default", () => {
       await gotoAndWaitForMap(page, "/nearby/food");
       await page.waitForFunction(() => state.dataLoaded && !_nearbySkeletonHold);
       await page.locator("#nearbyToggle").click();
+      await openNearbyTab(page);
       await expect(carParkRows(page).first()).toBeVisible();
       expect(await page.evaluate(() => localStorage.getItem("forest-finds-filter-state-v1"))).toBeNull();
 

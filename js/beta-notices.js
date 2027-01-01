@@ -232,20 +232,18 @@ function betaTreeWishLeft(wish) {
     || Boolean(setup && setup._onboardingActive);
 }
 
-// A real fix as Nearby measures it: High Beach when it is far from the forest, else the fix, or null until that
-// is known. "Far" is certain at once for a distant fix; a nearer one needs the forest outline, unless a tree is
-// close enough to settle it. The outline layer always lands, empty if its download failed, and then there is
-// nothing more to wait for. A far verdict the towns could still overturn waits for them.
+// The fix to measure from, or null until it is known not to be far from the forest (a far one drops the wish,
+// betaTreeWishTick). That needs the forest outline, unless a tree is close enough to settle it. The outline layer
+// always lands, empty if its download failed, and then there is nothing more to wait for.
 function betaTreeWishFromFix() {
   const { latitude, longitude } = state.userLocation;
-  if (isFarFromForestFix(latitude, longitude)) return farVerdictAwaitsTowns() ? null : DEFAULT_LOCATION;
+  if (isFarFromForestFix(latitude, longitude)) return null;
   if (state.layers.some((layer) => layer.key === "forest")) return state.userLocation;
   const nearest = nearestTreeTo(latitude, longitude);
   return nearest && nearest.metres <= FAR_FROM_FOREST_METRES ? state.userLocation : null;
 }
 
-// Where to measure from: the real fix (or High Beach when it is far off), High Beach once no fix is coming, or
-// null while the answer is still to come.
+// Where to measure from: the real fix, High Beach once no fix is coming, or null while the answer is still to come.
 function betaTreeWishOrigin(wish) {
   if (hasRealLocation()) return betaTreeWishFromFix();
   if (!Native.geolocation || wish.permission === "denied" || locationRequestRefusal
@@ -263,6 +261,8 @@ function betaTreeWishOrigin(wish) {
 function betaTreeWishTick(wish) {
   if (betaTreeWish !== wish) return;
   if (betaTreeWishLeft(wish)) { betaTreeWish = null; return; }
+  // Too far from the forest there is no nearest tree to walk to: Nearby says so, and the wish is dropped.
+  if (isFarFromForest() && !farVerdictAwaitsTowns()) { betaTreeWish = null; return; }
   const origin = betaTreeWishOrigin(wish);
   if (!origin || !wish.treesSettled || !state.dataLoaded || !state.userLocation) {
     setTimeout(betaTreeWishTick, BETA_TREE_POLL_MS, wish);

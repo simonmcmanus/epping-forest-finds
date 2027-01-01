@@ -56,6 +56,9 @@ function routingNodeKey(point) {
   return point.x.toFixed(ROUTING_NODE_PRECISION) + "," + point.y.toFixed(ROUTING_NODE_PRECISION);
 }
 
+// The app works its network out so many points at a time and lets the page draw in between: all of it at once holds a phone up for 150 ms.
+const ROUTING_PIECE = 6000;
+
 // Flood-fills `adjacency` to find every node's connected component, via a plain iterative
 // stack (not recursion -- the biggest component here is 160k+ nodes deep) since OSM road/path
 // data is never one single connected graph: small fenced-off fragments, mapped-but-unlinked
@@ -66,9 +69,15 @@ function routingNodeKey(point) {
 // component two orders of magnitude smaller, so "largest" reliably means "the real, walkable
 // network" rather than a coin flip between comparably-sized regions.
 function computeRoutingComponents(adjacency) {
+  return routingComponentsInPieces(adjacency, Infinity).next().value;
+}
+
+// The same as a generator that stops after every `piece` nodes.
+function* routingComponentsInPieces(adjacency, piece) {
   const n = adjacency.length;
   const componentId = new Int32Array(n).fill(-1);
   const componentSizes = [];
+  let looked = 0;
   for (let start = 0; start < n; start += 1) {
     if (componentId[start] !== -1) continue;
     const id = componentSizes.length;
@@ -84,6 +93,8 @@ function computeRoutingComponents(adjacency) {
           stack.push(edge.to);
         }
       }
+      looked += 1;
+      if (looked % piece === 0) yield;
     }
     componentSizes.push(size);
   }
@@ -92,6 +103,15 @@ function computeRoutingComponents(adjacency) {
     if (componentSizes[i] > componentSizes[largestComponentId]) largestComponentId = i;
   }
   return { componentId, componentSizes, largestComponentId };
+}
+
+async function inPieces(work, pause) {
+  let step = work.next();
+  while (!step.done) {
+    await pause();
+    step = work.next();
+  }
+  return step.value;
 }
 
 // Shared graph-accumulation state used by both buildRoutingGraph (synchronous, for tests and
@@ -149,8 +169,10 @@ function createRoutingGraphBuilder(toLatLon, distanceMetresFn) {
       }
     },
     build() {
-      const { componentId, componentSizes, largestComponentId } = computeRoutingComponents(adjacency);
-      return { nodes, adjacency, componentId, componentSizes, largestComponentId };
+      return { nodes, adjacency, ...computeRoutingComponents(adjacency) };
+    },
+    async buildInPieces(pause) {
+      return { nodes, adjacency, ...await inPieces(routingComponentsInPieces(adjacency, ROUTING_PIECE), pause) };
     },
   };
 }
@@ -170,22 +192,35 @@ function buildRoutingGraph(roadFeatures, pathFeatures, toLatLon, distanceMetresF
   return builder.build();
 }
 
+// How long the async build holds the main thread before it yields.
+const ROUTING_SLICE_MS = 24;
+
 // Same result as buildRoutingGraph, but processes `featureBatchSize` features at a time (default
 // 500, matching loadMapData's own road-processing batch size in js/loader.js) and yields to the
-// main thread with a zero-delay setTimeout between batches, so building the full regional graph
+// main thread with a zero-delay setTimeout once a slice is used up, so building the full regional graph
 // (~28k ways) never blocks a frame or an in-flight input handler. Returns a Promise.
 function buildRoutingGraphAsync(roadFeatures, pathFeatures, toLatLon, distanceMetresFn, featureBatchSize) {
   const batchSize = featureBatchSize || 500;
   const builder = createRoutingGraphBuilder(toLatLon, distanceMetresFn);
   const allFeatures = [...(roadFeatures || []), ...(pathFeatures || [])];
-  const yieldToMainThread = () => new Promise((resolve) => setTimeout(resolve, 0));
+  // A yield waits behind whatever frame the page is drawing, which over the 3D map on a slow phone is long: so pieces
+  // are run on until this slice is used up, rather than one piece a frame.
+  let since = performance.now();
+  const yieldToMainThread = () => (performance.now() - since < ROUTING_SLICE_MS
+    ? undefined
+    : new Promise((resolve) => setTimeout(() => { since = performance.now(); resolve(); }, 0)));
 
   async function run() {
     for (let i = 0; i < allFeatures.length; i += batchSize) {
       builder.addFeatures(allFeatures.slice(i, i + batchSize));
       if (i + batchSize < allFeatures.length) await yieldToMainThread();
     }
-    return builder.build();
+    await yieldToMainThread();
+    const graph = await builder.buildInPieces(yieldToMainThread);
+    await yieldToMainThread();
+    // Made here, and not in the tap that asks for the first route.
+    await inPieces(routingEdgeCellsInPieces(graph, graph.largestComponentId, ROUTING_PIECE), yieldToMainThread);
+    return graph;
   }
 
   return run();
@@ -356,21 +391,67 @@ function dijkstraPath(graph, startNode, endNode, priorityKey) {
   return { nodeIds, metres: metres[endNode] };
 }
 
+// The edges of the graph (or of one component) by the square of ground that they begin in, each square with the box that holds all of its
+// edges, so that a search looks only into the squares that can hold one of the nearest. In the world's units: about 200 metres.
+const ROUTING_EDGE_CELL = 0.003;
+const _routingEdgeCells = new WeakMap();
+function routingEdgeCells(graph, componentId) {
+  const kept = _routingEdgeCells.get(graph);
+  if (kept && kept.nodes === graph.nodes.length && kept.componentId === componentId) return kept.cells;
+  return routingEdgeCellsInPieces(graph, componentId, Infinity).next().value;
+}
+function* routingEdgeCellsInPieces(graph, componentId, piece) {
+  const { nodes, adjacency } = graph;
+  const componentIds = componentId != null ? graph.componentId : null;
+  const byPlace = new Map();
+  let order = 0;
+  for (let a = 0; a < nodes.length; a += 1) {
+    if (a && a % piece === 0) yield;
+    if (componentIds && componentIds[a] !== componentId) continue;
+    const pa = nodes[a];
+    const place = Math.floor(pa.x / ROUTING_EDGE_CELL) * 1e6 + Math.floor(pa.y / ROUTING_EDGE_CELL);
+    for (const { to: b } of adjacency[a]) {
+      if (b < a) continue; // each undirected edge once
+      const pb = nodes[b];
+      let cell = byPlace.get(place);
+      if (!cell) byPlace.set(place, cell = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity, edges: [] });
+      cell.minX = Math.min(cell.minX, pa.x, pb.x);
+      cell.maxX = Math.max(cell.maxX, pa.x, pb.x);
+      cell.minY = Math.min(cell.minY, pa.y, pb.y);
+      cell.maxY = Math.max(cell.maxY, pa.y, pb.y);
+      cell.edges.push(a, b, order);
+      order += 1;
+    }
+  }
+  const cells = [...byPlace.values()];
+  _routingEdgeCells.set(graph, { nodes: nodes.length, componentId, cells });
+  return cells;
+}
+
 // The `limit` edges of the graph (restricted to one component when `componentId` is given) closest to
 // `point`, nearest first, each with the closest point on the edge: { a, b, t, point, distSq }, where t
 // is how far along a->b the snap point lies. Edges are straight between their two vertices, which is
-// exactly how the path or road is drawn.
+// exactly how the path or road is drawn. Of two as near as each other the one that the graph has first comes first.
 function nearestRoutingEdges(graph, point, componentId, limit) {
   const nodes = graph && graph.nodes;
   if (!nodes || !nodes.length) return [];
-  const componentIds = componentId != null ? graph.componentId : null;
+  const cells = routingEdgeCells(graph, componentId);
   const best = [];
-  for (let a = 0; a < nodes.length; a += 1) {
-    if (componentIds && componentIds[a] !== componentId) continue;
-    const pa = nodes[a];
-    for (const edge of graph.adjacency[a]) {
-      const b = edge.to;
-      if (b < a) continue; // each undirected edge once
+  // None of the nearest is further off than the furthest corner of a square that has as many edges as are asked for.
+  let reach = Infinity;
+  for (const { minX, maxX, minY, maxY, edges } of cells) {
+    if (edges.length < limit * 3) continue;
+    const dx = Math.max(Math.abs(point.x - minX), Math.abs(point.x - maxX));
+    const dy = Math.max(Math.abs(point.y - minY), Math.abs(point.y - maxY));
+    reach = Math.min(reach, (dx * dx + dy * dy) * (1 + 1e-9));
+  }
+  for (const { minX, maxX, minY, maxY, edges } of cells) {
+    const wide = Math.max(0, minX - point.x, point.x - maxX);
+    const high = Math.max(0, minY - point.y, point.y - maxY);
+    if (wide * wide + high * high > reach) continue;
+    for (let i = 0; i < edges.length; i += 3) {
+      const a = edges[i], b = edges[i + 1], order = edges[i + 2];
+      const pa = nodes[a];
       const pb = nodes[b];
       const dx = pb.x - pa.x;
       const dy = pb.y - pa.y;
@@ -380,12 +461,13 @@ function nearestRoutingEdges(graph, point, componentId, limit) {
       const sx = pa.x + dx * t;
       const sy = pa.y + dy * t;
       const distSq = (point.x - sx) * (point.x - sx) + (point.y - sy) * (point.y - sy);
-      if (best.length === limit && distSq >= best[best.length - 1].distSq) continue;
-      const entry = { a, b, t, point: { x: sx, y: sy }, distSq };
+      const before = (one) => one.distSq < distSq || (one.distSq === distSq && one.order < order);
+      if (best.length === limit && before(best[best.length - 1])) continue;
       let at = best.length;
-      while (at > 0 && best[at - 1].distSq > distSq) at -= 1;
-      best.splice(at, 0, entry);
+      while (at > 0 && !before(best[at - 1])) at -= 1;
+      best.splice(at, 0, { a, b, t, point: { x: sx, y: sy }, distSq, order });
       if (best.length > limit) best.pop();
+      if (best.length === limit) reach = Math.min(reach, best[best.length - 1].distSq * (1 + 1e-9));
     }
   }
   return best;
@@ -645,4 +727,241 @@ function connectorBlockedByRings(rings, a, b, metresToWorld, fromWalker = false)
     if (routeSegmentCrossesRing(ring, inner.a, inner.b)) return true;
   }
   return false;
+}
+
+
+// --- Water: a walk goes round a pond, never through it ---
+//
+// Shared, like the building guard above, by the live app (js/renderer.js), the walk-route script (scripts/compute-walk-routes.js)
+// and the homepage's generator (scripts/build-home-story.js). Two things put a line in the water. A connector is straight, and is
+// refused where it crosses any water (routeConnectorBlocked). And a mapped path beside a pond can be drawn a few metres into it,
+// because path and shore were surveyed apart: that stretch is moved along the shore. One that goes further in, or whose way round
+// is much longer, is a causeway or a bridge, and stays, as does any path that the map has as one (isRouteBridge).
+const ROUTE_SHORE_CLEAR_METRES = 3;
+const ROUTE_SHORE_DEEPEST_METRES = 8;
+const ROUTE_SHORE_LONGEST = 2;
+const ROUTE_SHORE_LONGEST_CONNECTOR = 8;
+const ROUTE_RUNNING_WATER = /^(river|canal|lock|stream|ditch|drain|moat)$/;
+
+// Is this environment feature an area of water, and (with `standing`) one that no bridge is expected over? A marsh is neither.
+function isRouteWater(properties, standing = false) {
+  return Boolean(properties) && properties.natural === "water" && !(standing && ROUTE_RUNNING_WATER.test(properties.water || ""));
+}
+
+// Does the map say that this path or road is carried over what is under it? By the OSM tags `bridge` (also a boardwalk) and `embankment`.
+function isRouteBridge(properties) {
+  return ["bridge", "embankment"].some((key) => properties && properties[key] && properties[key] !== "no");
+}
+
+// How far `p` is from the shore of a pond (`rings`: its outline and then its islands, flat), below 0 in the water.
+function routeShoreDistance(rings, p) {
+  let least = Infinity;
+  let wet = false;
+  for (const ring of rings) {
+    if (routePointInRing(ring, p)) wet = !wet;
+    for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+      least = Math.min(least, routePointSegmentDistance(p, ring[j], ring[j + 1], ring[i], ring[i + 1]));
+    }
+  }
+  return wet ? -least : least;
+}
+
+function routePointSegmentDistance(p, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  const t = lenSq > 0 ? Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / lenSq)) : 0;
+  return Math.hypot(p.x - ax - dx * t, p.y - ay - dy * t);
+}
+
+// True when the stretch of shore x,y-u,v is so far to one side of the box round a-b that it cannot be within `clear` of it. At a large
+// lake nearly all are, and that is seen much faster than a length is measured.
+function routeShoreFar(x, y, u, v, a, b, clear) {
+  return (x < a.x - clear && x < b.x - clear && u < a.x - clear && u < b.x - clear) || (x > a.x + clear && x > b.x + clear && u > a.x + clear && u > b.x + clear)
+    || (y < a.y - clear && y < b.y - clear && v < a.y - clear && v < b.y - clear) || (y > a.y + clear && y > b.y + clear && v > a.y + clear && v > b.y + clear);
+}
+
+// True when the segment a-b keeps `clear` from every shore of `ponds`. Its ends are known to be on land.
+function routeSegmentDry(ponds, a, b, clear) {
+  for (const { rings, box } of ponds) {
+    if (Math.max(a.x, b.x) < box[0] - clear || Math.min(a.x, b.x) > box[2] + clear
+      || Math.max(a.y, b.y) < box[1] - clear || Math.min(a.y, b.y) > box[3] + clear) continue;
+    for (const ring of rings) {
+      if (routeSegmentCrossesRing(ring, a, b)) return false;
+      for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+        if (routeShoreFar(ring[j], ring[j + 1], ring[i], ring[i + 1], a, b, clear)) continue;
+        if (routePointSegmentDistance({ x: ring[i], y: ring[i + 1] }, a.x, a.y, b.x, b.y) < clear
+          || routePointSegmentDistance(a, ring[j], ring[j + 1], ring[i], ring[i + 1]) < clear
+          || routePointSegmentDistance(b, ring[j], ring[j + 1], ring[i], ring[i + 1]) < clear) return false;
+      }
+    }
+  }
+  return true;
+}
+
+// True when `p` is on land, `clear` of every shore of `ponds`.
+function routePointDry(ponds, p, clear) {
+  return ponds.every(({ rings }) => {
+    let wet = false;
+    for (const ring of rings) {
+      for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+        if (!routeShoreFar(ring[j], ring[j + 1], ring[i], ring[i + 1], p, p, clear)
+          && routePointSegmentDistance(p, ring[j], ring[j + 1], ring[i], ring[i + 1]) < clear) return false;
+      }
+      if (routePointInRing(ring, p)) wet = !wet;
+    }
+    return !wet;
+  });
+}
+
+// The shortest way over land from `from` to `to`, `clear` of the shores: from corner to corner of the ponds, each with eight places
+// round it. Both ends may be nearer the shore than that. Null when there is none of at most `most` long.
+function routeAlongShore(ponds, from, to, clear, most) {
+  const ends = [from, to].map((p) => Math.min(clear, ...ponds.map(({ rings }) => routeShoreDistance(rings, p))));
+  if (ends[0] < 0 || ends[1] < 0) return null;
+  const places = [from, to];
+  for (const { rings } of ponds) {
+    for (let i = 0; i < rings[0].length; i += 2) {
+      for (let k = 0; k < 8; k += 1) {
+        const p = { x: rings[0][i] + Math.cos((k * Math.PI) / 4) * clear * 1.09, y: rings[0][i + 1] + Math.sin((k * Math.PI) / 4) * clear * 1.09 };
+        if (Math.hypot(p.x - from.x, p.y - from.y) + Math.hypot(p.x - to.x, p.y - to.y) > most) continue;
+        if (routePointDry(ponds, p, clear * 0.99)) places.push(p);
+      }
+    }
+  }
+  // A* towards `to`, and a piece of the way is tried only when it is the shortest that is left: trying one is the dear part, and at a large
+  // lake most never have to be.
+  const length = (i, j) => Math.hypot(places[j].x - places[i].x, places[j].y - places[i].y);
+  const rest = places.map((_, i) => length(i, 1));
+  const back = new Map();
+  const open = createRoutingHeap();
+  for (let at = 0, gone = 0; at !== 1;) {
+    back.has(at) || back.set(at, -1);
+    for (let i = 1; i < places.length; i += 1) {
+      const d = gone + length(at, i);
+      if (!back.has(i) && d + rest[i] <= most) open.push(d + rest[i], [at, i, d]);
+    }
+    for (;;) {
+      if (!open.size) return null;
+      const [last, next, d] = open.pop().value;
+      if (back.has(next)) continue;
+      const need = Math.min(clear, last ? clear : ends[0], next === 1 ? ends[1] : clear) * 0.98;
+      if (!routeSegmentDry(ponds, places[last], places[next], need)) continue;
+      back.set(next, last);
+      [at, gone] = [next, d];
+      break;
+    }
+  }
+  const way = [];
+  for (let i = 1; i >= 0; i = back.get(i)) way.unshift(places[i]);
+  return way;
+}
+
+// `points` (a route to a place in the water, {x, y}) ended on the bank: `clear` short of where it last leaves dry land for that
+// water. `ponds` as for routeRoundWater. The same array where it ends on dry land or is nowhere dry.
+function routeStopAtShore(points, ponds, clear) {
+  const end = points[points.length - 1];
+  const rings = ponds.find((pond) => routeShoreDistance(pond, end) < 0);
+  if (!rings) return points;
+  for (let i = points.length - 1; i > 0; i -= 1) {
+    const [a, b] = [points[i - 1], points[i]];
+    if (routeShoreDistance(rings, a) < 0) continue;
+    let first = 1;
+    for (const ring of rings) {
+      for (let k = 0, j = ring.length - 2; k < ring.length; j = k, k += 2) {
+        const [dx, dy, ex, ey] = [b.x - a.x, b.y - a.y, ring[k] - ring[j], ring[k + 1] - ring[j + 1]];
+        const across = dx * ey - dy * ex;
+        const t = ((ring[j] - a.x) * ey - (ring[j + 1] - a.y) * ex) / across;
+        const u = ((ring[j] - a.x) * dy - (ring[j + 1] - a.y) * dx) / across;
+        if (t >= 0 && t < first && u >= 0 && u <= 1) first = t;
+      }
+    }
+    const stop = Math.max(0, first - clear / (Math.hypot(b.x - a.x, b.y - a.y) || 1));
+    return [...points.slice(0, i), { x: a.x + (b.x - a.x) * stop, y: a.y + (b.y - a.y) * stop }];
+  }
+  return points;
+}
+
+// `points` (a route, {x, y}) with every stretch that is in one of `ponds` (each its rings, flat: the outline, then its islands) taken
+// round it, `clear` of the shore. All lengths are in the units of the points. `touch`: a stretch this near the shore counts as in it.
+// `ease`: how much earlier the way round leaves the line and how much later it comes back to it, so that it bends gently.
+// `bridges`: lines (flat) of the bridges and causeways; a stretch that goes over the water by one stays as it is.
+// A stretch deeper in than `deepest`, or whose way round is more than `longest` times its length, is left as it is, and so is one that
+// begins or ends in the water: that is where the walk goes to.
+function routeRoundWater(points, ponds, { clear, touch = 0, ease = 0, deepest = Infinity, longest = 3, bridges = [] }) {
+  if (!points || points.length < 2) return points;
+  const boxed = ponds.map((rings) => {
+    const box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < rings[0].length; i += 2) {
+      box[0] = Math.min(box[0], rings[0][i]); box[2] = Math.max(box[2], rings[0][i]);
+      box[1] = Math.min(box[1], rings[0][i + 1]); box[3] = Math.max(box[3], rings[0][i + 1]);
+    }
+    return { rings, box };
+  });
+  const touches = (box, a, b, by) => Math.max(a.x, b.x) >= box[0] - by && Math.min(a.x, b.x) <= box[2] + by
+    && Math.max(a.y, b.y) >= box[1] - by && Math.min(a.y, b.y) <= box[3] + by;
+  const long = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+  const step = clear / 4;
+  const onBridge = (p) => bridges.some((bridge) => {
+    for (let i = 2; i < bridge.length; i += 2) if (routePointSegmentDistance(p, bridge[i - 2], bridge[i - 1], bridge[i], bridge[i + 1]) < step) return true;
+    return false;
+  });
+  let line = points;
+  for (const pond of boxed) {
+    // A line that crosses no shore is nowhere in the water, or all of it is: nearly every pond is done with here.
+    if (!line.some((p, i) => i && touches(pond.box, line[i - 1], p, touch)
+      && (touch > 0 || pond.rings.some((ring) => routeSegmentCrossesRing(ring, line[i - 1], p))))) continue;
+    // The line in small steps where it is near the pond: how far along it, how far from the shore, and the point of the line before it.
+    const steps = [];
+    let along = 0;
+    line.forEach((p, i) => {
+      const a = line[i - 1];
+      const d = i ? long(a, p) : 0;
+      const near = i && touches(pond.box, a, p, clear + ease);
+      const parts = near ? Math.max(1, Math.ceil(d / step)) : 1;
+      const piece = { cut: touch > 0 || !near || pond.rings.some((ring) => routeSegmentCrossesRing(ring, a, p)), wet: null };
+      for (let k = i ? 1 : 0; k <= (i ? parts : 0); k += 1) {
+        const q = k === parts || !i ? p : { x: a.x + ((p.x - a.x) * k) / parts, y: a.y + ((p.y - a.y) * k) / parts };
+        steps.push({ p: q, at: along + (i ? (d * k) / parts : 0), shore: null, piece, corner: k === parts || !i });
+      }
+      along += d;
+    });
+    // The shore is measured only for the steps that are asked for: on a long way beside a large lake those are few.
+    const shoreAt = (one) => (one.shore ??= touches(pond.box, one.p, one.p, clear) ? routeShoreDistance(pond.rings, one.p) : Infinity);
+    // A piece of the line that crosses no shore is in the water with all of its steps, or with none.
+    const isWet = (one) => (one.piece.cut ? shoreAt(one) < touch : (one.piece.wet ??= shoreAt(one) < touch));
+    const out = [];
+    let kept = 0; // the steps up to here are in `out`
+    for (let i = 0; i < steps.length; i += 1) {
+      if (!isWet(steps[i])) continue;
+      let first = i;
+      let last = i;
+      while (first > kept && shoreAt(steps[first]) < clear && steps[i].at - steps[first].at < clear * 4) first -= 1;
+      let wet = i;
+      let deep = 0;
+      while (last < steps.length - 1 && shoreAt(steps[last]) < clear && steps[last].at - steps[wet].at < clear * 4) {
+        last += 1;
+        if (isWet(steps[last])) wet = last;
+      }
+      const [leaves, comes] = [steps[first].at - ease, steps[last].at + ease];
+      while (first > kept && steps[first - 1].at >= leaves && shoreAt(steps[first - 1]) >= clear) first -= 1;
+      while (last < steps.length - 1 && steps[last + 1].at <= comes && shoreAt(steps[last + 1]) >= clear) last += 1;
+      for (let k = first; k <= last; k += 1) deep = Math.max(deep, -shoreAt(steps[k]));
+      const [from, to] = [steps[first], steps[last]];
+      const most = Math.max(to.at - from.at, clear) * longest;
+      const others = boxed.filter(({ box }) => touches(box, { x: Math.min(from.p.x, to.p.x) - most, y: Math.min(from.p.y, to.p.y) - most },
+        { x: Math.max(from.p.x, to.p.x) + most, y: Math.max(from.p.y, to.p.y) + most }, 0));
+      const crosses = bridges.length > 0 && steps.slice(i, wet + 1).some((one) => isWet(one) && onBridge(one.p));
+      const way = deep <= deepest && !crosses ? routeAlongShore(others, from.p, to.p, clear, most) : null;
+      if (way) {
+        for (; kept < first; kept += 1) if (steps[kept].corner) out.push(steps[kept].p);
+        out.push(...way);
+        kept = last + 1;
+      }
+      i = last;
+    }
+    for (; kept < steps.length; kept += 1) if (steps[kept].corner) out.push(steps[kept].p);
+    if (out.length === line.length && out.every((p, i) => p === line[i])) continue; // nothing was moved
+    line = out.filter((p, i) => !i || p.x !== out[i - 1].x || p.y !== out[i - 1].y);
+  }
+  return line;
 }

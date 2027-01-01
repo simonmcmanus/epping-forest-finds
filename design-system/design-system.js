@@ -137,6 +137,7 @@
   }
 
   function tokenGroup(name) {
+    if (/^--you-blue/.test(name)) return "Reader";
     if (/status|^--ok-|warn|surface-warning|reported-amber|tint-ok|amber-line|moved-line|error-ink|recover-ink/.test(name)) return "Status";
     if (/^--walk-(map|route|crease)/.test(name)) return "Walk map";
     if (/^--tile-/.test(name) || /verified-green/.test(name)) return "Tile";
@@ -148,7 +149,7 @@
   function colours() {
     const names = rootTokenNames().filter((n) => !/-rgb$/.test(n));
     const values = readTokens(names);
-    const groups = new Map(["Surface", "Ink and lines", "Accent", "Status", "Tile", "Walk map"].map((g) => [g, []]));
+    const groups = new Map(["Surface", "Ink and lines", "Accent", "Status", "Tile", "Walk map", "Reader"].map((g) => [g, []]));
     for (const name of names) {
       if (!COLOUR_VALUE.test(values.light[name]) && !COLOUR_VALUE.test(values.dark[name])) continue;
       groups.get(tokenGroup(name)).push(name);
@@ -236,6 +237,11 @@
     const tokens = [["--motion-fast", "press feedback", "--ease-out"], ["--motion-base", "a colour or shadow change", "--ease-out"], ["--motion-slow", "a slide or entrance, and a screen opening (slide in with a --space-2 rise; Back slides the list in again)", "--ease-in-out"],
       ["--motion-screen", "a longer move: the nav highlight sliding (desktop; the phone takes 460ms), cards folding open and shut, the Map setup list entering, the sheet shake, the loading bar and the town page sign and tabs", "--ease-in-out"],
       ["--motion-town-entrance", "a once-per-session arrival: the towns map boundary and swinging crests, a town page header crest and its counting tiles; any input finishes it", "--ease-in-out"],
+      ["--motion-waking", "the 3D Places map on its way: the light going over the land once, and its small trees breathing", "linear"],
+      ["--motion-still-up", "the still picture of the 3D Places forest coming up from where the reader was", "--ease-still-up"],
+      ["--motion-still-off", "that picture going off into the screen that is opened", "--ease-still-off"],
+      ["--motion-still-seen", "one still picture fading in over the one before", "linear"],
+      ["--motion-still-town", "a town's still picture springing up", "linear"],
       ["--motion-spin", "one turn of a loading spinner (Nearby locating, loading steps)", "linear"],
       ["--motion-shimmer", "one sweep of a skeleton shimmer (Nearby, Community), and each of the two pulses that nudge the check card", "linear"],
       ["--motion-attention", "a look-here cue: the check card highlight (once), and the ring and glint on Verify or Confirm (twice)", "--ease-out"],
@@ -251,7 +257,7 @@
     const timing = (ease) => (ease.startsWith("--") ? `var(${ease})` : ease);
     const rows = tokens.map(([name, use, ease]) => `<div class="ds-motion-row"><div><code>${name}</code> ${esc(root.getPropertyValue(name).trim())} · <code>${ease}</code> · ${esc(use)}</div>` +
       `<button class="ds-play" type="button" data-play="${name}" data-ease="${ease}">Play</button><div class="ds-track" data-track="${name}"><span class="ds-ball" style="transition:transform var(${name}) ${timing(ease)}"></span></div></div>`).join("");
-    const figure = demo("motion", { title: "Durations and easing", html: `<div class="ds-motion">${rows}<p class="ds-cap" data-motion-state style="margin:0"></p></div>`, classes: [...tokens.map(([name]) => name), "--ease-out", "--ease-in-out"], source: "css/base.css :root" });
+    const figure = demo("motion", { title: "Durations and easing", html: `<div class="ds-motion">${rows}<p class="ds-cap" data-motion-state style="margin:0"></p></div>`, classes: [...tokens.map(([name]) => name), "--ease-out", "--ease-in-out", "--ease-still-up", "--ease-still-settle", "--ease-still-off", "--ease-still-shift", "--ease-clump-sink"], source: "css/base.css :root" });
     if (!figure) return;
     const transitions = [
       ["Screen slide, forward and Back", "The whole panel: it moves 62% sideways while rising --space-2 and fading in, and the outgoing screen leaves the other way. Back comes in from the left.", "--motion-slow, --ease-in-out", "No slide: the new screen is shown at once."],
@@ -262,7 +268,9 @@
       ["List and chip entrances", "Rows and chips ease in as a list or screen appears (rail chips run 260ms on the rail's own deceleration curve).", "260ms rail chips, rail ease", "Shown at once."],
       ["Town page entrance", "The sign settles in, the tab strip drops in, the About count tiles pop into place in turn (a small overshoot), then the story and monarch card rise. The monarch portrait (not the box) replays its load animation once, when it is first scrolled into view. Once per town: never on a refresh, GPS fix or tab change.", "--motion-screen (sign and tabs), --motion-slow with --ease-out (tiles, story, card); the portrait keeps its own timings", "Shown at once, no shine."],
       ["First-load entrance", "Nearby, first open of a visit: the panel rises, the sign swings on its top edge, the title, its line and the first rows rise in turn and the tab bar grows; on the map (kept back up to 3 seconds for the reader's location when one is coming) the view spreads from the reader, the walking ring grows, the reader's dot ripples and pins drop in, nearest first. Later opens in the visit: the panel and pins only. Any tap, scroll or key finishes it.", "--motion-entrance, --motion-stagger, --motion-slow, --motion-screen", "No entrance."],
+      ["Places panel entrance", "A load of /places/ or a town's page: the header title and line, then the first rows or count tiles (eight at most), then the blocks under them, one after another, each rising --space-2 and fading in; over in about half a second. Once per page load.", "--motion-slow, --motion-stagger (halved), --ease-out", "No entrance."],
       ["Town entrances", "Towns map: the forest edge draws itself, then the crests drop in and swing to rest north to south, names following. Town page: the header crest swings and the About counts run up from 0. Once per session; any input finishes them.", "--motion-town-entrance", "The finished state at once."],
+      ["3D Places still picture", "The forest comes up from where the reader was and takes its last step into rest; it goes off into the screen that is opened; a town springs up; it moves with the panel, and the small trees of the wait go into the ground as their towns come up.", "--motion-still-up (--ease-still-up, then --ease-still-settle), --motion-still-off (--ease-still-off), --motion-still-town, --motion-still-seen; --motion-base with --ease-still-shift and --ease-clump-sink", "No movement: the picture is shown or gone at once."],
       ["Press feedback", "A pressed button or tile changes colour or scale.", "--motion-fast, --ease-out", "Kept, as a state change without movement."],
     ];
     demo("motion", { title: "Screen transitions", html: `<table class="ds-motion-table" style="border-collapse:collapse;width:100%;text-align:left"><thead><tr><th>Transition</th><th>What moves</th><th>Token</th><th>Reduced motion</th></tr></thead><tbody>${transitions.map((row) => `<tr>${row.map((cell) => `<td style="vertical-align:top;padding:var(--space-1) var(--space-2) var(--space-1) 0">${esc(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`, source: "js/inspector.js applyScreenTransition, js/section-tabs.js" });
@@ -310,6 +318,14 @@
       note: "The demos repeat <code>id=\"inspectorTitle\"</code> because the app's CSS keys the title size on it.",
       bare: true,
     });
+    const chevron = `<svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+    demo("panel-header", {
+      title: "Fold button (phone sheet)",
+      html: `<div class="ds-cols ds-panel-fold">${[["Open: folds the sheet", true], ["Folded: opens it", false]].map(([name, open]) => `<div class="ds-pair"><strong>${name}</strong><button class="panel-fold" type="button" aria-label="Show or hide the panel" aria-expanded="${open}">${chevron}</button></div>`).join("")}</div>`,
+      classes: [".panel-fold"],
+      source: "app.html #inspectorFold, js/nav.js foldPanel",
+      note: "At the top right of a phone's sheet, a 44px target; never shown beside the map. The header keeps clear of it.",
+    });
   }
 
   function sectionTabs(towns) {
@@ -341,12 +357,13 @@
       ["Reported (is-reported)", tile({ classes: "is-reported", metaParts: [walkInfo("120 m · 2 min"), "Pub"] })],
       ["Out of radius", tile({ classes: "out-of-radius", iconHtml: icon("cafe"), name: "Beyond the radius", metaParts: [walkInfo("1.4 km · 17 min"), "Café"] })],
       ["No distance: name and category only", tile({ arrow: null, metaParts: ["Pub"] })],
+      ["A place with a painting of its own", tile({ iconHtml: fixUrls(placePaintingHtml({ findSlug: "st-john-the-baptist-ig10" }, iconPath("church"), { meanwhile: false })), name: "St John the Baptist", metaParts: [walkInfo("230 m · 3 min"), "Churches"] })],
       ["A tree, with its tag", tile({ iconHtml: fixUrls(treeSpeciesIconHtml("English Oak", "Quercus robur")), name: "English Oak", metaParts: [walkInfo("120 m · 2 min"), "Tree · #4215"] })],
     ];
     demo("nearby-tile", {
       title: "Row tile: every state",
       html: frame(`<ul class="nearest-list overview-list">${states.map(([, html]) => html).join("")}</ul>`),
-      classes: [".nearest-item", ".nearest-icon", ".nearest-content", ".nearest-name", ".nearest-meta", ".nearest-arrow", ".nearest-item.is-verified", ".nearest-item.is-reported", ".nearest-item.out-of-radius", ".nearest-walk"],
+      classes: [".nearest-item", ".nearest-icon", ".place-painting", ".nearest-content", ".nearest-name", ".nearest-meta", ".nearest-arrow", ".nearest-item.is-verified", ".nearest-item.is-reported", ".nearest-item.out-of-radius", ".nearest-walk"],
       source: "js/shared.js nearestTileHtml(), the builder behind js/app.js renderNearestItemsHtml()",
       note: `Top to bottom: ${states.map(([label]) => label.toLowerCase()).join("; ")}. Hover, press and focus states are the real ones: try them.`,
     });
@@ -366,7 +383,6 @@
     }
   }
 
-  /** The map's town label as a static rendition (the map draws the same shape on its canvas, js/renderer.js townLabelSprite). */
   function treeKinds() {
     const row = (kind, label) => `<p class="source-note"><span class="tree-kind-mark tree-kind-mark--${kind}" aria-hidden="true"></span>${label}</p>`;
     demo("tree-kind", {
@@ -377,15 +393,46 @@
     });
   }
 
+  /** The map's town name as a static rendition (the map draws the same shape on its canvas, js/renderer.js townLabelSprite). */
   function townLabels(towns) {
-    const list = (towns && towns.length ? towns : [{ slug: "loughton", name: "Loughton" }]).slice(0, 2);
-    const label = (t, named) => `<span class="ds-town-label${named ? "" : " is-badge-only"}"><img class="ds-town-label-badge" src="data/icons/town-${esc(t.slug)}-badge-96.png" alt="">${named ? `<span class="ds-town-label-name">${esc(t.name)}</span>` : ""}</span>`;
-    const row = list.map((t) => label(t, true)).join("") + label(list[0], false);
+    const list = (towns && towns.length ? towns : [{ slug: "loughton", name: "Loughton" }]).slice(0, 1);
+    const label = (name, sign) => `<span class="ds-town-label">${sign ? `<span class="${sign}" aria-hidden="true"></span>` : ""}<span class="ds-town-label-name">${esc(name)}</span></span>`;
+    const row = label(list[0].name, "roundel") + label("Chingford", "roundel roundel--overground") + label("High Beach", "");
     demo("town-label", {
-      title: "Badge pill: light and dark",
+      title: "Name and station sign: light and dark",
       html: `<div class="ds-town-label-panels"><div class="ds-town-label-panel is-light">${row}</div><div class="ds-town-label-panel is-dark">${row}</div></div>`,
-      classes: [".ds-town-label"], source: "js/renderer.js townLabelSprite(), placement in js/towns.js placeTownBadgePills()",
-      note: "Sizes: compact (phone), chip and plaque scale the whole label. The last label is the badge-only fallback.",
+      classes: [".ds-town-label", ".roundel", ".roundel--overground"], source: "js/renderer.js townLabelSprite(), placement in js/towns.js placeTownTags()",
+      note: "The 3D forest's names (places-map/src/names.js). Two sizes, phone and wider; a town with no station has no sign.",
+    });
+  }
+
+  /** The label of a next town, off a raised one (css/map-ui.css .places-next-town). The map paints the face; here the town label stands in. */
+  function nextTown() {
+    const arrow = '<span class="places-next-arrow" style="right:0" aria-hidden="true"></span>';
+    demo("next-town", {
+      title: "A state of the label",
+      html: `<div style="position:relative;height:var(--tap-target)"><button type="button" class="places-next-town is-there" aria-label="Go to Loughton" style="width:180px;height:var(--tap-target)"><span class="ds-town-label"><span class="ds-town-label-name">Loughton</span></span>${arrow}</button></div>`,
+      classes: [".places-next-town", ".places-next-arrow", ".places-next-face"], source: "places-map/src/next.js, css/map-ui.css",
+      note: "A button named Go to the town, at least --tap-target high. Under reduced motion it appears with no fade.",
+    });
+  }
+
+  /** The pins of a group that no zoom can part (css/map-ui.css .pin-spread). */
+  function spreadPins() {
+    demo("spread-pins", {
+      html: `<div style="position:relative;height:120px"><div class="pin-spread" role="group" aria-label="2 places at this spot" style="left:50%;top:50%"><span class="pin-spread-line" style="width:52px;transform:rotate(180deg)"></span><button type="button" class="pin-spread-pin" aria-label="First tree" style="--pin-x:-52px;--pin-y:0px"><img class="pin-spread-icon" src="/data/icons/tree.png" alt=""></button><span class="pin-spread-line" style="width:52px"></span><button type="button" class="pin-spread-pin" aria-label="Second tree" style="--pin-x:52px;--pin-y:0px"><img class="pin-spread-icon" src="/data/icons/tree.png" alt=""></button></div></div>`,
+      classes: [".pin-spread", ".pin-spread-pin", ".pin-spread-line"], source: "js/renderer.js pinSpreadSync(), css/map-ui.css",
+      note: "Each pin is a button named for its place. The line is --border-accent.",
+    });
+  }
+
+  /** The pill over the still picture while the 3D Places map is on its way (css/map-ui.css .map-wait-pill). */
+  function mapWait() {
+    demo("map-wait", {
+      title: "Part of the way there",
+      html: `<div class="ds-map-wait-stage"><div class="map-wait-pill is-there"><div class="map-wait-words">Growing the forest</div><div class="map-wait-bar" style="--share: 0.6"></div></div></div>`,
+      classes: [".map-wait-pill", ".map-wait-bar"], source: "js/places-map.js placesMapWake(), css/map-ui.css",
+      note: "The line is --tree on --surface-tint.",
     });
   }
 
@@ -458,13 +505,14 @@
   function visitStamp() {
     const replay = '<button type="button" class="button button-ghost button-small" data-ds-replay>Replay the arrival</button>';
     demo("visit-stamp", {
-      title: "Once, 20 times, 100 times, and the arrival",
+      title: "Once, 20 times, 100 times, with the coin line, and the arrival",
       html: `<div class="visit-stamp-slot">${visitStampHtml(1, 0)}</div><div class="visit-stamp-slot">${visitStampHtml(20, Date.UTC(2026, 2, 14))}</div>`
         + `<div class="visit-stamp-slot">${visitStampHtml(100, Date.UTC(2026, 2, 14))}</div>`
+        + `<div class="visit-stamp-slot">${visitStampHtml(1, Date.UTC(2026, 2, 14), { extraHtml: `<span class="visit-stamp-note visit-stamp-earn">Verify this to earn ${pointsCurrencyEarnHtml(2, { prefix: false })}</span>` })}</div>`
         + `<div class="visit-stamp-slot" data-ds-arrival>${visitStampHtml(21, Date.UTC(2026, 2, 14), { from: 20, arrival: true })}</div>${replay}`,
-      classes: [".visit-stamp-slot", ".visit-stamp-wrap", ".visit-stamp", ".visit-stamp-ring", ".visit-stamp-ring::before", ".visit-stamp-odo", ".visit-stamp-copy", ".is-arriving"],
+      classes: [".visit-stamp-slot", ".visit-stamp-wrap", ".visit-stamp", ".visit-stamp-ring", ".visit-stamp-ring::before", ".visit-stamp-odo", ".visit-stamp-copy", ".visit-stamp-earn", ".is-arriving"],
       source: "js/visit-log.js visitStampHtml(), visitStampText(), visitWelcomeText()",
-      note: "The count of times this phone has been at or close to a place. Ink (<code>--visit-stamp-ink</code>, <code>--accent</code> at the chosen mix) and the panel heading font only; it is never a coin or a reward. Only a visit recorded while the place is open plays the arrival (about 1.3 s: the stamp lifts in large, lands with an ink ripple and a 2px thud of the stamp's row, the count rolls up, a welcome line fades in), with one light haptic (none under reduced motion). The visible welcome is <code>aria-hidden</code>; the place screen has one persistent <code>role=status</code> region that announces it. Reduced motion shows the final state at once. When the same fix is also the arrival, <code>.is-following</code> and <code>--visit-delay</code> hold the sequence back while the map pin hops (js/arrival.js). The ring is an ink impression: <code>--visit-stamp-noise</code> (a fixed-seed data-URI mask on <code>.visit-stamp-ring::before</code>) gives it an uneven stroke, a rough edge and a few ink dropouts (the same on every render, coverage only, the one ink colour; under forced colours the mask is dropped for a plain ring); the label and count stay clean. The stamp is decorative; the copy beside it carries a text equivalent.",
+      note: "The count of times this phone has been at or close to a place. Ink (<code>--visit-stamp-ink</code>, <code>--accent</code> at the chosen mix) and the panel heading font only; the stamp itself is never a coin or a reward. A veteran tree whose verify still pays has one <code>.visit-stamp-earn</code> line under the bold line (js/community.js). Only a visit recorded while the place is open plays the arrival (about 1.3 s: the stamp lifts in large, lands with an ink ripple and a 2px thud of the stamp's row, the count rolls up, a welcome line fades in), with one light haptic (under reduced motion too, at once). The visible welcome is <code>aria-hidden</code>; the place screen has one persistent <code>role=status</code> region that announces it. Reduced motion shows the final state at once. When the same fix is also the arrival, the sequence starts at once, while the map pin hops (js/arrival.js). The ring is an ink impression: <code>--visit-stamp-noise</code> (a fixed-seed data-URI mask on <code>.visit-stamp-ring::before</code>) gives it an uneven stroke, a rough edge and a few ink dropouts (the same on every render, coverage only, the one ink colour; under forced colours the mask is dropped for a plain ring); the label and count stay clean. The stamp is decorative; the copy beside it carries a text equivalent.",
     });
     const arrival = document.querySelector("[data-ds-arrival]");
     const again = document.querySelector("[data-ds-replay]");
@@ -482,8 +530,10 @@
     const walk = walks && walks[0];
     const chips = [
       `<span class="walk-chip walk-chip--ready"><span class="walk-chip-values">120 m · 2 min</span> ${icon("walking-large", "app-icon walk-icon")}</span>`,
+      `<button class="walk-chip walk-chip--ready walk-chip-btn walk-chip-go" type="button" aria-label="Start walking there, 2 minutes"><span class="walk-chip-values">120 m · 2 min</span> ${icon("walking-large", "app-icon walk-icon")}</button>`,
       `<span class="walk-chip walk-chip--pending" role="status" aria-label="Working out walking time"><span class="walk-chip-spinner" aria-hidden="true"></span>${icon("walking-large", "app-icon walk-icon")}</span>`,
       `<span class="walk-chip walk-chip--pending walk-chip--route-pending" role="status"><span class="walk-chip-spinner" aria-hidden="true"></span><span class="walk-chip-values">Working out the walking route\u2026</span></span>`,
+      `<span class="walk-chip walk-chip--ready walk-chip--far" role="img" aria-label="Too far away to walk"><span class="walk-chip-values">Too far to walk</span> ${icon("walking-far", "app-icon walk-icon")}</span>`,
       walk ? `<span class="walk-chip walk-chip--ready walk-difficulty-chip">${walkDifficultyIconSvg()}<span class="walk-chip-values">Easy</span></span>` : "",
       walk ? walkStatTiles(walk, undefined, 80).map((tile) => `<span class="walk-chip walk-chip--ready walk-stat" data-walk-stat="${esc(tile.label.toLowerCase())}">${walkStatIconSvg(tile.label)}<span class="walk-stat-text">${/^Stops?$/.test(tile.label) ? `<strong>${esc(tile.value)}</strong> ${esc(tile.label.toLowerCase())}` : `<span class="sr-only">${esc(tile.label)}: </span><strong>${esc(tile.value)}</strong>`}</span></span>`).join("") : "",
       walkCoinChipHtml({ total: 3, coinIconHtml: coinIcon() }),
@@ -491,9 +541,9 @@
     demo("stats", {
       title: "Chips",
       html: frame(`<div class="detail-top-row">${chips}</div>`, { cls: "" }),
-      classes: [".walk-chip", ".walk-chip--ready", ".walk-chip--pending", ".walk-chip--route-pending", ".walk-difficulty-chip", ".walk-coin-chip", ".walk-stat", "--stat-chip-h", "--stat-chip-radius"],
+      classes: [".walk-chip", ".walk-chip--ready", ".walk-chip-go", ".walk-chip--far", ".walk-chip--pending", ".walk-chip--route-pending", ".walk-difficulty-chip", ".walk-coin-chip", ".walk-stat", "--stat-chip-h", "--stat-chip-radius"],
       source: "js/inspector.js walkInfoHtml(), walkChipPendingHtml(); js/walks.js walkDetailMarkup(), walkStatTiles()",
-      note: "Ready, pending (working out the walk), route-pending (<code>.walk-chip--route-pending</code>: the same pending chip with the words \"Working out the walking route\u2026\" while paths and roads load, so a straight-line figure is never shown as a walk), difficulty, coins and the walk figures (stops, distance, time: <code>.walk-stat</code>, the same chip with an icon). Chips pad <code>--space-1</code> by <code>--space-3</code>. On a place page the chip is <code>--stat-chip-h</code> tall with <code>--stat-chip-radius</code> corners.",
+      note: "Ready, set off (<code>.walk-chip-go</code>: the walking figure of a place or tree as a button, a firmer edge and a 44px hit area, named \"Start walking there, 2 minutes\"), too far (<code>.walk-chip--far</code>: the words Too far to walk with the crossed-out walker and no figure, for a reader too far away; a list says it once above its rows with <code>.walk-far-note</code>), pending (working out the walk), route-pending (<code>.walk-chip--route-pending</code>: the same pending chip with the words \"Working out the walking route\u2026\" while paths and roads load, so a straight-line figure is never shown as a walk), difficulty, coins and the walk figures (stops, distance, time: <code>.walk-stat</code>, the same chip with an icon). Chips pad <code>--space-1</code> by <code>--space-3</code>. On a place page the chip is <code>--stat-chip-h</code> tall with <code>--stat-chip-radius</code> corners.",
     });
     demo("stats", {
       title: "Coin chip",
@@ -637,7 +687,25 @@
     demo("buttons", {
       html: frame(`<div style="display:grid;gap:var(--space-4)">${items.map(([label, cls, html]) => `<div class="ds-pair"><span class="ds-cap" style="margin:0">${esc(label)} ${code(cls)}</span>${html}</div>`).join("")}</div>`, { cls: "" }),
       classes: items.map((i) => i[1]), source: "css/base.css .button, .button-ghost, .button-small; css/inspector.css; css/onboarding.css",
-      note: "One button: 12px corners, at least 44px tall, weight 800. Gold (<code>.button</code>) is the primary action, <code>.button-ghost</code> the quiet one, <code>.button-small</code> the size for lists, cards and settings rows. Other classes on a button are hooks for place and size only. The map's own controls (<code>.recentre-map-button</code> in css/map-ui.css, filled with the accent ink while <code>aria-pressed</code>: the map is following you) only exist over the live map and are not drawn here.",
+      note: "One button: 12px corners, at least 44px tall, weight 800. Gold (<code>.button</code>) is the primary action, <code>.button-ghost</code> the quiet one, <code>.button-small</code> the size for lists, cards and settings rows. Other classes on a button are hooks for place and size only. The map's own controls (<code>.recentre-map-button</code> in css/map-ui.css) are drawn below.",
+    });
+
+    // The pointer button over the map, held still here. Its crosshair is communityIcon("recentre") (js/community.js), which this page does not load.
+    const recentre = '<svg class="recentre-map-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="7.2"/><path d="M12 1.5v3.6M12 18.9v3.6M1.5 12h3.6M18.9 12h3.6"/></svg>';
+    const pointer = (attrs, label, inner = "") => `<button type="button" class="recentre-map-button${label ? " is-route" : ""}" style="position:static" ${attrs}>${inner}${recentre}${label ? `<span class="recentre-map-label">${label}</span>` : ""}</button>`;
+    const pointers = [
+      ["Following you", `aria-label="Recentre map" aria-pressed="true"`, ""],
+      ["Map moved", `aria-label="Recentre map" aria-pressed="false"`, ""],
+      ["Back to a route", `aria-label="Back to route"`, "Back to route"],
+      ["3D navigation offered", `aria-label="Navigate in 3D"`, "3D"],
+      ["3D being made ready", `aria-label="Navigate in 3D" aria-busy="true"`, "3D", '<span class="walk-chip-spinner" aria-hidden="true"></span>'],
+      ["Navigating in 3D", `aria-label="Back to the flat map"`, "Flat"],
+    ];
+    demo("buttons", {
+      title: "Map pointer button",
+      html: frame(`<div style="display:grid;gap:var(--space-4)">${pointers.map(([cap, attrs, label, inner]) => `<div class="ds-pair"><span class="ds-cap" style="margin:0">${esc(cap)}</span><span>${pointer(attrs, label, inner)}</span></div>`).join("")}</div>`, { cls: "" }),
+      classes: [".recentre-map-button", ".recentre-map-button.is-route", '.recentre-map-button[aria-busy="true"]'], source: "js/nav.js syncLocationButton(); js/nav-3d.js",
+      note: "Where the button has words they say what a tap does, so it is not a pressed or unpressed control then.",
     });
   }
 
@@ -665,6 +733,29 @@
       html: frame(`<ul class="nearest-list"><li><span class="nearest-item"><span class="nearest-icon" aria-hidden="true">${icon("beer")}</span><span class="nearest-content"><span class="nearest-header"><span class="nearest-name">Panel body</span></span><span class="nearest-footer"><span class="nearest-meta">on --surface-panel-body</span></span></span></span></li></ul>`, { header: header({ emojiHtml: icon("epping-forest-sign", "app-icon title-icon title-sign"), title: "A sheet", sub: "Header on --surface-soft" }) }),
       classes: [".inspector", ".inspector-scroll", ".inspector-screen", ".inspector-body", ".inspector-drag-handle"], source: "app.html #inspector; css/inspector.css",
       note: "On a phone the sheet docks to the bottom of the map with a drag handle (max-width 760px); on desktop it is a card at the right. Here it flows on the page.",
+    });
+    const row = (cells, cls = "") => `<li class="departure-item${cls}">${cells}</li>`;
+    const go = (cells) => `<li class="departure-item has-go"><button class="departure-go" type="button">${cells}<span class="town-row-chevron" aria-hidden="true">›</span></button></li>`;
+    const due = (time) => `<span class="departure-time${time === "Due" ? " due" : ""}">${time}</span>`;
+    const name = (text) => `<span class="departure-direction">${text}</span>`;
+    const head = (title, sub) => `<div class="inspector-title-section panel-header"><span class="inspector-title-emoji" aria-hidden="true">${icon("bus")}</span><div class="inspector-title-copy"><h2 class="transit-title">${title}</h2><p class="type">${sub}</p></div><span class="inspector-header-action"><button class="button button-ghost button-small" type="button">Close</button></span></div>`;
+    demo("sheets-modals", {
+      title: "Bus, stop and train panel",
+      html: frame(`<div class="departures-section transit-board"><p class="departures-note departures-note--lead">Bus position estimated from TfL arrival times at about 18 km/h, not GPS. It can lag.</p><h3 class="detail-section-heading departures-heading">Stops</h3><ul class="departures-list departures-list--stops">${row(`${name("Debden Station")}${due("")}`, " is-passed")}${go(`${name("The Broadway")}${due("Due")}`)}${go(`${name("Loughton Station")}${due("6 min")}`)}</ul><h3 class="detail-section-heading departures-heading">Buses due</h3><ul class="departures-list">${go(`<span class="departure-line">20</span>${name("Debden")}${due("4 min")}`)}</ul><p class="departures-note">Live from Transport for London. Times can change.</p></div>`, { header: head("Bus 20", "To Debden") }),
+      classes: [".transit-screen", ".transit-title", ".departures-list--stops", ".departure-go", ".departure-item.is-passed", ".departures-note", ".departures-note--lead"], source: "js/transit.js; css/inspector.css",
+      note: "Takes the place of the sheet's screen while open (<code>.inspector.is-transit</code>). A row that leads somewhere is a <code>.departure-go</code> button with a chevron; times count down. A bus's panel leads with a <code>.departures-note--lead</code> saying its position on the map is an estimate.",
+    });
+    const now = Date.now();
+    const arriving = (mode, lineId, label, direction, minutesAway, vehicleId) => ({ mode, lineId, line: label, direction, minutesAway, vehicleId, due: minutesAway === 0 });
+    const board = StationCard.boardHtml("Leytonstone", { fetchedAt: now, departures: [arriving("tube", "central", "Central", "Epping", 0, "a"), arriving("bus", "145", "145", "Dagenham", 2, "b"), arriving("overground", "weaver", "Weaver", "London Liverpool Street", 4, "c")] }, { now });
+    const stationCard = StationCard.cardHtml("Leytonstone", { mapHref: "#sheets-modals" })
+      .replace(/(<div class="station-board" data-station-board>)[\s\S]*?(<\/div><p class="station-card-note">)/, `$1${board}$2`);
+    demo("sheets-modals", {
+      title: "Station card",
+      html: frame(stationCard),
+      classes: [".station-card", ".station-board", ".station-board-live", ".departure-line--bus", ".departure-mode", ".station-card-map"],
+      source: "js/station-card.js; css/inspector.css",
+      note: "A station's page. The board marks a bus with <code>--bus-red</code>, and says Live, with a dot, only while its answer is fresh.",
     });
     // The age and girth sheet, drawn open in place; in the app it is a modal dialog (top layer) opened by the info button.
     demo("sheets-modals", {
@@ -839,10 +930,16 @@
       note: "Step states are <code>pending</code>, <code>active</code> and <code>done</code>.",
     });
     demo("states", {
+      title: "Loading: a map on its way",
+      html: `<div style="position:relative;height:88px"><div class="map-wait-pill is-there" role="status"><div class="map-wait-words">Growing the forest</div><div class="map-wait-bar" style="--share:0.62"></div></div></div><div style="position:relative;height:104px"><div class="map-wait-pill is-there" role="status"><div class="map-wait-words">Slow signal, but it's growing. The list of places is ready</div><div class="map-wait-bar" style="--share:0.24"></div></div></div>`,
+      classes: [".map-wait-pill", ".map-wait-words", ".map-wait-bar"], source: "js/places-map.js placesMapWake(); css/map-ui.css",
+      note: "Over a map whose picture stands there already while the live one is on its way. It comes after 0.7 s, so a quick one says nothing, and changes its words after 8 s. The line is what has really arrived (<code>--share</code>); a screen reader hears the words only.",
+    });
+    demo("states", {
       title: "Empty",
-      html: frame(`<p class="empty">No pubs found in this place.</p>${uiEmptyStateHtml({ className: "walks-empty", title: "No walks to show yet.", hintHtml: "Walks will appear here as soon as they are ready.", actionsHtml: '<button class="button button-ghost button-small walks-empty-pick" type="button">Choose another place</button>' })}${uiEmptyStateHtml({ className: "community-empty", title: "No reports yet", hintHtml: "Open a tree or a place and tap “Help check”." })}${uiEmptyStateHtml({ title: "No matches", hintHtml: "Nothing on the map matches “zzzz”." })}<p class="empty departures-empty">No departures in the next few minutes.</p><p class="empty community-empty-filter">Nothing needs attention.</p>`),
-      classes: [".empty", ".empty-state", ".empty-state-icon", ".empty-state-title", ".empty-state-hint", ".empty-state-actions", ".walks-empty", ".departures-empty", ".community-empty-filter"], source: "js/ui.js uiEmptyStateHtml(); js/app.js, js/community.js, js/map-search.js",
-      note: "<code>uiEmptyStateHtml()</code> is the one empty screen (walks, Community reports, search): the forest sign at 64px, a bold title, a muted hint and any action. <code>.empty</code> is the base of a text-only empty line inside a screen.",
+      html: frame(`<p class="empty">No pubs found in this place.</p>${uiEmptyStateHtml({ className: "walks-empty", title: "No walks to show yet.", hintHtml: "Walks will appear here as soon as they are ready.", actionsHtml: '<button class="button button-ghost button-small walks-empty-pick" type="button">Choose another place</button>' })}${uiEmptyStateHtml({ className: "community-empty", title: "No reports yet", hintHtml: "Open a tree or a place and tap “Help check”." })}${uiEmptyStateHtml({ title: "No matches", hintHtml: "Nothing on the map matches “zzzz”." })}<p class="empty departures-empty">No departures in the next few minutes.</p><p class="empty community-empty-filter">Nothing needs attention.</p>${uiEmptyStateHtml({ className: "nearby-too-far", title: "You're a bit far from the forest", hintHtml: "Nearby shows what's within a walk of you. Come back when you're closer, or look round the towns and forest now.", actionsHtml: '<a class="button button-small" href="#">Explore the forest</a>' })}<p class="source-note walk-far-note">${icon("walking-far", "app-icon walk-icon")} Too far away to walk</p>`),
+      classes: [".empty", ".empty-state", ".empty-state-icon", ".empty-state-title", ".empty-state-hint", ".empty-state-actions", ".nearby-too-far", ".walk-far-note", ".walks-empty", ".departures-empty", ".community-empty-filter"], source: "js/ui.js uiEmptyStateHtml(); js/app.js, js/community.js, js/map-search.js",
+      note: "<code>uiEmptyStateHtml()</code> is the one empty screen (walks, Community reports, search, Nearby far from the forest): the forest sign at 64px, a bold title, a muted hint and any action. <code>.empty</code> is the base of a text-only empty line inside a screen.",
     });
     demo("states", {
       title: "Loading: the placeholder",
@@ -881,9 +978,9 @@
     });
     demo("monarch", {
       title: "Place era badge",
-      html: frame(`<div class="tree-history place-era"><p>From 1933, in George V's reign.</p><span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${icon("monarch-george-v", "tree-history-icon tree-history-portrait")}</span></span></div>`),
-      classes: [".tree-history", ".place-era", ".tree-history-badge"], source: "js/inspector.js placeEraHtml()",
-      note: "On a place card whose connection to a year is sourced, in the tree history card's badge. Before 1066 the badge gives way to the history scroll at the same size.",
+      html: frame(`<div class="tree-measurement-story place-era"><div class="tree-measurements"><dl><div class="row"><dt>From</dt><dd>1933</dd></div></dl></div><div class="tree-history"><p>In George V's reign.</p><span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${icon("monarch-george-v", "tree-history-icon tree-history-portrait")}</span></span></div></div>`),
+      classes: [".tree-measurement-story", ".place-era", ".tree-history", ".tree-history-badge"], source: "js/inspector.js placeEraHtml()",
+      note: "On a place card whose connection to a year is sourced: the tree story card with one From row. Before 1066 the badge gives way to the history scroll at the same size.",
     });
   }
 
@@ -1004,6 +1101,8 @@
     demo("forms", { title: "Problem with a location", html: frame(`${await game.render("location-issue-toggle")}${await game.render("location-issue")}`), classes: [".report-issue-toggle", ".report-issue-question", ".report-status", ".report-note"], source: "js/report.js locationIssueFormHtml()" });
 
     demo("settings", { title: "The Settings screen", html: frame(await game.render("settings")), classes: [".settings-form", ".settings-section", ".settings-section-title", ".settings-description", ".settings-switch", ".settings-segmented", ".walk-radius-range", ".settings-btn"], source: "js/settings.js settingsFormHtml()" });
+
+    demo("settings", { title: "A switch for a setting", html: frame(`<div class="settings-form"><section class="settings-section"><label class="settings-switch"><span><strong>3D navigation</strong><span class="settings-description">Show the way on the 3D map when you set off. A slower phone or connection gets the flat map.</span></span><input type="checkbox"></label></section></div>`), classes: [".settings-switch"], source: "js/nav-3d.js nav3dSettingHtml()" });
 
     demo("settings", { title: "iPhone app: under the reminder switch", html: frame(`<div class="settings-form"><section class="settings-section"><p class="settings-description">A line with the coin ${pointsCurrencyIconHtml("inline-icon", 16)} and the walker ${appIconHtml("walking-large", "app-icon walk-icon inline-icon")} set in it.</p><div class="tree-alerts-row"><p class="report-note">Notifications are off for Epping Forest Finds. Turn them on in iPhone Settings.</p><button class="button button-ghost button-small settings-btn" type="button">Open iPhone Settings</button></div></section></div>`), classes: [".inline-icon", ".tree-alerts-row"], source: "js/tree-alerts.js treeCheckDescriptionHtml(), treeAlertsRowHtml()" });
 
@@ -1168,9 +1267,12 @@
     sectionTabs(towns);
     nearbyTiles(towns);
     townLabels(towns);
+    nextTown();
     treeKinds();
     christmasRobinDemo();
     aheadHint();
+    spreadPins();
+    mapWait();
     walkTiles(walks);
     walkRow(walks);
     coinsToEarn();

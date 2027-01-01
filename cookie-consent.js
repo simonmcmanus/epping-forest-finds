@@ -104,7 +104,8 @@
   // underneath it. While it is showing, its height plus its bottom offset is reserved as scroll
   // padding so the browser scrolls focused elements clear of it, and as bottom padding on the root
   // so the end of the page can scroll up past it too (scroll padding alone cannot extend the
-  // scrollable range).
+  // scrollable range). The same height is there for a page's own styles as --consent-space, so that
+  // what it holds at the foot of the screen can sit above the banner (the homepage's cards).
   let previousRootPaddingBottom = "";
   let previousRootScrollPaddingBottom = "";
   let bannerResizeObserver = null;
@@ -119,8 +120,10 @@
       // from the visible area on some phones).
       const reserved = banner.getBoundingClientRect().height + (parseFloat(getComputedStyle(banner).bottom) || 0);
       // One extra pixel absorbs sub-pixel rounding when the browser snaps the scroll position.
-      document.documentElement.style.scrollPaddingBottom = `${Math.ceil(reserved) + 1}px`;
-      document.documentElement.style.paddingBottom = `${Math.ceil(reserved) + 1}px`;
+      const space = `${Math.ceil(reserved) + 1}px`;
+      document.documentElement.style.scrollPaddingBottom = space;
+      document.documentElement.style.paddingBottom = space;
+      document.documentElement.style.setProperty("--consent-space", space);
     };
     update();
     bannerResizeListener = update;
@@ -140,6 +143,7 @@
     bannerResizeListener = null;
     document.documentElement.style.scrollPaddingBottom = previousRootScrollPaddingBottom;
     document.documentElement.style.paddingBottom = previousRootPaddingBottom;
+    document.documentElement.style.removeProperty("--consent-space");
   }
 
   // Colours and shapes borrowed from the rest of the site's shared visual language rather than

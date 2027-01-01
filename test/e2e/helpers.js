@@ -27,6 +27,14 @@ async function useSourcePlaces(page) {
  * Set localStorage before the app boots so onboarding is skipped.
  * Must be called before page.goto().
  */
+// On a phone /places/ opens with its sheet folded to the title and tabs: a spec about the list of places opens it first.
+async function openPlacesList(page) {
+  await page.locator("#inspector.places-sheet").waitFor();
+  if (await page.locator("#inspector.minimized").count()) await page.locator("#inspectorDragHandle").click();
+  await page.locator("#inspector .town-row").first().waitFor();
+  await page.waitForFunction(() => !document.getElementById("inspector").getAnimations().length);
+}
+
 async function skipOnboarding(page) {
   // The page's `load` waits for every subresource, and the Google tag is a third-party request no test controls:
   // a CI connection that stalls there holds `load` (and so page.goto) until the test times out. Answer it
@@ -205,6 +213,8 @@ async function waitForMapData(page, { timeout = 30_000 } = {}) {
   );
   await page.waitForFunction(
     () => ["trees", "places", "paths", "roads", "environment", "forest"].every((key) => {
+      // /places/ in 3D holds the flat map's files until something needs them (js/loader.js): those steps stay unfinished.
+      if (["paths", "roads", "environment"].includes(key) && typeof flatLayersHeld === "function" && flatLayersHeld()) return routerBooting === false;
       const step = document.querySelector('[data-load-step="' + key + '"]');
       return step && (step.classList.contains("done") || step.classList.contains("error"));
     }),
@@ -437,6 +447,14 @@ async function waitForFrames(page, n) {
   }), n);
 }
 
+// A town chosen in the list of the places, as a reader opens one inside the app: only then does its page make its entrance (the crest, the tab strip,
+// the tiles and their counts). A page that is opened at the town's own address is there from its first paint and just stays.
+async function openTownFromPlaces(page, slug = "loughton") {
+  await gotoAndWaitForMap(page, "/places/");
+  await openPlacesList(page);
+  await page.locator(`#inspectorBody [data-forest-town="${slug}"]`).first().click();
+}
+
 // The colour the browser renders for a CSS value, so a test compares against the page's own token
 // (var(--verified-green)) and never against an rgb() typed into the test.
 const renderedColor = (page, value) => page.evaluate((v) => {
@@ -540,6 +558,9 @@ async function openNearby(page, { headingUp = false } = {}) {
       state.compassHeadingTarget = 90;
       state.compassLastEventAt = performance.now();
       alignHeadingUpNavigationViewport({ force: true });
+      // As the compass loop does with a reading: the list goes into the heading's order now. Left to chance, it
+      // stays nearest first until late map data redraws it, or until the middle of the test.
+      refreshNearbyListForHeading();
     });
     await waitForFrames(page, 3);
   }
@@ -666,8 +687,109 @@ async function browseBesideReader(page) {
   await waitForUiToSettle(page);
 }
 
+// The story card's picture may rise beside its figures, but never covers any of the card's words (2px allows for line-height).
+async function expectPictureClearOfText(card) {
+  await expect.poll(() => card.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+  await expect.poll(() => card.evaluate((el) => {
+    const picture = el.querySelector(".tree-history img").getBoundingClientRect();
+    return [...el.querySelectorAll("dt, dd, .tree-history p")].flatMap((node) => {
+      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      const covered = [];
+      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+        if (!text.textContent.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        for (const r of range.getClientRects()) {
+          if (picture.left + 2 < r.right && picture.right - 2 > r.left && picture.top + 2 < r.bottom && picture.bottom - 2 > r.top) covered.push(text.textContent.trim());
+        }
+      }
+      return covered;
+    });
+  }), { message: "words the card's picture covers" }).toEqual([]);
+}
+
+/**
+ * Waits until every picture that is to be seen in `area` has come: its images, and the sheet that the homepage's walk badges are
+ * cut from, which is a background and so is asked for by the stylesheet.
+ */
+const picturesIn = (area) => expect.poll(() => area.evaluate(async (el) => {
+  const shown = (what) => [...el.querySelectorAll(what)].filter((one) => one.getClientRects().length);
+  if (!shown("img").every((image) => image.complete && image.naturalWidth > 0)) return false;
+  const [badge] = shown(".walk-badge");
+  if (!badge) return true;
+  const sheet = /url\("(.+?)"\)/.exec(getComputedStyle(badge).backgroundImage)?.[1];
+  if (sheet) await Object.assign(new Image(), { src: sheet }).decode();
+  return !!sheet;
+})).toBe(true);
+
+// Back to Nearby with its panel open, the way the panel's Nearby tab goes. The Explore button folds a phone's panel, so a test about
+// what is on the open panel does not go by it.
+const goNearbyOpen = (page) => page.evaluate(() => goToNearby());
+
+// The 3D map is only used on a good connection (js/places-town-still.js). The browser guesses how good its own is from how long
+// requests take, and on a busy machine guesses lower, so a test of the 3D map says 4G. One that says otherwise replaces `connection`.
+const steadyConnection = () => {
+  if (typeof NetworkInformation === "function") Object.defineProperty(NetworkInformation.prototype, "effectiveType", { configurable: true, get: () => "4g" });
+};
+// Good when the visit begins, so that the 3D map is used, and slow from the moment that has been decided.
+const slowedConnection = () => {
+  Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ saveData: false, get effectiveType() { return typeof placesMap3d !== "undefined" && placesMap3d.supported !== null ? "3g" : "4g"; }, addEventListener: () => {} }) });
+};
+
+// Events on the map's canvas from within the page, each call one task. A slow runner can take longer than LONG_PRESS_MS
+// (js/nav.js) between the mouse going down and its first move, and the app then rightly reads a long press, not a drag.
+// A pointerup with no position lifts where the pointer last was.
+async function mapPointer(page, events) {
+  await page.evaluate((all) => {
+    for (const { type, x, y } of all) {
+      if (type === "pointerdown" && document.elementFromPoint(x, y) !== els.canvas) throw new Error(`the map is covered at ${x},${y}`);
+      const at = type === "pointerup" && x === undefined ? window.__held : { x, y };
+      window.__held = at;
+      // As a real press does, which made-up events leave out: the focus leaves whatever had it for the map.
+      if (type === "pointerdown") els.canvas.focus({ preventScroll: true, focusVisible: false });
+      els.canvas.dispatchEvent(new PointerEvent(type, {
+        pointerId: 1, pointerType: "mouse", isPrimary: true, button: type === "pointermove" ? -1 : 0,
+        buttons: type === "pointerup" ? 0 : 1, clientX: at.x, clientY: at.y, bubbles: true, cancelable: true,
+      }));
+    }
+  }, events);
+}
+const moveMap = (page, x, y) => mapPointer(page, [{ type: "pointermove", x, y }]);
+const liftMap = (page) => mapPointer(page, [{ type: "pointerup" }]);
+
+/**
+ * A drag of the map from `from` to `to`, `steps` moves long, all in one task. With `release: false` it is left held, for
+ * moveMap and liftMap. With `frames: true` each move past the long press's slop waits for a drawn frame.
+ */
+async function dragMapFrom(page, from, to, { release = true, steps = 8, frames = false } = {}) {
+  const moves = Array.from({ length: steps }, (_, i) => ({ type: "pointermove",
+    x: from.x + ((to.x - from.x) * (i + 1)) / steps, y: from.y + ((to.y - from.y) * (i + 1)) / steps }));
+  // Well past LONG_PRESS_SLOP: from here the press is a drag however long the rest takes.
+  const past = moves.findIndex((move) => Math.hypot(move.x - from.x, move.y - from.y) > 16);
+  const first = frames && past >= 0 ? past + 1 : steps;
+  await mapPointer(page, [{ type: "pointerdown", ...from }, ...moves.slice(0, first)]);
+  for (const move of moves.slice(first)) {
+    await waitForFrames(page, 1);
+    await mapPointer(page, [move]);
+  }
+  if (release) await liftMap(page);
+}
+
+/** The Explore tab leaves a phone's panel folded to its tabs: open it as a reader does, with its Nearby tab. Beside the map nothing folds. */
+async function openNearbyTab(page) {
+  if (await page.evaluate(() => isBottomSheetLayout())) await page.getByRole("navigation", { name: "Epping Forest sections" }).getByRole("link", { name: "Nearby" }).click();
+}
+
 module.exports = {
+  mapPointer, moveMap, liftMap, dragMapFrom,
+  goNearbyOpen, openNearbyTab,
+  steadyConnection,
+  slowedConnection,
+  openPlacesList,
+  expectPictureClearOfText,
+  picturesIn,
   browseBesideReader,
+  openTownFromPlaces,
   installPhoneMotion,
   useSourcePlaces,
   waitForMapData,

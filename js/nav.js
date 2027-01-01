@@ -103,6 +103,18 @@ function isFarFromForest() {
   return Boolean(state.farFromForest) && hasRealLocation();
 }
 
+// A real reader too far to walk to anything here: far from the forest, or off the map. No walking time or distance is shown to them.
+function tooFarToWalk() {
+  return hasRealLocation() && (isFarFromForest() || (Boolean(state.bounds) && visitorOffMap()));
+}
+
+// Nearby is what lies within a walk of the reader, so for one far from the forest it has nothing to show: no list, no pins, no
+// framing of High Beach. A spot they chose on the map, a town, the Places map, the walks pages and the /nearby/<category>/
+// landings (public pages, reached from search engines) are about places, and stay.
+function nearbyTooFar() {
+  return isFarFromForest() && !state.nearbyAnchor && !state.clusterExpanded && !state.townChoosing && !walksPageShowing() && !townCategoryContext() && !isNearbyCategoryLandingPath();
+}
+
 // How far past the map's edge a fix must be before a visitor who was on the map counts as having left it, so a
 // stationary fix wandering across the edge does not flip directions (and a camera recentre) every second.
 // Coming back needs only to be inside the edge.
@@ -515,6 +527,12 @@ async function isSameReleaseWorker(worker) {
   return (await askWorkerVersion(worker)) === APP_CACHE_VERSION;
 }
 
+// Tells a waiting worker to take over. It does so once the one in charge has nothing left to do, so the 3D map's save stops.
+function tellToTakeOver(worker) {
+  if (typeof offline3dHold === "function") offline3dHold();
+  worker.postMessage({ type: "SKIP_WAITING" });
+}
+
 // The resulting controllerchange is the same release taking over, not news: the handler in
 // setupPwa consumes this marker and shows nothing and reloads nothing.
 let sameReleaseActivationTimer = null;
@@ -531,7 +549,7 @@ function activateSameReleaseSilently(waiting) {
   state.swSameReleaseActivation = true;
   sameReleaseActivationTimer = setTimeout(clearSameReleaseActivation, 15000);
   try {
-    waiting.postMessage({ type: "SKIP_WAITING" });
+    tellToTakeOver(waiting);
   } catch {
     clearSameReleaseActivation();
   }
@@ -593,7 +611,7 @@ async function applySwUpdate() {
     const previousController = navigator.serviceWorker && navigator.serviceWorker.controller;
     state.swPendingReload = true;
     try {
-      state.swWaiting.postMessage({ type: "SKIP_WAITING" });
+      tellToTakeOver(state.swWaiting);
     } catch {
       state.swWaiting = null;
       state.swPendingReload = false;
@@ -728,7 +746,7 @@ function activateDownloadedAppUpdate(waiting) {
   state.swWaiting = waiting;
   state.swPendingReload = true;
   try {
-    waiting.postMessage({ type: "SKIP_WAITING" });
+    tellToTakeOver(waiting);
     return true;
   } catch {
     state.swWaiting = null;
@@ -916,8 +934,11 @@ function renderOfflineSaveStatus() {
 // The worker's answer (on request, and when a sync it was asked for finishes).
 function setOfflineSaveStatus(data) {
   if (!data || !Number.isFinite(data.total)) return;
+  const was = state.offlineSave?.complete;
   state.offlineSave = { cached: data.cached, total: data.total, complete: data.complete === true };
   renderOfflineSaveStatus();
+  // The 3D map's base set waits for this.
+  if (state.offlineSave.complete && !was && typeof offline3dSoon === "function") offline3dSoon();
   if (state.offlineSave.complete) {
     stopOfflineSavePolling();
     showOfflineSavedToastOnce();
@@ -1112,6 +1133,38 @@ function cacheVersionLabel(keys) {
   };
 }
 
+// The 3D map's files of a first visit are asked for before there is a worker to keep them. When it takes over they are asked
+// for again, and it keeps them; the browser's own cache answers. One still on its way then is asked for when it has ended.
+// The function returned is called at the takeover.
+function placesFilesToKeep() {
+  if (typeof PerformanceObserver !== "function") return () => {};
+  const asked = new Set();
+  let taken = 0;
+  const keep = (url) => fetch(url).catch(() => {});
+  const note = (entries) => {
+    for (const { name, startTime } of entries) {
+      if (!/\/(js\/places-map-3d\.js|data\/places-map\/)/.test(name) || asked.has(name) || (taken && startTime >= taken)) continue;
+      asked.add(name);
+      if (taken) keep(name);
+    }
+  };
+  const observer = new PerformanceObserver((list) => note(list.getEntries()));
+  observer.observe({ type: "resource", buffered: true });
+  return () => {
+    note(observer.takeRecords());
+    taken = performance.now();
+    asked.forEach(keep);
+  };
+}
+
+// 3D view turned off: the copy of the engine goes, so that a release does not renew it (keepOptionalCode, sw.js).
+async function forgetKeptPlacesEngine() {
+  if (!("caches" in window)) return;
+  for (const name of await caches.keys()) {
+    if (/^forest-finds-(dev-)?app-/.test(name)) await (await caches.open(name)).delete("./js/places-map-3d.js", { ignoreSearch: true });
+  }
+}
+
 function setupPwa() {
   // Inside the native shell the app and its data are bundled files: a cache-first worker in front
   // of them would be a second, stale copy with an update prompt that has nothing to wait on.
@@ -1125,6 +1178,7 @@ function setupPwa() {
   }
   if (canUseServiceWorker && !isLocalDevelopmentHost()) {
     let _firstChange = !navigator.serviceWorker.controller;
+    const keepPlacesFiles = _firstChange ? placesFilesToKeep() : null;
 
     navigator.serviceWorker.addEventListener("message", (event) => {
       if (event.data?.type === "DATA_UPDATED") _markDataUpdateAvailable();
@@ -1132,7 +1186,7 @@ function setupPwa() {
     });
 
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (_firstChange) { _firstChange = false; return; }
+      if (_firstChange) { _firstChange = false; keepPlacesFiles(); return; }
       if (state.swPendingReload) { location.reload(); return; }
       // Our own quiet activation is expected; consume the marker. A controller that reports a
       // different release is still news (another tab can activate one inside the window).
@@ -1488,6 +1542,44 @@ function refitStageCamera(widthChanged) {
   syncWalkBackButton();
 }
 
+// The place page's "Use my location". It answers the location card too, if that is still asking.
+function walkFromMyLocation() {
+  const banner = els.consentBanner;
+  if (banner && !banner.hidden && banner.dataset.question === "location") {
+    tearDownConsentCard();
+    hideNoticeCard(banner);
+  }
+  rememberLocationChoice("granted");
+  // From a place that is looked at in 3D this is setting off for it, too, once there is somewhere to set off from: not
+  // on a refusal, not from too far to walk, and not if the reader has gone elsewhere meanwhile.
+  const item = state.selected?.item;
+  locateUser({ initial: false, preserveSelection: true, onFix: () => {
+    if (!item || state.selected?.item !== item || tooFarToWalk()) return;
+    if (TREE_SELECTIONS.has(state.selected.type)) walkToTappedTree();
+    else if (typeof placesMapSetOff === "function") placesMapSetOff();
+  } });
+}
+
+// A tree is somewhere to walk to: one that the reader taps, on the map, in a list or in Search, is set off for at once, as
+// by its walking chip. Not from too far, nor with no location, as its page says. A tree's own address does not come this way.
+function walkToTappedTree() {
+  if (TREE_SELECTIONS.has(state.selected?.type) && canGuideToPlaces() && !tooFarToWalk()) startWalking();
+}
+
+// The walking chip: to the place that is open. From the 3D look at it (js/places-map.js) the flat map takes over; on the flat
+// map the way is framed and followed again, as on opening.
+function startWalking() {
+  if (!selectedCompassTarget()) return;
+  if (typeof placesMapSetOff === "function") placesMapSetOff();
+  springInspectorBack({ reframe: false });
+  startCompassNavigation({ fromGesture: true });
+  holdSelectionMapUntilCameraSettles();
+  frameSelection();
+  if (typeof placesMapSchedule === "function") placesMapSchedule();
+  updateSelectedDetailFields(); // a "No walking route" chip is no longer a button once on the flat map
+  requestDraw();
+}
+
 // The sheet has taken a new height: what the screen frames (the walk, the selected place and its route, a town or
 // category, the search matches, the walking ring) is framed again in the map now visible, as one move. A map the reader
 // has moved by hand stays exactly where it is. A screen that frames nothing of its own keeps its zoom, and what was in the
@@ -1511,9 +1603,7 @@ function reframeForSheet(fromRect, { animate, durationMs }) {
   } else if (state.searchScreenOpen && state.searchHighlightResults.length) {
     fitCameraToSearchHighlights();
   } else if (state.selected && selectedCompassTarget()) {
-    if (!state.userLocation) {
-      fitToPoints([selectedCompassTarget().point], false, { ...move, focusVisibleArea: true, assumeInspectorOpen: true });
-    } else if (selectedNavigationHeadingUpActive()) {
+    if (selectedNavigationHeadingUpActive()) {
       // The map is turned to the phone: the move is to that framing in one go, not a north-up centring the compass
       // follow would then correct. Longer: this can change the zoom a lot with the sheet's height.
       alignHeadingUpNavigationViewport({ animate, durationMs: Math.max(durationMs, HEADING_UP_NAV_ANIMATION_MS), force: true, assumeInspectorOpen: true });
@@ -1627,8 +1717,76 @@ function shakeInspectorSheet() {
   inspector.addEventListener("animationend", sheetShakeEndHandler);
 }
 
+// The Explore tab. On a phone it always ends with the panel folded to its title and section tabs, whatever it was before;
+// a panel beside the map never folds. A section tab, the breadcrumb and Back are not Explore.
+function exploreTap() {
+  const folds = isBottomSheetLayout();
+  // To Nearby the panel is folded before the one camera move there, so nothing is left to do here.
+  if (typeof placesMapExplores !== "function" || !placesMapExplores()) { goToNearby({ folds }); return; }
+  exploreForest({ folds });
+  if (!folds) return;
+  foldPanel();
+  // Nearby was framed for an open sheet on the way here.
+  if (!state.townChoosing) refitNearbyRingView({ open: false });
+}
+
+// The Explore tab with the 3D map: the forest, from every screen. On the forest it stays, with the map back to all of it
+// and the list as a re-tap leaves it.
+function exploreForest({ folds = false } = {}) {
+  // All of it, not the part of it that Back from a place would return to.
+  placesMap3d.aside = "";
+  if (!townsPageMapShowing()) {
+    navigateInApp("/places/");
+    return;
+  }
+  // Search, Settings and the like over the forest have no address of their own, so there is nowhere to navigate to.
+  if (!isOverviewScreenActive()) goToInitialView(true, { closeCard: true });
+  if (folds) foldPanel();
+  placesMap3d.map?.home({ whole: true });
+  nearbyRetap({ folds });
+}
+
+// Folds a phone's sheet to its title and section tabs, and opens it again.
+function foldPanel() {
+  if (typeof placesMapHoldsSheet === "function" && placesMapHoldsSheet()) { placesMapSetSheet({ minimized: true, height: null }); return; }
+  const scroller = els.inspector.querySelector(".inspector-scroll");
+  if (scroller && isBottomSheetLayout()) scroller.scrollTop = 0;
+  setInspectorMinimized(true);
+  state.panelFolded = isBottomSheetLayout();
+}
+function unfoldPanel() {
+  if (typeof placesMapHoldsSheet === "function" && placesMapHoldsSheet()) placesMapSetSheet({ minimized: false, height: null });
+  else setInspectorMinimized(false, { reframe: false });
+}
+
+// To Nearby: the Explore tab without the 3D map, and the panel's own Nearby tab.
+function goToNearby({ folds = false } = {}) {
+  // Nearby is always /nearby: from a town (its page or a category of it) the button leaves the town, never returns to it.
+  if (leaveTownForNearby({ folds })) return;
+  // While Nearby is the screen, a tap is a refit that keeps what the reader set up, on any plain
+  // Nearby URL. Only a real category landing page (its own URL) and a press from another screen
+  // take the full return, which restores the saved filters and clears the view state.
+  // A tree or cow opened on top of a Nearby URL (a #tree= / #cow= launch) is not Nearby itself: the
+  // tap leaves it, so it takes the full return rather than the refit.
+  // The /walks page is not plain Nearby: the tap takes the full return to the Nearby list.
+  if (els.nearbyToggle.classList.contains("screen-active") && !state.selected && !state.walksPage) {
+    if (!isNearbyCategoryLandingPath()) {
+      nearbyRetap({ folds });
+      return;
+    }
+    // A landing re-tap on the open sheet still takes the full return, but without the slide.
+    if (!els.inspector.classList.contains("minimized")) {
+      if (!folds) shakeInspectorSheet();
+      goToInitialView(true, { enterAnimated: false, closeCard: true, folds });
+      return;
+    }
+  }
+  if (typeof trackGaScreenView === "function") trackGaScreenView("Nearby");
+  goToInitialView(true, { closeCard: true, folds });
+}
+
 // The Nearby button on a town: forget the town and take the full return to /nearby. Returns whether it did.
-function leaveTownForNearby() {
+function leaveTownForNearby({ folds = false } = {}) {
   if (!state.townSlug && !townCategoryRoute(window.location.pathname) && !townWalksRoute(window.location.pathname)) return false;
   if (typeof trackGaScreenView === "function") trackGaScreenView("Nearby");
   state.townSlug = null;
@@ -1641,7 +1799,7 @@ function leaveTownForNearby() {
   if (window.location.pathname !== NEARBY_PATH) {
     writeHistoryEntry("pushState", { [NAV_DEPTH_KEY]: navDepth() + 1, [NEARBY_ANCHOR_KEY]: nearbyAnchorSnapshot() }, NEARBY_PATH);
   }
-  goToInitialView(true, { closeCard: true });
+  goToInitialView(true, { closeCard: true, folds });
   return true;
 }
 
@@ -1651,28 +1809,7 @@ function setupFilterPanelHandlers() {
   if (els.nearbyToggle) {
     els.nearbyToggle.addEventListener("click", (event) => {
       event.preventDefault();
-      // Nearby is always /nearby: from a town (its page or a category of it) the button leaves the town, never returns to it.
-      if (leaveTownForNearby()) return;
-      // While Nearby is the screen, a tap is a refit that keeps what the reader set up, on any plain
-      // Nearby URL. Only a real category landing page (its own URL) and a press from another screen
-      // take the full return, which restores the saved filters and clears the view state.
-      // A tree or cow opened on top of a Nearby URL (a #tree= / #cow= launch) is not Nearby itself: the
-      // tap leaves it, so it takes the full return rather than the refit.
-      // The /walks page is not plain Nearby: the tap takes the full return to the Nearby list.
-      if (els.nearbyToggle.classList.contains("screen-active") && !state.selected && !state.walksPage) {
-        if (!isNearbyCategoryLandingPath()) {
-          nearbyRetap();
-          return;
-        }
-        // A landing re-tap on the open sheet still takes the full return, but without the slide.
-        if (!els.inspector.classList.contains("minimized")) {
-          shakeInspectorSheet();
-          goToInitialView(true, { enterAnimated: false, closeCard: true });
-          return;
-        }
-      }
-      if (typeof trackGaScreenView === "function") trackGaScreenView("Nearby");
-      goToInitialView(true, { closeCard: true });
+      exploreTap();
     });
   }
 
@@ -1947,6 +2084,8 @@ function setupSearchAndNavHandlers() {
     // one the list is already sorted to put under the user's thumb.
     event.preventDefault();
     input.blur();
+    // The rows on screen may still be the last query's.
+    finishPendingSearch();
     const first = els.inspectorBody.querySelector("[data-search-type][data-search-key]");
     if (first) openSearchResult(first.dataset.searchType, first.dataset.searchKey);
   });
@@ -1962,6 +2101,7 @@ function setupSearchAndNavHandlers() {
     const slideSeq = screenSlideSeq();
     restoreNearbyAnchorFromHistory(direction);
     applyRouteFromUrl(direction);
+    if (typeof placesMapWalked === "function") placesMapWalked();
     // A step that slid to another screen has just drawn it; drawing /walks again would cancel that slide.
     if (screenSlideSeq() === slideSeq && typeof redrawRestoredWalksList === "function") redrawRestoredWalksList();
   });
@@ -1971,7 +2111,7 @@ function setupSearchAndNavHandlers() {
 
   if (els.nearbyAnchorBar) {
     els.nearbyAnchorBar.addEventListener("click", (event) => {
-      if (event.target.closest("[data-action='reset-nearby-anchor']")) clearNearbyAnchor();
+      if (event.target.closest("[data-action='reset-nearby-anchor']")) resetNearbyAnchor();
     });
   }
 
@@ -1997,6 +2137,11 @@ function setupSearchAndNavHandlers() {
       if (field) field.focus();
       return;
     }
+    const searchTab = event.target.closest("[data-search-tab]");
+    if (searchTab) {
+      setSearchResultsTab(searchTab.dataset.searchTab);
+      return;
+    }
     const searchExample = event.target.closest("[data-search-example]");
     if (searchExample) {
       const input = document.getElementById("mapSearchInput");
@@ -2017,6 +2162,8 @@ function setupSearchAndNavHandlers() {
       openSearchResult(searchResult.dataset.searchType, searchResult.dataset.searchKey);
       return;
     }
+    if (event.target.closest("[data-action='walk-from-my-location']")) { walkFromMyLocation(); return; }
+    if (event.target.closest("[data-action='start-walking']")) { startWalking(); return; }
     if (event.target.closest("[data-action='locating-retry']")) { retryNearbyLocation(); return; }
     if (event.target.closest("[data-action='locating-skip']")) { continueWithoutLocation(); return; }
     const shareBtn = event.target.closest("[data-action='share-location']");
@@ -2073,7 +2220,7 @@ function setupSearchAndNavHandlers() {
     const nearbyMissingToggle = event.target.closest("[data-action='nearby-missing']");
     if (nearbyMissingToggle) { openNearbyMissingForm(nearbyMissingToggle); return; }
     const resetAnchorBtn = event.target.closest("[data-action='reset-nearby-anchor']");
-    if (resetAnchorBtn) { clearNearbyAnchor(); return; }
+    if (resetAnchorBtn) { resetNearbyAnchor(); return; }
     // Server-rendered Nearby pills are anchors. Only the hydrated button rail is live; leave static
     // anchors to the ordinary internal-link handler below, including modified clicks that should open
     // the link in a new tab.
@@ -2103,8 +2250,7 @@ function setupSearchAndNavHandlers() {
     const chipLink = event.target.closest("a[data-town-chip]");
     if (chipLink && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
-      navigateInApp(chipLink.getAttribute("href"));
-      setOverviewFilters([chipLink.dataset.townChip], { persist: false });
+      openTownChip(chipLink.getAttribute("href"), chipLink.dataset.townChip);
       return;
     }
     // Any plain in-app link rendered into the inspector (nearbySectionsHtml's category/
@@ -2117,6 +2263,7 @@ function setupSearchAndNavHandlers() {
     if (internalLink && internalLink.target !== "_blank"
       && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
+      if (internalLink.matches(".town-tab") && typeof placesMapTabHome === "function") placesMapTabHome();
       navigateInApp(internalLink.getAttribute("href"));
       return;
     }
@@ -2124,6 +2271,18 @@ function setupSearchAndNavHandlers() {
     if (!button) return;
     focusOverviewItem(button.dataset.overviewType, button.dataset.overviewKey);
   });
+}
+
+// A town's Nearby list with one chip on (its Trees tile, and the trees of its 3D picture).
+function openTownChip(href, chip) {
+  townChipToOpen = chip;
+  navigateInApp(href);
+  // Turned on along the way: the address is written once the move is over, as a move does not write one.
+  // The raised town goes for its pins at once, not after another frame of what was there (js/places-map.js).
+  if (typeof placesMapSchedule === "function") placesMapSchedule();
+  if (!townChipToOpen) { syncLiveQueryStringForScreen(); syncHashFromSelection(); return; }
+  townChipToOpen = null;
+  setOverviewFilters([chip], { persist: false });
 }
 
 // Re-reads state.nearestTree (the loading/status "nearest tree" readout) from whatever the
@@ -2213,7 +2372,7 @@ function nearbyRadiusIsEmpty() {
 // wrapper below so a caller mid-way through its own state change can fold the new radius into
 // one refresh instead of triggering a second one.
 function walkingRadiusGrowBackMinutes() {
-  if (!state.dataLoaded || zoomGestureLive()) return null;
+  if (!state.dataLoaded || zoomGestureLive() || nearbyTooFar()) return null;
   // Trees keep arriving after dataLoaded. Until they land the ring can look empty only because the
   // nearest chunk is missing, and growing it then would leave it wider for good.
   if (treesLoading()) return null;
@@ -2403,6 +2562,9 @@ function restoreNearbyAnchorFromHistory(direction = null) {
       ? { latitude: snapshot.latitude, longitude: snapshot.longitude, point: projectLonLat(snapshot.longitude, snapshot.latitude) }
       : null;
     state.outOfRadiusRevealFilters = [];
+    // Back to the town's own list from a group the raised town came nearer for: the whole town again, by the panel's
+    // button or the device's.
+    if (!cluster && state.clusterExpanded && placesMapGroup()) placesMap3d.map.home();
     if (cluster) {
       // Back/Forward onto an entry written while a group was expanded: expand it again with the
       // radius it had and the real radius it will give back on exit. The entry's URL is just
@@ -2410,6 +2572,9 @@ function restoreNearbyAnchorFromHistory(direction = null) {
       // route as applied -- the screen was cleared above, the one change left to make.
       state.selectionCluster = null;
       state.clusterExpanded = cluster;
+      // What the way back says and does, also after a reload.
+      state.clusterInner = Boolean(snapshot.cluster.inner);
+      state.clusterTown = snapshot.cluster.town ? loadedTownBySlug(snapshot.cluster.town) || null : null;
       // The stored radii are clamped into the range a radius can take; a pre-radius that is not a number
       // is treated as absent, leaving whatever the app already holds.
       state.walkingDistanceMinutes = clampedWalkingRadius(snapshot.cluster.radius);
@@ -2503,6 +2668,7 @@ function clusterFocusTarget(items) {
 // entry (picking a place, opening a screen) must not: the entry being left keeps its group.
 function exitClusterExpansion({ restoreRadius = true, forgetInHistory = false } = {}) {
   if (!state.clusterExpanded) return;
+  pinSpreadHide();
   state.clusterExpanded = null;
   const previousRadius = state.preClusterWalkingDistanceMinutes;
   state.preClusterWalkingDistanceMinutes = null;
@@ -2516,6 +2682,12 @@ function focusNearbyOnClusterGroup(cluster, { capturedOrigin = null } = {}) {
   const items = (cluster.items || []).filter(item => item && item.point
     && Number.isFinite(item.latitude) && Number.isFinite(item.longitude));
   if (!items.length) return false;
+  // The group that is open already, and that no zoom parts, is spread again where it is: not opened a second time inside itself.
+  const open = state.clusterExpanded;
+  if (open && isOverviewScreenActive() && open.items.length === items.length && items.every((item) => open.items.includes(item)) && pinSpreadHeld(open)) {
+    pinSpreadHide();
+    return true;
+  }
 
   const { centerPoint, center, targetMinutes } = clusterFocusTarget(items);
 
@@ -2531,8 +2703,12 @@ function focusNearbyOnClusterGroup(cluster, { capturedOrigin = null } = {}) {
   // Stashed only on the way *into* the exact-membership view, not on every nested drill-down
   // into a sub-cluster -- otherwise leaving a two-level drill-down would only undo the inner
   // tap's own radius change, not the original one from before either tap.
+  // A group opened from inside another goes back to that one, not to the town.
+  state.clusterInner = Boolean(state.clusterExpanded);
   if (!state.clusterExpanded) {
     state.preClusterWalkingDistanceMinutes = state.walkingDistanceMinutes;
+    // The town the group was opened from, if any: the way back names it.
+    state.clusterTown = typeof townFrameScope === "function" ? townFrameScope()?.town || null : null;
   }
   // Expanding a cluster always surfaces the Nearby list with its members, even when the tap
   // landed on the map behind a secondary screen (Filter/Settings/Report/Search) -- unlike a tap
@@ -2586,6 +2762,18 @@ function focusNearbyOnClusterGroup(cluster, { capturedOrigin = null } = {}) {
   refreshNearbyRadiusView({ animate: true, durationMs: NEARBY_ORIGIN_TRANSITION_MS, stagePanThenZoom: true });
   pushNearbyAnchorHistory();
   return true;
+}
+
+// The anchor bar's button. From a group opened on a town it goes back one step: to the group it was opened from, or to the
+// list and the town the first group was opened from.
+function resetNearbyAnchor() {
+  if (state.clusterExpanded && state.clusterTown && canGoBackInApp()) {
+    navigateBack();
+    return;
+  }
+  // On a town this way back frames it whole again, so the map is no longer where the reader moved it.
+  if (townFrameScope()) state.townCameraMovedFor = null;
+  clearNearbyAnchor();
 }
 
 function clearNearbyAnchor({ slide = true } = {}) {
@@ -2686,11 +2874,13 @@ function updateNearbyAnchorBar() {
   const resetButton = bar.querySelector('[data-action="reset-nearby-anchor"]');
   if (resetButton) {
     // On a town the way back is to the town (the frame is the town, not the reader), wherever the reader is.
-    const townFrame = typeof townFrameScope === "function" ? townFrameScope() : null;
+    const townFrame = state.clusterExpanded && state.clusterTown ? { town: state.clusterTown } : typeof townFrameScope === "function" ? townFrameScope() : null;
     resetButton.hidden = !townFrame && isFarFromForest();
     const resetLabel = resetButton.querySelector(".nearby-anchor-reset-label");
-    if (resetLabel) resetLabel.textContent = townFrame ? `Back to ${townFrame.town.name}` : hasRealLocation() ? "Use my location" : "Back to High Beach";
+    if (resetLabel) resetLabel.textContent = townFrame ? (state.clusterExpanded && state.clusterInner ? "Back" : `Back to ${townFrame.town.name}`) : hasRealLocation() ? "Use my location" : "Back to High Beach";
   }
+  // A group that opens or closes takes the map's own "back" pill with it, or brings it.
+  if (typeof syncWalkBackButton === "function") syncWalkBackButton();
   // Mid-exit the card keeps its old wording; the generic fallback would flash in as it fades out.
   if (bar.classList && bar.classList.contains("is-leaving")) return;
   // Names the spot when the browse point came from a place (its own inspector's walk card or a
@@ -2699,7 +2889,9 @@ function updateNearbyAnchorBar() {
   const text = bar.querySelector(".nearby-anchor-bar-text");
   if (text) {
     const label = state.nearbyAnchor && state.nearbyAnchor.label;
-    text.textContent = label ? `Showing places near ${label}` : "Showing places near your chosen spot";
+    const group = state.clusterExpanded;
+    text.textContent = group && group.items.length > 1 && pinSpreadHeld(group) ? `${group.items.length} places at this spot`
+      : label ? `Showing places near ${label}` : "Showing places near your chosen spot";
   }
 }
 
@@ -2784,6 +2976,8 @@ function markerGroupingPaused() {
   // Self-healing: a transition that has gone is dropped before the answer is given, so nothing that
   // asks (a tap's hit test, the paint) can see a pause that nothing is holding open any more.
   if (_markerPauseSources.size) reconcileMarkerPauses();
+  // On the raised 3D town the pins go by its own camera, not by the 2D one that moves out of sight behind it.
+  if (typeof placesMapPinned === "function" && placesMapPinned()) return false;
   return _zoomGestureSources.size > 0 || _markerPauseSources.size > 0;
 }
 
@@ -2961,7 +3155,8 @@ function startFreePanPinch(kind, point, distance) {
   }
   // Fingers that only rest on the map (a hand holding the phone up) must not stop it following the reader: where the
   // gesture would start a free pan, which holds the map's heading still, it waits for them to move (freePanPinchMoved).
-  const waiting = !state.freePan && freePanEligible() && !townMapShowing();
+  // An open group holds the camera too: they must move before they leave it.
+  const waiting = !state.freePan && (Boolean(state.clusterExpanded) || (freePanEligible() && !townMapShowing()));
   state.freePanPinch = {
     kind,
     waiting,
@@ -2986,6 +3181,9 @@ function takeCameraForPinch() {
   const pinch = state.freePanPinch;
   const point = pinch.from;
   pinch.waiting = false;
+  // As zoomMapStep does: an open group would else frame itself again at the next heading or fix.
+  state.clusterZoomed = false;
+  exitClusterExpansion({ forgetInHistory: true });
   // Community for someone far from the forest has no anchored camera to leave, so no free pan (and no
   // recentre button) to begin: the pinch just zooms the map where it is.
   if (freePanEligible() && !townMapShowing()) beginFreePan();
@@ -3309,10 +3507,10 @@ function clearPanSettleTimer() {
   _panSettleTimer = null;
 }
 
-// "Back to route" only where a route to the place is drawn (none when far from the forest, none before the
-// walking graph is ready); otherwise the plain "Recentre map" icon.
+// "Back to route" only where a route to the place is drawn (selectedRouteTarget, js/renderer.js: none far from the forest,
+// none before the walking graph is ready, none on a reached pond); otherwise the plain "Recentre map" icon.
 function recentreShowsRoute() {
-  return Boolean(selectedCompassTarget() && canGuideToPlaces() && state.routingGraphReady);
+  return Boolean(selectedRouteTarget());
 }
 
 function beginFreePan() {
@@ -3355,7 +3553,12 @@ function beginFreePan() {
 // back to their position and compass heading). On a walk or a town at home it shows where they are. Where a labelled
 // "Back to ..." pill is offered (mapHomePill), that is the way back and this button gives it the corner.
 function locationButtonState() {
+  // 3D navigation (js/nav-3d.js): one control for it.
+  const navigating = typeof nav3dButtonState === "function" ? nav3dButtonState() : null;
+  if (navigating) return navigating;
   if (mapHomePill()) return null;
+  // Over a place that is only looked at in 3D there is no reader to centre on.
+  if (typeof placesMapLooks === "function" && placesMapLooks()) return null;
   // Selection before eligibility: a walk or town screen frames places, not the reader.
   if (state.freePan || (state.userHeading != null && freePanEligible())) return "away";
   const browsing = browsingAwayFromReader();
@@ -3363,7 +3566,7 @@ function locationButtonState() {
   if (state.clusterExpanded || secondaryScreenActive() || state.searchScreenOpen || state.townChoosing
     || communityScreenOpen() || (walksPageShowing() && !walkScreen())) return null;
   if (browsing) return "away";
-  if (freePanEligible()) return "following";
+  if (freePanEligible()) return typeof nav3dOffered === "function" && nav3dOffered() ? "nav-offer" : "following";
   return walkScreen() || (townMapShowing() && !state.selected) ? "show" : null;
 }
 
@@ -3373,18 +3576,41 @@ function browsingAwayFromReader() {
   return Boolean(state.nearbyAnchor && hasRealLocation() && !state.farFromForest && !state.selected);
 }
 
-// "Back to route" only on a selected place whose route the map has left.
-function setRecentreMapButtonLabel(route, name = route ? "Back to route" : "Recentre map") {
+// The words on the button and its name: "" is the plain round control. "Back to route" is on a selected place whose route the map
+// has left, and 3D navigation (js/nav-3d.js) says what a tap does.
+const RECENTRE_BUTTON_WORDS = {
+  "nav-offer": ["3D", "Navigate in 3D"],
+  "nav-wait": ["3D", "Loading 3D, tap to cancel"],
+  "nav-stop": ["Stop 3D", "Stop 3D navigation"],
+  "nav-flat": ["Flat", "Back to the flat map"],
+  "nav-back": ["Back to route", "Back to route"],
+};
+
+function setRecentreMapButtonLabel(text, name = text || "Recentre map") {
   const button = els.recentreMapButton;
   // Called every frame: only touch the page when the state changes.
   if (button.title !== name) {
     button.setAttribute("aria-label", name);
     button.title = name;
   }
-  if (button.classList.contains("is-route") === route) return;
-  button.classList.toggle("is-route", route);
   const label = button.querySelector(".recentre-map-label");
-  if (label) label.hidden = !route;
+  if (label && label.textContent !== text && text) label.textContent = text;
+  if (button.classList.contains("is-route") === Boolean(text)) return;
+  button.classList.toggle("is-route", Boolean(text));
+  if (label) label.hidden = !text;
+}
+
+// The wait while 3D is made ready: the spinner of the walking time chip, in place of the icon.
+function setRecentreMapButtonBusy(busy) {
+  const button = els.recentreMapButton;
+  if ((button.getAttribute("aria-busy") === "true") === busy) return;
+  if (busy) {
+    button.setAttribute("aria-busy", "true");
+    button.insertAdjacentHTML("afterbegin", '<span class="walk-chip-spinner" aria-hidden="true"></span>');
+  } else {
+    button.removeAttribute("aria-busy");
+    button.querySelector(".walk-chip-spinner")?.remove();
+  }
 }
 
 // Whether the walk to the selected place (the walker, the route and the destination's pin) is drawn under `box`, a
@@ -3392,8 +3618,10 @@ function setRecentreMapButtonLabel(route, name = route ? "Back to route" : "Rece
 function routeDrawnUnder(box) {
   const target = selectedCompassTarget();
   const dpr = pixelRatio();
+  // On the 3D town the way is where its camera has it.
+  const on3d = typeof placesMapGuides === "function" && placesMapGuides();
   const project = (point) => {
-    const at = worldToScreen(point);
+    const at = on3d ? placesMapToScreen(point) : worldToScreen(point);
     return { x: at.x / dpr, y: at.y / dpr };
   };
   const inside = (p) => p.x > box.left && p.x < box.right && p.y > box.top && p.y < box.bottom;
@@ -3415,7 +3643,27 @@ function routeDrawnUnder(box) {
 
 // Following a route, the whole walk fills the map, so the button on a phone layout takes whichever top corner is clear of
 // it, and stays there until that one is needed. Desktop keeps its one corner beside the side panel.
-function keepLocationButtonOffRoute(button) {
+// The choice reads the page's layout and the whole route, so it is not made in every frame: at most every
+// LOCATION_SIDE_EVERY_MS, with one more after the last frame that asked, and on the 3D town once it is at rest.
+const LOCATION_SIDE_EVERY_MS = 250;
+let _locationSideAt = -Infinity;
+let _locationSideTimer = 0;
+function chooseShownLocationButtonSide() {
+  _locationSideTimer = 0;
+  _locationSideAt = performance.now();
+  const button = els.recentreMapButton;
+  if (!button.hidden) chooseLocationButtonSide(button);
+}
+
+function keepLocationButtonOffRoute() {
+  if (typeof placesMapGuides === "function" && placesMapGuides()) return nav3dAtRest(chooseShownLocationButtonSide);
+  if (_locationSideTimer) return;
+  const wait = _locationSideAt + LOCATION_SIDE_EVERY_MS - performance.now();
+  if (wait > 0) _locationSideTimer = setTimeout(chooseShownLocationButtonSide, wait);
+  else chooseShownLocationButtonSide();
+}
+
+function chooseLocationButtonSide(button) {
   const following = Boolean(state.selected && !state.freePan && selectedCompassTarget() && canGuideToPlaces());
   if (!following || button.offsetTop > els.mapStage.clientHeight / 2) {
     button.classList.remove("is-other-side");
@@ -3433,19 +3681,28 @@ function syncLocationButton() {
   if (!button) return;
   const shown = locationButtonState();
   if (shown) {
-    const route = shown === "away" && state.freePan && recentreShowsRoute();
-    setRecentreMapButtonLabel(route, route ? "Back to route" : shown === "show" ? "Show my location" : "Recentre map");
-    const pressed = String(shown === "following");
-    if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
+    const words = RECENTRE_BUTTON_WORDS[shown];
+    if (words) {
+      setRecentreMapButtonLabel(...words);
+      // The words are the action, so there is no pressed state.
+      if (button.hasAttribute("aria-pressed")) button.removeAttribute("aria-pressed");
+    } else {
+      const route = shown === "away" && state.freePan && recentreShowsRoute();
+      setRecentreMapButtonLabel(route ? "Back to route" : "", route ? "Back to route" : shown === "show" ? "Show my location" : "Recentre map");
+      const pressed = String(shown === "following");
+      if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
+    }
+    setRecentreMapButtonBusy(shown === "nav-wait");
     if (button.hidden) button.hidden = false;
-    keepLocationButtonOffRoute(button);
+    keepLocationButtonOffRoute();
     return;
   }
   if (button.hidden) return;
   // A keyboard user who just used the button must not lose their place to <body>.
   const hadFocus = document.activeElement === button;
   button.hidden = true;
-  setRecentreMapButtonLabel(false, "Recentre map");
+  setRecentreMapButtonLabel("");
+  setRecentreMapButtonBusy(false);
   if (hadFocus) handOnMapButtonFocus();
 }
 
@@ -3659,7 +3916,11 @@ function recentreMap() {
   // A drag still in progress owns the camera: the button is ignored until it lets go.
   if (state.dragging || state.activePointers.size) return;
   const turned = state.userHeading;
-  if (locationButtonState() === "show") return showMyLocation();
+  const shown = locationButtonState();
+  if (shown === "show") return showMyLocation();
+  if (shown === "nav-offer") return nav3dStart();
+  if (shown === "nav-flat" || shown === "nav-wait" || shown === "nav-stop") return nav3dStop();
+  if (shown === "nav-back") return void placesMap3d.map.home();
   stopNorthEase();
   state.userHeading = null;
   const panned = Boolean(state.freePan);
@@ -4436,11 +4697,47 @@ function syncInspectorDragHandleValue() {
   const handle = els.inspectorDragHandle;
   const parent = els.inspector && els.inspector.offsetParent;
   if (!handle || !parent) return;
-  const sheetHeight = els.inspector.getBoundingClientRect().height;
-  const areaHeight = parent.getBoundingClientRect().height;
-  if (!sheetHeight || !areaHeight) return;
-  const percent = Math.max(20, Math.min(85, Math.round((sheetHeight / areaHeight) * 100)));
+  if (!els.inspector.getBoundingClientRect().height || !parent.getBoundingClientRect().height) return;
+  if (els.inspector.classList.contains("minimized")) return;
+  const percent = Math.max(INSPECTOR_MIN_PERCENT, Math.min(85, Math.round(inspectorHeightNow())));
   handle.setAttribute("aria-valuenow", String(percent));
+}
+// At its peek the sheet's handle is the button that opens it; open, it is the separator that resizes it.
+function syncInspectorDragHandleRole({ valueLater = false } = {}) {
+  const handle = els.inspectorDragHandle;
+  if (!handle) return;
+  const minimized = els.inspector.classList.contains("minimized");
+  els.inspectorFold?.setAttribute("aria-expanded", String(!minimized));
+  handle.setAttribute("role", minimized ? "button" : "separator");
+  handle.setAttribute("aria-label", !minimized ? "Drag to resize panel" : typeof placesMapHoldsSheet === "function" && placesMapHoldsSheet() ? "Show the list of places" : "Show the panel");
+  if (minimized) {
+    handle.setAttribute("aria-expanded", "false");
+    for (const name of ["aria-orientation", "aria-valuemin", "aria-valuemax", "aria-valuenow"]) handle.removeAttribute(name);
+    return;
+  }
+  handle.removeAttribute("aria-expanded");
+  handle.setAttribute("aria-orientation", "horizontal");
+  handle.setAttribute("aria-valuemin", String(INSPECTOR_MIN_PERCENT));
+  handle.setAttribute("aria-valuemax", "85");
+  if (valueLater) requestAnimationFrame(syncInspectorDragHandleValue);
+  else syncInspectorDragHandleValue();
+}
+// The sheet's drawn height as a share of the map area, at its peek too.
+function inspectorHeightNow() {
+  return (els.inspector.getBoundingClientRect().height / (els.inspector.offsetParent.getBoundingClientRect().height || 1)) * 100;
+}
+// The smallest height the sheet is dragged to; below which of them Places' sheet goes down to its peek when it is let go; and
+// how far a finger pulls that peek before it comes up, in pixels.
+const INSPECTOR_MIN_PERCENT = 20;
+const INSPECTOR_PEEK_PERCENT = 25;
+const INSPECTOR_PULL_PX = 6;
+// The height the reader chose, or null for the default.
+function setInspectorHeightPercent(percent) {
+  if (percent === null) { restoreInspectorDefaultHeight(); return; }
+  state.inspectorHeightPercent = percent;
+  forgetPanVisibleRect();
+  els.inspector.style.setProperty("--inspector-height", `${percent}%`);
+  els.inspectorDragHandle.setAttribute("aria-valuenow", String(Math.round(percent)));
 }
 
 function isBottomSheetLayout() {
@@ -4472,15 +4769,16 @@ function setupInspectorDragResize() {
 
   function setInspectorHeight(percent) {
     if (!isBottomSheetLayout()) return;
-    const clamped = Math.max(20, Math.min(85, percent));
-    state.inspectorHeightPercent = clamped;
-    forgetPanVisibleRect();
-    els.inspector.style.setProperty("--inspector-height", `${clamped}%`);
-    dragHandle.setAttribute("aria-valuenow", String(Math.round(clamped)));
+    // Places' sheet follows the finger all the way down, to its peek.
+    setInspectorHeightPercent(Math.max(peeks() && state.inspectorDragging ? 0 : INSPECTOR_MIN_PERCENT, Math.min(85, percent)));
   }
+  const minimized = () => els.inspector.classList.contains("minimized");
+  // On Places on a phone the sheet can go right down to its peek, and come up from there under the finger or the arrow keys.
+  const peeks = () => typeof placesMapHoldsSheet === "function" && placesMapHoldsSheet();
 
   // The visible map as it was when this resize began: a screen that frames nothing keeps what was in its middle.
   let framedRect = null;
+  let pulled = false;
   const rememberFramedRect = () => {
     forgetPanVisibleRect();
     framedRect = panVisibleRect();
@@ -4504,6 +4802,8 @@ function setupInspectorDragResize() {
     els.inspector.classList.remove("is-dragging");
     dragHandle.classList.remove("dragging");
     if (event && event.pointerId != null) releasePointerSafely(dragHandle, event.pointerId);
+    // Whichever way the drag ended, a sheet left this low goes down to its peek; the map is then fitted round that.
+    if (peeks() && !minimized() && state.inspectorHeightPercent < INSPECTOR_PEEK_PERCENT) lowerToPeek();
     if (refit) recenterMap({ animate, durationMs: 240 });
   }
 
@@ -4552,11 +4852,12 @@ function setupInspectorDragResize() {
     event.preventDefault();
     capturePointerSafely(dragHandle, event.pointerId);
     rememberFramedRect();
+    pulled = false;
     state.inspectorDragging = true;
     els.inspector.classList.add("is-dragging");
     state.inspectorDragStart = {
       y: event.clientY,
-      heightPercent: state.inspectorHeightPercent || 50,
+      heightPercent: minimized() ? inspectorHeightNow() : state.inspectorHeightPercent || 50,
       pointerType: event.pointerType,
     };
     dragHandle.classList.add("dragging");
@@ -4566,8 +4867,18 @@ function setupInspectorDragResize() {
     if (!state.inspectorDragging) return;
     const deltaY = state.inspectorDragStart.y - event.clientY;
     const deltaPercent = (deltaY / window.innerHeight) * 100;
+    // A tap on the peek is the sheet's own click, which opens it; only a pull brings it up under the finger.
+    pulled = pulled || Math.abs(deltaY) >= INSPECTOR_PULL_PX;
+    if (minimized()) {
+      if (deltaY < INSPECTOR_PULL_PX) return;
+      setInspectorMinimized(false, { reframe: false });
+    }
     setInspectorHeight(state.inspectorDragStart.heightPercent + deltaPercent);
   });
+
+  const lowerToPeek = () => placesMapSetSheet({ minimized: true, height: null });
+  // A mouse ends its pull with a click, which would open the peek it has just been pulled down to.
+  dragHandle.addEventListener("click", (event) => { if (pulled) event.stopPropagation(); });
 
   dragHandle.addEventListener("pointerup", finishResize);
   dragHandle.addEventListener("pointercancel", finishResize);
@@ -4586,7 +4897,21 @@ function setupInspectorDragResize() {
     if (onMap) refitOnceMapPressLifts();
   }, { capture: true });
 
+  // The panel's fold button (phones only, css/inspector.css). It is hidden until it can do something.
+  const fold = els.inspectorFold;
+  if (fold) {
+    fold.hidden = false;
+    fold.addEventListener("click", (event) => {
+      // The panel's own tap handler opens a folded panel: this button does that itself.
+      event.stopPropagation();
+      rememberFramedRect();
+      if (minimized()) unfoldPanel(); else foldPanel();
+      recenterMap({ animate: true, durationMs: 240 });
+    });
+  }
+
   dragHandle.addEventListener("keydown", (event) => {
+    // Beside the map the panel has no height to set, and no handle.
     if (!isBottomSheetLayout()) return;
     const current = state.inspectorHeightPercent || 50;
     const next = event.key === "ArrowUp" ? current + 5
@@ -4594,14 +4919,22 @@ function setupInspectorDragResize() {
       : event.key === "Home" ? 20
       : event.key === "End" ? 85
       : null;
-    if (next == null) return;
+    const opens = minimized() && (event.key === "Enter" || event.key === " " || event.key === "ArrowUp" || event.key === "End");
+    if (next == null && !opens) return;
     event.preventDefault();
     rememberFramedRect();
-    setInspectorHeight(next);
+    if (minimized()) {
+      if (!opens) return;
+      setInspectorMinimized(false, { reframe: false });
+      if (event.key === "End") setInspectorHeight(85);
+    } else if (peeks() && next <= INSPECTOR_MIN_PERCENT && current <= INSPECTOR_MIN_PERCENT) lowerToPeek();
+    else setInspectorHeight(next);
     recenterMap({ animate: true, durationMs: 180 });
   });
 
   window.addEventListener("resize", () => {
+    // Widened from a phone's layout: a sheet that was folded is a full panel beside the map.
+    if (!isBottomSheetLayout() && els.inspector.classList.contains("minimized")) setInspectorMinimized(false, { reframe: false });
     if (!isBottomSheetLayout() && state.inspectorHeightPercent !== null) {
       els.inspector.style.removeProperty("--inspector-height");
       state.inspectorHeightPercent = null;
@@ -4626,15 +4959,23 @@ function restoreInspectorDefaultHeight() {
 // not left at a height the reader dragged it to. With { reframe: false } the caller makes its own single
 // camera move (a selection's zoomToSelection), so the expand does not also re-centre the old selection.
 function springInspectorBack(options = {}) {
+  // Places on a phone keeps the sheet as its reader has it (js/places-map.js).
+  if (typeof placesMapKeepsSheet === "function" && placesMapKeepsSheet()) return;
   restoreInspectorDefaultHeight();
   setInspectorMinimized(false, options);
 }
 
-function setInspectorMinimized(minimized, options = {}) {
+// The one place that folds the panel, and only a phone's sheet folds: a panel beside the map is always full, whoever asks.
+function setInspectorMinimized(wanted, options = {}) {
+  const minimized = wanted && isBottomSheetLayout();
   const reframe = options.reframe !== false;
   const wasMinimized = els.inspector.classList.contains("minimized");
   els.inspector.classList.toggle("minimized", minimized);
+  if (!minimized) state.panelFolded = false;
+  syncInspectorDragHandleRole(options);
   forgetPanVisibleRect();
+  // The footprint read for this frame is of the sheet as it was: a refit made now measures it again.
+  if (minimized !== wasMinimized) dropFrameOverlapRect();
   if (wasMinimized && !minimized && reframe) {
     // Expanding the inspector is the app's one sanctioned re-frame for an existing selection
     // ("Expand from minimized: recenter once", spec-data-rendering.md), so it takes the camera
@@ -4680,11 +5021,11 @@ function setInspectorMinimized(minimized, options = {}) {
 // The camera half of returning to Nearby: an animated refit to the Nearby ring fit, or the whole
 // data bounds when there is no location yet. It changes nothing else, so the Nearby button's own
 // re-tap can use it without the rest of goToInitialView()'s resets.
-function refitNearbyRingView() {
+function refitNearbyRingView({ open = true } = {}) {
   if (state.userLocation) {
-    ensureOverviewTargetsVisible({ animate: true, durationMs: HEADING_UP_NAV_ANIMATION_MS, force: true, deliberate: true, assumeInspectorOpen: true });
+    ensureOverviewTargetsVisible({ animate: true, durationMs: HEADING_UP_NAV_ANIMATION_MS, force: true, deliberate: true, assumeInspectorOpen: open });
   } else {
-    fitToBounds(false, { animate: true, durationMs: HEADING_UP_NAV_ANIMATION_MS, deliberate: true, assumeInspectorOpen: true });
+    fitToBounds(false, { animate: true, durationMs: HEADING_UP_NAV_ANIMATION_MS, deliberate: true, assumeInspectorOpen: open });
   }
 }
 
@@ -4699,13 +5040,15 @@ function leaveWalkLinkAddress() {
 // (the height transition, as goToInitialView does). On the open sheet it shakes in place, collapses the rail
 // to its top level and leaves an expanded cluster, so the reader's own walking radius comes back. The picks
 // and the browse anchor are kept either way; the compass heading is kept too.
-function nearbyRetap() {
+function nearbyRetap({ folds = false } = {}) {
   _bootFailureShown = false;
   // Nearby was already the screen, so goToInitialView never ran: while boot still waits on data, this tap is
   // still the reader declining the launch place that data is about to open.
   if (routerBooting && routeApplyDepth === 0) readerLeftLaunchScreen = true;
-  if (els.inspector.classList.contains("minimized")) {
-    springInspectorBack();
+  if (!folds && els.inspector.classList.contains("minimized")) {
+    // On Places the tap brings the list of places up from its peek.
+    if (typeof placesMapHoldsSheet === "function" && placesMapHoldsSheet()) placesMapSetSheet({ minimized: false, height: null });
+    else springInspectorBack();
     selectOverview(false);
     leaveWalkLinkAddress();
     // One camera move, aimed at the settled footprint from the start: it runs with the sheet's own
@@ -4713,7 +5056,8 @@ function nearbyRetap() {
     refitNearbyRingView();
     return;
   }
-  shakeInspectorSheet();
+  // A sheet that is about to fold does not shake.
+  if (!folds) shakeInspectorSheet();
   resetRailVisit();
   exitClusterExpansion({ forgetInHistory: true });
   state.clusterZoomed = false;
@@ -4722,7 +5066,18 @@ function nearbyRetap() {
   // selectOverview returns early when the list is unchanged, so the flag is cleared here regardless.
   railPatchPending = false;
   leaveWalkLinkAddress();
-  refitNearbyRingView();
+  if (folds) settleNearbySheet({ folds });
+  else refitNearbyRingView();
+}
+
+// The end of a move to Nearby: the sheet goes to its default height, open or (the Explore tab on a phone) folded, and
+// the camera moves once, aimed from the start at where the sheet will settle rather than refitted when it gets there.
+function settleNearbySheet({ folds }) {
+  if (folds) {
+    restoreInspectorDefaultHeight();
+    foldPanel();
+  } else springInspectorBack();
+  refitNearbyRingView({ open: !folds });
 }
 
 // Leaves whatever is selected for the Nearby view: captures the camera pivot before the basis
@@ -4766,7 +5121,7 @@ function clearSelectionForNearby() {
 }
 
 // `render: false` leaves drawing the list to the caller (chooseTown draws the town itself, so the place it leaves slides out once).
-function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = false, render = true } = {}) {
+function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = false, render = true, folds = false } = {}) {
   // Leaving a /find/<slug>/ detail view is explicit Nearby navigation. Clear the launch-only
   // protection before selectOverview() runs so the old landing panel cannot survive one tap.
   findLandingSelectionPending = false;
@@ -4831,10 +5186,7 @@ function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = 
   // The address is about to be rewritten to plain /nearby, which names no card. Pin the card this render derived from the
   // landing's path now, or any later render of the list (a late data refresh) would derive from /nearby and close it.
   if (render && !closeCard && nearbyRailGroup()) pinRailGroup();
-  springInspectorBack();
-  // The sheet expands and the camera moves together, the camera aimed at the sheet's settled
-  // footprint (assumeInspectorOpen) rather than refitting once its height transition ends.
-  refitNearbyRingView();
+  settleNearbySheet({ folds });
   updateCompassOverlay();
   // syncHashFromSelection(), not a bare "": state.selected is cleared above but state.nearbyAnchor
   // is deliberately left alone (the Nearby nav button re-centres the current browse anchor rather
@@ -4973,6 +5325,8 @@ function watchInspectorHeadingForStatus() {
   new MutationObserver(() => {
     const next = title.textContent.trim();
     announceInspectorStatus(next, 250, () => {
+      // Under the panel for a bus or a stop (js/transit.js) the screen is out of sight, and the status is the panel's.
+      if (window.Transit?.isOpen()) return true;
       if (next === spoken && loadingStatusShowing()) return true;
       spoken = next;
       return false;

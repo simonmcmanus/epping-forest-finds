@@ -10,6 +10,8 @@ const root = path.join(__dirname, "..");
 const toml = fs.readFileSync(path.join(root, "netlify.toml"), "utf8");
 const entries = JSON.parse(fs.readFileSync(path.join(root, "data/business-slugs.json"), "utf8")).entries;
 const bySlug = new Map(entries.map((e) => [e.slug, e]));
+// Records found to be one place, by the id of the one removed (data/landmark-corrections.json).
+const { mergedDuplicates } = JSON.parse(fs.readFileSync(path.join(root, "data/landmark-corrections.json"), "utf8"));
 
 function metresBetween(a, b) {
   const rad = Math.PI / 180;
@@ -37,11 +39,13 @@ test("every /find/ redirect for a merged or renamed place lands on a live place 
   }
 });
 
-test("every /find/ redirect lands on the same place the old address showed, within 100 metres", () => {
+test("every /find/ redirect lands on the same place the old address showed, within 100 metres or as recorded", () => {
   for (const { from, to, was } of findRedirects) {
     assert.ok(was, `${from} has no record of the place it replaced`);
     const target = bySlug.get(to);
-    assert.ok(metresBetween(was, target) < 100, `${from} (${was.id}) redirects to ${to}, which is ${Math.round(metresBetween(was, target))}m away`);
+    // Further off only where that very record is on file as merged into that very place: a listing placed at a postcode's middle.
+    const recorded = mergedDuplicates[was.id]?.mergedInto === target.id;
+    assert.ok(recorded || metresBetween(was, target) < 100, `${from} (${was.id}) redirects to ${to}, which is ${Math.round(metresBetween(was, target))}m away`);
   }
 });
 

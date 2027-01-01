@@ -2,7 +2,7 @@
 // (spec/spec-data-rendering.md, "Place Details" and "Cow Details"). Runs on the phone project,
 // where the inspector is the bottom sheet a visitor reads.
 const { test, expect } = require("@playwright/test");
-const { gotoAndWaitForMap, setup, skipOnboarding, waitForUiToSettle } = require("./helpers");
+const { goNearbyOpen, gotoAndWaitForMap, setup, skipOnboarding, waitForUiToSettle } = require("./helpers");
 
 // The one shared gap between a panel and the next (--place-panel-gap), read from the panel stack itself.
 async function panelGap(panel) {
@@ -30,7 +30,7 @@ test.describe("Nearby return from a location page", () => {
       state.viewport.tx += 180;
       state.viewport.ty -= 120;
     });
-    await page.locator("#nearbyToggle").click();
+    await goNearbyOpen(page);
     await waitForUiToSettle(page);
 
     await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");

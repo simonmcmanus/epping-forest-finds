@@ -5,6 +5,7 @@
 
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+const { openPlacesList } = require("./helpers");
 
 async function open(page, urlPath, theme) {
   await skipOnboarding(page);
@@ -38,6 +39,7 @@ function readRow(page) {
 for (const theme of ["light", "dark"]) {
   test(`the Town row looks the same on the Places list and under Located in (${theme})`, async ({ page }) => {
     await open(page, "/places/", theme);
+    await openPlacesList(page);
     await expect(page.locator(".town-row").first()).toBeVisible();
     const list = await readRow(page);
     expect(await page.evaluate(() => document.documentElement.dataset.theme || "light")).toBe(theme);
@@ -84,6 +86,7 @@ test.describe("town badge tilt animation", () => {
   test("hovering a town row eases its badge upright and leaving eases it back to its tilt", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await open(page, "/places/");
+    await openPlacesList(page);
     const row = page.locator(".nearest-list .town-row").first();
     const img = row.locator(".nearest-icon .app-icon");
     await expect(img).toBeVisible();
@@ -109,6 +112,7 @@ test.describe("town badge tilt animation", () => {
   test("with reduced motion the badge goes upright on hover with no animation", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, "/places/");
+    await openPlacesList(page);
     const row = page.locator(".nearest-list .town-row").first();
     const img = row.locator(".nearest-icon .app-icon");
     await expect(img).toBeVisible();

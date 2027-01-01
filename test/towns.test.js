@@ -155,6 +155,29 @@ test("pointInTown follows the border, not just the bounding box", () => {
   assert.equal(pointInTown(town, NaN, 51.65), false, "no coordinates");
 });
 
+test("a point is in a town exactly when a line from it crosses that town's border an odd number of times", () => {
+  const plain = (ring, lon, lat) => {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [[xi, yi], [xj, yj]] = [ring[i], ring[j]];
+      if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  };
+  for (const town of loadTowns(ROOT)) {
+    const [west, south, east, north] = town.bounds;
+    const wrong = [];
+    // All over it and a little beside it, and at the height of each of its corners, where a crossing is easily counted twice or not at all.
+    const points = town.border.flatMap(([lon, lat]) => [[lon - 1e-7, lat], [lon + 1e-7, lat], [(west + east) / 2, lat]]);
+    for (let i = -2; i <= 62; i += 1) for (let j = -2; j <= 62; j += 1) points.push([west + ((east - west) * i) / 60, south + ((north - south) * j) / 60]);
+    for (const [lon, lat] of points) {
+      const inBounds = lon >= west && lon <= east && lat >= south && lat <= north;
+      if (pointInTown(town, lon, lat) !== (inBounds && plain(town.border, lon, lat))) wrong.push([lon, lat]);
+    }
+    assert.deepEqual(wrong, [], town.slug);
+  }
+});
+
 test("when borders overlap, the first town in file order wins", () => {
   const first = townFixture("loughton", 0.05, 51.65);
   const second = townFixture("high-beach", 0.055, 51.65);
@@ -223,9 +246,7 @@ test("only a real polygon claims OpenStreetMap, and approximate shapes claim no 
     else if (town.borderQuality === "ons_ward_union") {
       assert.match(town.borderSource, /ONS/, `${town.slug}: attribution`);
       assert.match(town.borderSource, /Open Government Licence/, `${town.slug}: licence`);
-      // Leyton and Leytonstone meet along an OpenStreetMap road line, so they alone credit it too.
-      if (["leyton", "leytonstone"].includes(town.slug)) assert.match(town.borderSource, /Whipps Cross Road.*OpenStreetMap.*ODbL/, `${town.slug}: road line attribution`);
-      else assert.doesNotMatch(town.borderSource, /ODbL|OpenStreetMap/, `${town.slug}: not claiming OpenStreetMap`);
+      assert.doesNotMatch(town.borderSource, /ODbL|OpenStreetMap/, `${town.slug}: not claiming OpenStreetMap`);
     } else assert.ok(!/ODbL|OpenStreetMap|ONS|Ordnance/i.test(town.borderSource), `${town.slug}: no invented source`);
   }
 });
@@ -250,21 +271,21 @@ test("Chingford, Woodford, Wanstead, Leytonstone, Walthamstow, Leyton, Waltham A
   }
 });
 
-test("Leytonstone covers the Leytonstone, Cann Hall and Cathall wards, and Grove Green is in Leyton", () => {
+test("Leytonstone covers the Leytonstone, Cann Hall, Cathall and Forest wards, and Grove Green is in Leyton", () => {
   const towns = loadTowns(ROOT);
   const leytonstone = towns.find((t) => t.slug === "leytonstone");
   // One point well inside each ward, away from the shared edges.
   const wards = {
     "Leytonstone": [0.009, 51.5683, "leytonstone"], "Cann Hall": [0.011, 51.5574, "leytonstone"], "Cathall": [-0.0015, 51.5586, "leytonstone"],
+    "Forest, south-west of Whipps Cross Road": [0.0, 51.579, "leytonstone"], "Forest, north-east of it": [0.0095, 51.579, "leytonstone"],
     "Grove Green": [-0.004, 51.5643, "leyton"], "Leyton": [-0.012, 51.5585, "leyton"], "Lea Bridge": [-0.02, 51.565, "leyton"],
   };
   for (const [ward, [lon, lat, slug]] of Object.entries(wards)) {
     assert.equal(townForPoint(towns, lon, lat)?.slug, slug, `${ward} ward is in ${slug}`);
   }
-  // Neighbouring areas stay theirs: Wanstead Village, and the Forest ward south-west of Whipps Cross Road, which is Leyton's.
+  // Neighbouring areas stay theirs.
   assert.equal(townForPoint(towns, 0.0295, 51.5795).slug, "wanstead");
-  assert.equal(townForPoint(towns, 0.0, 51.5790).slug, "leyton", "south-west of the road is not Leytonstone");
-  assert.deepEqual(leytonstone.bounds, [-0.010842, 51.549923, 0.021523, 51.583809]);
+  assert.deepEqual(leytonstone.bounds, [-0.012846, 51.549923, 0.021523, 51.583809]);
   assert.ok(pointInTown(leytonstone, leytonstone.centre.lon, leytonstone.centre.lat), "the centre is inside the outline");
 });
 
@@ -308,28 +329,47 @@ test("each southern town's About tab lists as neighbouring places exactly the to
   }
 });
 
-test("Hollow Pond and Leyton Flats are in Leytonstone, and Whipps Cross Hospital stays in Leyton", () => {
+test("the pubs, the bar and the Jack Cornwell plaque west of Leyton Green are listed under Leyton, and Whipps Cross Hospital stays in Leytonstone", () => {
+  const { towns, grouped } = loadTownPlaces(ROOT);
+  const listedUnder = (id) => towns.filter((town) => Object.values(grouped[town.slug]).flat().some((place) => String(place.id) === id)).map((town) => town.slug);
+  const places = {
+    "Prince of Wales": "way/444200909",
+    "Chop Shop Tavern": "node/13717302373",
+    "Leyton Calling": "node/12847089779",
+    "Jack Cornwell plaque": "folklore-215",
+    "Leyton Midland Road station": "node/6997668561",
+  };
+  assert.deepEqual(Object.fromEntries(Object.entries(places).map(([name, id]) => [name, listedUnder(id)])),
+    Object.fromEntries(Object.keys(places).map((name) => [name, ["leyton"]])));
+  assert.equal(townForPoint(towns, 0.0034702, 51.5774342).slug, "leytonstone", "Whipps Cross Hospital");
+});
+
+test("Whipps Cross Hospital, Hollow Pond and Leyton Flats are in Leytonstone", () => {
   const towns = loadTowns(ROOT);
   const slugAt = (lon, lat) => townForPoint(towns, lon, lat)?.slug;
+  assert.equal(slugAt(0.0034702, 51.5774342), "leytonstone", "Whipps Cross Hospital");
   assert.equal(slugAt(0.0125, 51.5769), "leytonstone", "Hollow Pond");
-  assert.equal(slugAt(0.0095, 51.579), "leytonstone", "Leyton Flats, north-east of Whipps Cross Road");
-  assert.equal(slugAt(0.0034702, 51.5774342), "leyton", "Whipps Cross Hospital");
-  assert.equal(slugAt(0.0, 51.579), "leyton", "the streets south-west of the road");
-  // The two towns meet along the road, with no unnamed strip between them and no ground claimed by both.
+  assert.equal(slugAt(0.0095, 51.579), "leytonstone", "Leyton Flats");
+  assert.equal(slugAt(0.0, 51.579), "leytonstone", "the streets by the hospital");
+  // Leyton and Leytonstone meet with no unnamed strip between them and no ground claimed by both.
   const both = towns.filter((town) => town.slug === "leyton" || town.slug === "leytonstone");
   const wrong = [];
-  for (let lon = 0.004; lon <= 0.013; lon += 0.0002) {
-    for (let lat = 51.575; lat <= 51.58; lat += 0.0001) {
+  for (let lon = -0.01; lon <= 0.001; lon += 0.0002) {
+    for (let lat = 51.565; lat <= 51.572; lat += 0.0001) {
       if (both.filter((town) => pointInTown(town, lon, lat)).length !== 1) wrong.push([lon, lat]);
     }
   }
   assert.deepEqual(wrong, []);
 });
 
-test("Leyton Midland Road station is in Leyton", () => {
+test("Leyton Midland Road and Leyton Underground stations are in Leyton", () => {
   const towns = loadTowns(ROOT);
-  const station = loadPlaces(RULES, ROOT).find((place) => place.category === "station" && place.name === "Leyton Midland Road");
-  assert.equal(townForPoint(towns, Number(station.longitude), Number(station.latitude))?.slug, "leyton");
+  const places = loadPlaces(RULES, ROOT);
+  for (const name of ["Leyton Midland Road", "Leyton"]) {
+    const station = places.find((place) => place.category === "station" && place.name === name);
+    assert.ok(station, `there is no station named ${name}`);
+    assert.equal(townForPoint(towns, Number(station.longitude), Number(station.latitude))?.slug, "leyton", name);
+  }
 });
 
 test("the National Rail and Underground filters list the stations in and beside the new towns", () => {
@@ -719,65 +759,6 @@ test("each town's About picture is shown at its own proportions, so it never str
 });
 
 // Badge pills: a town's badge and name are one label; names that do not fit are dropped, never overlapped, and the badge always stays.
-const phoneView = { x: 0, y: 0, width: 390, height: 600 };
-const pillTown = (slug, x, y, width = 150, current = false) => ({ slug, x, y, size: 100, current, width, height: 34, badgeWidth: 22 });
-const pillRect = (t, s) => ({ x: s.x, y: s.y, w: s.named ? t.width : t.badgeWidth, h: t.height });
-const pillOptions = { margin: 6, gap: 3, step: 4, reach: 24 };
-const rectsClash = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-
-test("every town keeps its badge on a phone and names never overlap, even when towns crowd together", () => {
-  const { placeTownBadgePills } = require("../js/towns.js");
-  const towns = [
-    pillTown("loughton", 250, 200), pillTown("epping", 330, 80), pillTown("buckhurst-hill", 200, 260), pillTown("theydon-bois", 340, 150),
-    pillTown("chingford", 120, 330), pillTown("woodford", 110, 345), pillTown("wanstead", 150, 520), pillTown("leytonstone", 190, 522), pillTown("x", 170, 521), pillTown("high-beach", 190, 120),
-  ];
-  const spots = placeTownBadgePills(towns, phoneView, pillOptions);
-  assert.equal(Object.keys(spots).length, towns.length);
-  const named = towns.filter((t) => spots[t.slug].named);
-  assert.equal(named.length, 8, "the crowded layout keeps this many names and drops the rest");
-  for (const t of towns) {
-    const r = pillRect(t, spots[t.slug]);
-    assert.ok(r.x >= 0 && r.x + r.w <= phoneView.width && r.y >= 0 && r.y + r.h <= phoneView.height, `${t.slug} stays in view`);
-    for (const o of towns) if (o !== t && spots[t.slug].named) assert.equal(rectsClash(r, pillRect(o, spots[o.slug])), false, `${t.slug} overlaps ${o.slug}`);
-  }
-});
-
-test("a badge pill sits on its town with the pill running right, then mirrors left at the screen edge", () => {
-  const { placeTownBadgePills } = require("../js/towns.js");
-  const roomy = placeTownBadgePills([pillTown("a", 100, 200, 100)], phoneView, pillOptions).a;
-  assert.deepEqual([roomy.side, roomy.named], ["right", true]);
-  assert.ok(Math.abs(roomy.x + 11 - 100) <= 2 && Math.abs(roomy.y + 17 - 200) <= 2, "the badge end of the pill is centred on the town");
-  const edge = placeTownBadgePills([pillTown("b", 370, 200, 100)], phoneView, pillOptions).b;
-  assert.deepEqual([edge.side, edge.named], ["left", true]);
-});
-
-test("badge pills keep clear of the reader's dot and You chip", () => {
-  const { placeTownBadgePills } = require("../js/towns.js");
-  const you = { x: 140, y: 190, w: 60, h: 36 };
-  const towns = [pillTown("a", 150, 205), pillTown("b", 300, 205)];
-  const spots = placeTownBadgePills(towns, phoneView, { ...pillOptions, avoid: [you] });
-  for (const t of towns) assert.equal(rectsClash(pillRect(t, spots[t.slug]), you), false, `${t.slug} covers You`);
-});
-
-test("two towns with near-identical anchors keep their badges visible and apart", () => {
-  const { placeTownBadgePills } = require("../js/towns.js");
-  const towns = [pillTown("a", 50, 300, 150), pillTown("b", 52, 301, 150)];
-  const narrow = { x: 0, y: 0, width: 100, height: 600 }; // no room for a name, so both stay badge-only
-  const spots = placeTownBadgePills(towns, narrow, { ...pillOptions, reach: 40 });
-  const [ra, rb] = towns.map((t) => ({ x: spots[t.slug].x, y: spots[t.slug].y, w: spots[t.slug].named ? t.width : t.badgeWidth, h: t.height }));
-  for (const r of [ra, rb]) assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.w <= narrow.width && r.y + r.h <= narrow.height, "stays in view");
-  assert.equal(rectsClash(ra, rb), false, "the two labels do not overlap");
-});
-
-test("badges that crowd a tiny view are still nudged apart, not stacked", () => {
-  const { placeTownBadgePills } = require("../js/towns.js");
-  const towns = [pillTown("a", 100, 100, 150), pillTown("b", 101, 100, 150), pillTown("c", 100, 102, 150)];
-  const spots = placeTownBadgePills(towns, { x: 0, y: 0, width: 100, height: 600 }, { ...pillOptions, reach: 60 });
-  const rects = towns.map((t) => ({ x: spots[t.slug].x, y: spots[t.slug].y, w: spots[t.slug].named ? t.width : t.badgeWidth, h: t.height }));
-  for (let i = 0; i < rects.length; i += 1) for (let j = i + 1; j < rects.length; j += 1) assert.equal(rectsClash(rects[i], rects[j]), false);
-});
-
-
 test("town label hit: a point on a drawn label picks it, the grown 44px margin catches near misses, a neighbour's visible label wins, a miss is null", () => {
   const { townLabelAt } = require("../js/towns.js");
   const labels = [

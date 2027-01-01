@@ -319,6 +319,8 @@ function toPathFeature(feature) {
     foot,
     horse,
     access,
+    bridge: tags.bridge || null,
+    embankment: tags.embankment || null,
     segments,
     bbox,
     totalLength,
@@ -379,32 +381,120 @@ function toRoadFeature(feature) {
     }
   }
 
-  return { name, ref, roadType, highway, service, segments, bbox };
+  return { name, ref, roadType, highway, service, bridge: tags.bridge || null, embankment: tags.embankment || null, segments, bbox };
 }
 
 // --- Water feature extraction ---
 
+// A point of a water area for its pin (`rings`: the outline, then the islands): the average of the outline where that is in the water
+// and off every island, else the middle of the widest-margined stretch of water on a few lines across it.
+function waterPin(rings) {
+  const average = [0, 1].map((axis) => rings[0].reduce((s, c) => s + c[axis], 0) / rings[0].length);
+  const edges = rings.flatMap((ring) => ring.slice(1).map((b, i) => [ring[i], b]));
+  const crossingsAt = (y) => edges.filter(([a, b]) => (a[1] > y) !== (b[1] > y))
+    .map(([a, b]) => a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1])).sort((a, b) => a - b);
+  if (crossingsAt(average[1]).filter((x) => x > average[0]).length % 2) return average;
+  const narrow = Math.cos((average[1] * Math.PI) / 180); // a degree of longitude, in degrees of latitude
+  const margin = ([x, y]) => edges.reduce((least, [a, b]) => {
+    const [dx, dy, px, py] = [(b[0] - a[0]) * narrow, b[1] - a[1], (x - a[0]) * narrow, y - a[1]];
+    const t = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy || 1)));
+    return Math.min(least, Math.hypot(px - t * dx, py - t * dy));
+  }, Infinity);
+  const lats = rings[0].map((c) => c[1]);
+  const [low, high] = [Math.min(...lats), Math.max(...lats)];
+  let best = average;
+  let widest = 0;
+  for (let i = 1; i < 24; i += 1) {
+    const y = low + ((high - low) * i) / 24;
+    const xs = crossingsAt(y);
+    for (let k = 1; k < xs.length; k += 2) {
+      const point = [(xs[k - 1] + xs[k]) / 2, y];
+      const room = margin(point);
+      if (room > widest) [best, widest] = [point, room];
+    }
+  }
+  return best;
+}
+
+// Metres from a point to the nearest point of a pond or lake's shore (`water.waterRings`: its outline, then its islands), 0 in
+// the water. The last answer is kept on the water, as lists ask again for the same position. Allocates nothing.
+function waterDistanceMetres(latitude, longitude, water) {
+  if (latitude === water.measuredLat && longitude === water.measuredLon) return water.measuredMetres;
+  const north = toRadians(1) * EARTH_RADIUS_METRES;
+  const east = north * Math.cos(toRadians(latitude));
+  let inside = false;
+  let least = Infinity;
+  for (const ring of water.waterRings) {
+    for (let i = 1; i < ring.length; i += 1) {
+      const ax = (ring[i - 1][0] - longitude) * east;
+      const ay = (ring[i - 1][1] - latitude) * north;
+      const bx = (ring[i][0] - longitude) * east;
+      const by = (ring[i][1] - latitude) * north;
+      if ((ay > 0) !== (by > 0) && ax - (ay * (bx - ax)) / (by - ay) > 0) inside = !inside;
+      const dx = bx - ax;
+      const dy = by - ay;
+      const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+      least = Math.min(least, Math.hypot(ax + t * dx, ay + t * dy));
+    }
+  }
+  water.measuredLat = latitude;
+  water.measuredLon = longitude;
+  water.measuredMetres = inside ? 0 : least;
+  return water.measuredMetres;
+}
+
+// How far a place is, for everything a reader is told and for arrival and visits: a pond or a lake to its shore, else its point.
+function placeDistanceMetres(latitude, longitude, item) {
+  return item.waterRings ? waterDistanceMetres(latitude, longitude, item) : distanceMetres(latitude, longitude, item.latitude, item.longitude);
+}
+
+// False when a pond or lake is certainly not within the box (scanBoundingBox): the box of its outline does not touch it.
+function waterInScanBox(box, water) {
+  if (!water.waterRings) return pointInScanBox(box, water.latitude, water.longitude);
+  if (!box) return true;
+  const [minLon, minLat, maxLon, maxLat] = water.waterBox;
+  return maxLat >= box.minLat && minLat <= box.maxLat && maxLon >= box.minLon && minLon <= box.maxLon;
+}
+
+// Outlines of one name this near are one lake; further apart they are lakes of their own.
+const WATER_SAME_LAKE_METRES = 100;
+
+// One item a name, so a river mapped in many pieces is one, but lakes of one name that lie apart are items of their own.
+// Outlines of one relation ("relation/1", "relation/1/1") or near each other are one item, which holds them all.
 function extractWaterFeatures(features) {
-  const seen = new Map();
+  const byName = new Map();
+  const relationOf = (id) => (/^relation\/\d+/.exec(id || "") || [id])[0];
+  const boxOf = (rings) => {
+    const points = rings.flat();
+    const lons = points.map((c) => c[0]);
+    const lats = points.map((c) => c[1]);
+    return [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
+  };
   for (const feature of features) {
     const p = feature.properties;
     if (!p || !p.name) continue;
     if (p.featureType !== "hydrology_area" && p.featureType !== "hydrology_line") continue;
-    if (seen.has(p.name)) continue;
     const geom = feature.geometry;
     if (!geom) continue;
-    let lat, lng;
-    if (geom.type === "Polygon" && geom.coordinates[0] && geom.coordinates[0].length) {
-      const ring = geom.coordinates[0];
-      lng = ring.reduce((s, c) => s + c[0], 0) / ring.length;
-      lat = ring.reduce((s, c) => s + c[1], 0) / ring.length;
-    } else if (geom.type === "LineString" && geom.coordinates.length) {
-      const mid = geom.coordinates[Math.floor(geom.coordinates.length / 2)];
-      lng = mid[0]; lat = mid[1];
-    } else {
+    const rings = geom.type === "Polygon" && geom.coordinates[0] && geom.coordinates[0].length ? geom.coordinates : null;
+    const line = geom.type === "LineString" && geom.coordinates.length ? geom.coordinates : null;
+    if (!rings && !line) continue;
+    const named = byName.get(p.name) || [];
+    byName.set(p.name, named);
+    const lakes = named.filter((water) => water.waterRings);
+    if (named.length && (!rings || !lakes.length)) continue;
+    const box = rings && boxOf(rings);
+    // Outlines are measured only where the boxes round them are near: 0.002 of a degree is more than WATER_SAME_LAKE_METRES either way.
+    const near = ([west, south, east, north]) => box[0] <= east + 0.002 && box[2] >= west - 0.002 && box[1] <= north + 0.002 && box[3] >= south - 0.002;
+    const lake = rings && lakes.find((water) => relationOf(water.id) === relationOf(p.id)
+      || near(water.waterBox) && rings[0].some(([lon, lat]) => waterDistanceMetres(lat, lon, { waterRings: water.waterRings }) <= WATER_SAME_LAKE_METRES));
+    if (lake) {
+      lake.waterRings = [...lake.waterRings, ...rings];
+      lake.waterBox = boxOf(lake.waterRings);
       continue;
     }
-    seen.set(p.name, {
+    const [lng, lat] = rings ? waterPin(rings) : line[Math.floor(line.length / 2)];
+    named.push({
       id: p.id,
       name: p.name,
       featureType: p.featureType,
@@ -412,9 +502,10 @@ function extractWaterFeatures(features) {
       latitude: lat,
       longitude: lng,
       point: projectLonLat(lng, lat),
+      ...(rings ? { waterRings: rings, waterBox: box } : {}),
     });
   }
-  return Array.from(seen.values());
+  return [...byName.values()].flat();
 }
 
 function waterHashKey(water) {

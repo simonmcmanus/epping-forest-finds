@@ -102,20 +102,12 @@ test.describe("far from the forest", () => {
     await mockCowApi(page);
   });
 
-  test("the notice names the town it opened", async ({ page }) => {
-    await gotoAndWaitForMap(page);
-    await expect(page).toHaveURL(/\/places\/[a-z-]+\/$/);
-    const town = await page.evaluate(() => loadedTownBySlug(state.townSlug).name);
-    const notice = page.locator("#locationInviteBanner");
-    await expect(notice).toContainText(`We're showing you ${town}`);
-    await expect(notice).not.toContainText("High Beach");
-  });
-
-  test("a walk stop says too far to walk instead of hours", async ({ page }) => {
+  test("a walk stop shows the crossed-out walker instead of hours", async ({ page }) => {
     await gotoAndWaitForMap(page, "/walks/loughton-pub-crawl");
     await page.waitForFunction(() => loadedWalks() && hasRealLocation());
     await page.getByRole("button", { name: "Start the walk" }).click();
-    await expect(page.locator(".walk-travel")).toContainText("Too far to walk");
+    await expect(page.locator(".walk-travel")).toHaveAccessibleName("Too far away to walk");
+    await expect(page.locator(".walk-travel")).toHaveText("Too far to walk");
   });
 });
 

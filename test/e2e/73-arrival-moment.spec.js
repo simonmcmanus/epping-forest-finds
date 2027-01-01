@@ -5,7 +5,7 @@
 // (spec/spec-data-rendering.md, "Tree Details" and "Selection & Highlight").
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, waitForUiToSettle, settleMapIconsAndDraw, waitForFrames } = require("./helpers");
+const { setup, FIXTURE_TREE, waitForUiToSettle, settleMapIconsAndDraw, waitForFrames, expectPictureClearOfText, dragMapFrom } = require("./helpers");
 const businessIndex = require("../../data/business-slugs.json");
 
 const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != null);
@@ -281,7 +281,7 @@ async function expectHistoryIconLoaded(page, name) {
   await expect.poll(() => icon.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
 }
 
-// One card holds age and girth side by side, then the history sentence, with the portrait at the card's right, centred against the sentence.
+// One card holds age and girth side by side, then the history sentence close under them, with the portrait at the card's right.
 async function expectHistoryStoryLayout(page) {
   const story = page.locator("#inspectorBody .tree-measurement-story");
   // the card and badge arrive with a short entrance (the badge rises into place): measure the place they rest in, not a frame of the move
@@ -313,16 +313,28 @@ async function expectHistoryStoryLayout(page) {
   // The portrait sits at the card's right edge, beside the sentence rather than over it.
   expect(iconBox.x).toBeGreaterThanOrEqual(right(textBox) - 1);
   expect(right(iconBox)).toBeLessThanOrEqual(right(storyBox) + 1);
-  // A portrait's head may rise into the gap above the history row, but never reaches the age and girth values or the card's content above.
-  // (The badge is lifted by 31% of its own height, so a one-line sentence puts its top that far above the row.)
+  // The badge is lifted by 31% of its own height, so its head can rise that far above the history row.
   expect(iconBox.y).toBeGreaterThanOrEqual(historyBox.y - monarchSize * 0.31 - 1);
-  expect(iconBox.y).toBeGreaterThanOrEqual(Math.max(bottom(ageBox), bottom(girthBox)) - 4);
-  // The two groups read apart without a rule: the sentence starts a clear gap below the measurements.
-  expect(textBox.y - Math.max(bottom(ageBox), bottom(girthBox))).toBeGreaterThanOrEqual(8);
-  for (const value of await story.locator(".tree-measurements dd").all()) {
-    const valueBox = await value.boundingBox();
-    const overlaps = iconBox.x < right(valueBox) && right(iconBox) > valueBox.x && iconBox.y < bottom(valueBox) && bottom(iconBox) > valueBox.y;
-    expect(overlaps).toBe(false);
+  // The sentence reads as its own group without a rule, but sits close under the measurements: no dead space.
+  const gap = textBox.y - Math.max(bottom(ageBox), bottom(girthBox));
+  expect(gap).toBeGreaterThanOrEqual(8);
+  expect(gap).toBeLessThanOrEqual(16);
+  // The head may rise into empty space beside the values, but never covers any of their words (2px allows for line-height and clear corners).
+  const textRects = await story.locator(".tree-measurements dl").evaluate((list) => [...list.querySelectorAll("dt, dd")].flatMap((cell) => {
+    const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+    const rects = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      rects.push(...[...range.getClientRects()].map(({ x, y, width, height }) => ({ x, y, width, height })));
+    }
+    return rects;
+  }));
+  expect(textRects.length).toBeGreaterThan(0);
+  for (const rect of textRects) {
+    const overlaps = iconBox.x + 2 < right(rect) && right(iconBox) - 2 > rect.x && iconBox.y + 2 < bottom(rect) && bottom(iconBox) - 2 > rect.y;
+    expect(overlaps, "the portrait covers a measurement's words").toBe(false);
   }
   expect(bottom(iconBox)).toBeLessThanOrEqual(bottom(storyBox) + 1);
   expect(right(storyBox) - right(iconBox)).toBeLessThanOrEqual(24);
@@ -409,6 +421,13 @@ test.describe("a tree old enough for a line of history", () => {
     await expect(page.locator("#inspectorBody .tree-history")).toBeVisible();
     await settleHistorySnapshot(page, "monarch-charles-ii");
     await expect(page).toHaveScreenshot("tree-detail-history-line-dark.png", { fullPage: false });
+  });
+
+  test("a tree older than 1066 has the history scroll close under its figures, clear of the words", async ({ page }) => {
+    await openTreeStartedAround(page, 1000);
+    await expectHistoryIconLoaded(page, "history");
+    await expectHistoryStoryLayout(page);
+    await expectPictureClearOfText(page.locator("#inspectorBody .tree-measurement-story"));
   });
 
   // One snapshot per era: a spread of reigns, each with its own portrait, plus the event-only scroll.
@@ -539,27 +558,25 @@ test.describe("walking up to a selected place", () => {
 
   test("a place's pill says 'Here' within its reach, with no banner under it, and stays through the leave band", async ({ page, context }) => {
     await setup(page, PLACE_HASH);
-    await test.step("a place's pill turns to 'Here' within its 40m reach, not before", async () => {
+    await test.step("a place's pill turns to 'Here' within 15m, not before", async () => {
       await expect(page.locator(PILL)).not.toHaveText(HERE);
-      await walkToPlace(page, context, 45);
+      await walkToPlace(page, context, 30);
       await expect(page.locator(PILL)).not.toHaveText(HERE);
-      await walkToPlace(page, context, 35);
+      await walkToPlace(page, context, 18);
+      await expect(page.locator(PILL)).not.toHaveText(HERE);
+      await walkToPlace(page, context, 13);
       await expect(page.locator(PILL)).toHaveText(HERE);
     });
     await test.step("no banner repeats 'Here' under a place's pill, the slot stays empty and collapsed, and the announcer still speaks", async () => {
-      await walkToPlace(page, context, 30);
-      await expect(page.locator(PILL)).toHaveText(HERE);
       await expect(page.locator(ANNOUNCER)).toHaveText("You've arrived");
       await expect(page.locator(LINE)).toHaveCount(1);
       await expect(page.locator(LINE)).toBeHidden();
       await expect(page.locator(LINE)).toHaveText("");
     });
     await test.step("a place's distance pill says 'Here' while the line shows, including in the leave band", async () => {
+      await walkToPlace(page, context, 20);
+      await expect(page.locator(PILL)).toHaveText(HERE);
       await walkToPlace(page, context, 30);
-      await expect(page.locator(PILL)).toHaveText(HERE);
-      await walkToPlace(page, context, 55);
-      await expect(page.locator(PILL)).toHaveText(HERE);
-      await walkToPlace(page, context, 80);
       await expect(page.locator(PILL)).not.toHaveText(HERE);
     });
   });
@@ -568,7 +585,7 @@ test.describe("walking up to a selected place", () => {
     await freezeForSnapshot(page);
     await setup(page, PLACE_HASH);
     await expect(page.locator(".place-detail")).toBeVisible();
-    await walkToPlace(page, context, 30);
+    await walkToPlace(page, context, 12);
     await expect(page.locator(PILL)).toHaveText(HERE);
     await expectNoPulse(page);
     await waitForUiToSettle(page);
@@ -600,7 +617,7 @@ test.describe("selecting a place from far outside the forest", () => {
     await page.addInitScript(() => localStorage.setItem("ff-location-v1", "granted"));
     await setup(page, PLACE_HASH);
     await expect(page.locator(".place-detail")).toBeVisible();
-    await expect(page.locator(`${PILL} .walk-chip`)).toHaveText(/Too far to walk/);
+    await expect(page.locator(`${PILL} .walk-chip`)).toHaveAccessibleName("Too far away to walk");
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
   }
@@ -615,5 +632,97 @@ test.describe("selecting a place from far outside the forest", () => {
     await openFarPlace(page);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect(page).toHaveScreenshot("place-detail-too-far-to-walk-dark.png", { fullPage: false });
+  });
+});
+
+// A pond: everything a reader is told is measured to its bank, not to the pin out on the water.
+// A spot `metres` south of the southernmost point of the pond's outline, which is its bank there.
+const [BANK_LON, BANK_LAT] = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "../../data/local-environment.geojson"), "utf8"))
+  .features.find((f) => f.properties.name === "Hollow Pond").geometry.coordinates[0].reduce((low, c) => (c[1] < low[1] ? c : low));
+const southOfBank = (metres) => ({ latitude: BANK_LAT - metres / 111195, longitude: BANK_LON, accuracy: 5 });
+async function walkToSpot(page, context, spot) {
+  await context.setGeolocation(spot);
+  await page.waitForFunction((s) => state.rawUserLocation && Math.abs(state.rawUserLocation.latitude - s.latitude) < 1e-6, spot);
+}
+
+// How many pixels of the map are painted the route line's colour, as the app last drew it: no frame is asked for here.
+const routePixels = (page) => page.evaluate(() => new Promise((resolve) => {
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const probe = document.createElement("canvas").getContext("2d");
+    probe.fillStyle = MP.routeLine;
+    probe.fillRect(0, 0, 1, 1);
+    const [r, g, b] = probe.getImageData(0, 0, 1, 1).data;
+    const { data } = els.canvas.getContext("2d").getImageData(0, 0, els.canvas.width, els.canvas.height);
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i] - r) + Math.abs(data[i + 1] - g) + Math.abs(data[i + 2] - b) < 12) count += 1;
+    resolve(count);
+  }));
+}));
+
+async function dragMap(page) {
+  const box = await page.locator("#mapCanvas").boundingBox();
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 4];
+  await dragMapFrom(page, { x: x, y: y }, { x: x + 60, y: y + 30 }, { steps: 5 });
+  await page.mouse.move(x + 60, y + 30);
+}
+
+test.describe("walking to a pond's bank", () => {
+  test.use({ geolocation: { latitude: 51.57, longitude: 0.012, accuracy: 5 }, permissions: ["geolocation"] });
+
+  test("on the bank of Hollow Pond you have arrived, the visit is stamped and the list says a few metres", async ({ page, context }) => {
+    await page.addInitScript((key) => localStorage.setItem(key, JSON.stringify({ filters: ["ponds_streams"], expandedGroups: [], version: 2 })), "forest-finds-filter-state-v1");
+    await setup(page, "/nearby");
+    await page.waitForFunction(() => state.waterFeatures.some((w) => w.name === "Hollow Pond"));
+    const [far, near] = [southOfBank(40), southOfBank(5)];
+    await walkToSpot(page, context, far);
+    await page.evaluate(() => { location.hash = `#water=${waterHashKey(state.waterFeatures.find((w) => w.name === "Hollow Pond"))}`; });
+    await expect(page.locator("#inspectorTitle")).toHaveText("Hollow Pond");
+    await expect(page.locator(PILL)).not.toHaveText(HERE);
+    await expect(page.locator("#inspectorBody .visit-stamp")).toHaveCount(0);
+    await expect.poll(() => routePixels(page), { message: "a way to the bank is drawn from 40 m" }).toBeGreaterThan(20);
+    await waitForUiToSettle(page);
+    await dragMap(page);
+    await expect(page.locator("#recentreMapButton")).toHaveAccessibleName("Back to route");
+    await walkToSpot(page, context, near);
+    await expect(page.locator(PILL)).toHaveText(HERE);
+    await expect.poll(() => routePixels(page), { message: "no way is drawn once on the bank" }).toBe(0);
+    // With no way drawn, the button on the dragged map no longer offers one.
+    await expect(page.locator("#recentreMapButton")).toHaveAccessibleName("Recentre map");
+    await expect(page.locator("#inspectorBody .visit-stamp-copy .sr-only")).toContainText("Visit");
+    await page.goto("/nearby");
+    await expect(page.locator(".nearest-item", { hasText: "Hollow Pond" }).first()).toContainText(/\b[3-7]m\b/);
+  });
+});
+
+test.describe("snapshot: arrived on a pond's bank", () => {
+  test.use({ geolocation: { latitude: 51.57, longitude: 0.012, accuracy: 5 }, permissions: ["geolocation"] });
+
+  test("snapshot: a pond's page on its bank, with 'Here' and the visit stamp", async ({ page, context }) => {
+    await freezeForSnapshot(page);
+    await setup(page, "/nearby");
+    await page.waitForFunction(() => state.waterFeatures.some((w) => w.name === "Hollow Pond"));
+    await walkToSpot(page, context, southOfBank(5));
+    await page.evaluate(() => { location.hash = `#water=${waterHashKey(state.waterFeatures.find((w) => w.name === "Hollow Pond"))}`; });
+    await expect(page.locator(PILL)).toHaveText(HERE);
+    await expect(page.locator("#inspectorBody .visit-stamp")).toBeVisible();
+    await expectNoPulse(page);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("pond-bank-arrived.png");
+  });
+
+  test("snapshot: a pond's page, the route ending at its bank", async ({ page, context }) => {
+    await freezeForSnapshot(page);
+    await setup(page, "/nearby");
+    await page.waitForFunction(() => state.waterFeatures.some((w) => w.name === "Hollow Pond"));
+    await walkToSpot(page, context, southOfBank(40));
+    await page.evaluate(() => { location.hash = `#water=${waterHashKey(state.waterFeatures.find((w) => w.name === "Hollow Pond"))}`; });
+    await expect(page.locator("#inspectorTitle")).toHaveText("Hollow Pond");
+    await expect(page.locator(PILL)).not.toHaveText(HERE);
+    await expectNoPulse(page);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect.poll(() => routePixels(page), { message: "a way to the bank is drawn from 40 m" }).toBeGreaterThan(20);
+    await expect(page).toHaveScreenshot("pond-bank-route.png");
   });
 });

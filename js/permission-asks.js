@@ -189,12 +189,11 @@ function hideNoticeCard(banner) {
 let locationInviteTeardown = null;
 
 // A real fix that arrives on its own (the live watch after a failed first request) answers the retry
-// invite, so it must not stay up asking for what the visitor already has. The far-from-forest notice
-// is about the fix itself and is left to its own rules.
+// invite, so it must not stay up asking for what the visitor already has.
 function dismissLocationInviteForRealFix() {
   const banner = els.locationInviteBanner;
   // Another ask sharing this card (tree alerts) is not answered by a fix.
-  if (!banner || banner.hidden || state.farNoticeOpen || banner.dataset.ask) return;
+  if (!banner || banner.hidden || banner.dataset.ask) return;
   if (locationInviteTeardown) locationInviteTeardown();
   // Closed at once (no fade): the 3D card is raised straight after and is held back while this shows.
   hideNoticeCard(banner);
@@ -226,7 +225,7 @@ function whenCardSlotFree(then, { invite = false, over3dOffer = false } = {}) {
 function showLocationInviteBanner(message, options = {}) {
   // onAccept, acceptLabel and messageHtml let another of the app's own asks use this card (`ask` names it);
   // without them it is the location invite.
-  const { canRequest = true, title = "Get a more custom experience", recordsChoice = true, onClose = null, ask = "", acceptLabel = "Enable location", messageHtml = "", onAccept: acceptAsk = null } = options;
+  const { canRequest = true, title = "Get a more custom experience", recordsChoice = true, ask = "", acceptLabel = "Enable location", messageHtml = "", onAccept: acceptAsk = null } = options;
   const banner = els.locationInviteBanner;
   if (!banner) return;
   // The invite to try again waits for the card ahead of it, unless that has been answered for it meanwhile.
@@ -274,7 +273,6 @@ function showLocationInviteBanner(message, options = {}) {
     cleanup();
     if (recordsChoice) rememberLocationChoice("declined");
     hideNoticeCard(banner);
-    if (onClose) onClose();
     if (canRequest && !acceptAsk) showHighBeachNotice();
   }
 
@@ -293,6 +291,7 @@ const HIGH_BEACH_NOTICE_MS = 60_000;
 // card and a stale "OK" cannot answer a question that is no longer on screen.
 let consentCardTeardown = null;
 function tearDownConsentCard() {
+  delete els.consentBanner?.dataset.question;
   const teardown = consentCardTeardown;
   consentCardTeardown = null;
   if (teardown) teardown();
@@ -356,6 +355,8 @@ function explainRefusedLocationRequest({ denied }) {
   } else {
     showOkNotice({ title: "Can't find your location", text: LOCATION_FAILED_MESSAGE });
   }
+  // The answer to the question the reader has just tapped: /places/ shows it too (css/inspector.css).
+  if (els.consentBanner) els.consentBanner.dataset.question = "location";
 }
 
 // Says what happened after the 3D card's tap, so it never ends in silence: a refusal, or an allowed ask the
@@ -421,6 +422,8 @@ function showMotionPrompt() {
   // The beta welcome is a modal, and the sign-in failed notice would cover the card: the 3D offer waits until they have
   // closed (they call back here).
   if (typeof betaCardsHeld === "function" && betaCardsHeld()) return;
+  // Nor does it cover an open train or bus panel: that calls back here as it closes (js/places-map.js).
+  if (window.Transit?.isOpen()) return;
 
   tearDownConsentCard();
   consentCardTeardown = () => {
@@ -460,7 +463,8 @@ function showMotionPrompt() {
   banner.hidden = false;
 }
 
-// Takes the 3D offer off screen without recording an answer, for a sign arrival that found it already up.
+// Takes the 3D offer off screen without recording an answer, for a sign arrival or a train or bus panel that found it
+// already up.
 function dismissMotionPrompt() {
   const banner = els.consentBanner;
   if (!banner || banner.hidden || els.consentBannerAccept?.textContent !== "Turn on 3D view" || els.consentBannerAccept.hidden) return;
@@ -502,6 +506,7 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
   let stage = askLocation && askAnalytics ? "permissions" : askLocation ? "location" : "analytics";
   function renderPermissionsStage() {
     banner.setAttribute("aria-label", "Location and usage analytics");
+    banner.dataset.question = "location";
     if (els.consentBannerTitle) els.consentBannerTitle.textContent = "Allow location & cookies";
     if (els.consentBannerText) {
       const motionClause = compassPermissionCanBeRequested() && state.compassPermission === "unknown"
@@ -520,6 +525,7 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
 
   function renderLocationStage() {
     banner.setAttribute("aria-label", "Location");
+    banner.dataset.question = "location";
     if (els.consentBannerTitle) els.consentBannerTitle.textContent = "See what's near you";
     // Generated landing pages replace the shell's default paragraph with a lead that names the
     // category or place. Keep that useful server-rendered copy when the live page only needs the
@@ -545,6 +551,7 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
 
   function renderAnalyticsStage() {
     banner.setAttribute("aria-label", "Usage analytics");
+    delete banner.dataset.question;
     if (els.consentBannerTitle) els.consentBannerTitle.textContent = "Help improve the map?";
     if (els.consentBannerText) {
       // Location is refused below the app, so this card is the only one on screen: it also says why the

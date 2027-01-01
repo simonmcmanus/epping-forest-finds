@@ -247,3 +247,13 @@ test("pausing and resuming location tracking after arrival keeps one journey wit
   assert.equal(events.filter((e) => e.type === "navigation_end" && e.reason === "stopped").length, 0);
   assert.equal(events.filter((e) => e.type === "navigation_end").length, 0);
 });
+
+test("a journey to a pond arrives at its bank, however far its point is out on the water", () => {
+  const bank = 51.65 - 100 / M_PER_DEG_LAT; // the shore is 100 m south of the point
+  const w = load({ extra: { placeDistanceMetres: (latitude) => Math.max(0, (bank - latitude) * M_PER_DEG_LAT) } });
+  w.walkTo(400);
+  w.state.selected = { type: "water", item: { id: "pond-1", name: "Pond", latitude: 51.65, longitude: 0.04, waterRings: [] } };
+  w.walkTo(400);
+  w.clock.now += 20_000; w.walkTo(105);
+  assert.deepEqual(w.events().map((e) => e.type), ["navigation_start", "navigation_arrive"]);
+});

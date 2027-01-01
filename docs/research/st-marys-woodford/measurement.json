@@ -1,0 +1,97 @@
+{
+  "id": "church-woodford",
+  "record": "manual/st-marys-south-woodford",
+  "source": "https://www.openstreetmap.org/way/58960422",
+  "listing": "https://historicengland.org.uk/listing/the-list/list-entry/1081032",
+  "longitude": 0.020152850681739914,
+  "latitude": 51.59792752602667,
+  "heading": 112,
+  "widthMetres": 23.8,
+  "depthMetres": 36.72,
+  "illustrativeHeightMetres": 18.8,
+  "footprintMetres": [
+    [
+      -8.95,
+      -13.04
+    ],
+    [
+      -9.34,
+      8.82
+    ],
+    [
+      -11.05,
+      8.86
+    ],
+    [
+      -11.9,
+      9.64
+    ],
+    [
+      -11.88,
+      11.03
+    ],
+    [
+      -10.93,
+      11.82
+    ],
+    [
+      -9.65,
+      11.73
+    ],
+    [
+      -8.98,
+      11.03
+    ],
+    [
+      -9.2,
+      18.16
+    ],
+    [
+      11.89,
+      18.36
+    ],
+    [
+      11.9,
+      9.22
+    ],
+    [
+      9,
+      9.22
+    ],
+    [
+      9.01,
+      -13.02
+    ],
+    [
+      3.1,
+      -13.02
+    ],
+    [
+      3.11,
+      -18.16
+    ],
+    [
+      -3.66,
+      -18.36
+    ],
+    [
+      -3.85,
+      -13.06
+    ]
+  ],
+  "settled": 0.3375,
+  "sourceRow": [
+    -9.212116,
+    42.072474,
+    0.3375,
+    0,
+    -0.65,
+    0,
+    0.16906481,
+    -0.65,
+    0,
+    1
+  ],
+  "geometry": "build_st_marys.py",
+  "sourceNotes": "Current architecture and surveyed OSM plan; heights estimated from public photographs, not site survey."
+}

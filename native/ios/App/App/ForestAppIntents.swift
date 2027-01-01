@@ -226,14 +226,98 @@ struct SearchForestIntent: AppIntent {
     }
 }
 
-/// The six shortcuts that exist without the person setting anything up. \(.applicationName) is the display name,
+@available(iOS 16.0, *)
+struct PlaceEntity: AppEntity {
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Place"
+    static var defaultQuery = PlaceQuery()
+
+    /// The website path that shows it.
+    let id: String
+    let name: String
+    let detail: String
+
+    init(_ place: ForestSavedPlace) {
+        id = place.id
+        name = place.title
+        detail = place.subtitle
+    }
+
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(title: "\(name)", subtitle: "\(detail)")
+    }
+}
+
+@available(iOS 16.0, *)
+struct PlaceQuery: EntityStringQuery {
+    func entities(for identifiers: [String]) async throws -> [PlaceEntity] {
+        let wanted = Set(identifiers)
+        return ForestPlaceStore.saved.places.filter { wanted.contains($0.id) }.map(PlaceEntity.init)
+    }
+
+    /// Any named place or pond. An exact name wins; then names holding the words said; then names said within them.
+    func entities(matching string: String) async throws -> [PlaceEntity] {
+        let said = Self.spoken(string)
+        if said.isEmpty { return [] }
+        let all = ForestPlaceStore.saved.places.map { (place: $0, name: Self.spoken($0.title)) }.filter { !$0.name.isEmpty }
+        var found = all.filter { $0.name == said }
+        if found.isEmpty { found = all.filter { $0.name.contains(said) } }
+        if found.isEmpty { found = all.filter { " \(said) ".contains(" \($0.name) ") } }
+        return found.prefix(25).map { PlaceEntity($0.place) }
+    }
+
+    /// The places heard by name, nearest first (js/native-index.js chooses them).
+    func suggestedEntities() async throws -> [PlaceEntity] {
+        let saved = ForestPlaceStore.saved
+        let byId = Dictionary(saved.places.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return saved.featured.prefix(75).compactMap { byId[$0] }.map(PlaceEntity.init)
+    }
+
+    /// A name as it is said: no case, accents, apostrophes, punctuation or leading "The".
+    private static func spoken(_ name: String) -> String {
+        let plain = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .replacingOccurrences(of: "'", with: "")
+            .replacingOccurrences(of: "\u{2019}", with: "")
+            .replacingOccurrences(of: "&", with: " and ")
+        var words = plain.split { !$0.isLetter && !$0.isNumber }
+        if words.count > 1 && words.first == "the" { words.removeFirst() }
+        return words.joined(separator: " ")
+    }
+}
+
+@available(iOS 16.0, *)
+struct HeadToPlaceIntent: AppIntent {
+    static var title: LocalizedStringResource = "Head to a place"
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "Place", requestValueDialog: "Where to?")
+    var place: PlaceEntity?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Head to \(\.$place)")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        // Nothing saved yet (the app has not finished a first load): just open the app's Nearby screen.
+        if ForestPlaceStore.saved.places.isEmpty {
+            ForestOpenLink.open("/nearby")
+            return .result()
+        }
+        // A saved shortcut whose place has gone resolves to none, and is asked again.
+        guard let place = place else { throw $place.needsValueError("Where to?") }
+        ForestOpenLink.open(place.id)
+        return .result()
+    }
+}
+
+/// The seven shortcuts that exist without the person setting anything up. \(.applicationName) is the display name,
 /// "Epping Forest Finds".
 ///
 /// Siri allows about 1000 phrases, counting each parameterised phrase once per app name and per name (title and synonyms)
 /// of each value, so there is one app name, and js/native-index.js gives a category one synonym (two for the three "&" titles)
-/// and a tree species two. At most 34 categories x 2 names + 3 "&" extras + 7 species x 3 names = 92 names x 8 phrases
-/// (3 Show, 5 nearest) = 736; 55 walks
-/// (30 with a short form) = 85 names x 2 phrases = 170; and 8 phrases with no value: 914.
+/// and a tree species two. Places are heard under one name each, at most 75 (NATIVE_FEATURED_PLACES), and only as many as
+/// fit under 980 (nativeFeaturedRoom) after 8 phrases for each category and species name (3 Show, 5 nearest), 2 for each walk
+/// name and 11 with no value, so more walks mean fewer places. A phrase added here changes those counts there too.
 @available(iOS 16.0, *)
 struct ForestShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
@@ -250,6 +334,7 @@ struct ForestShortcuts: AppShortcutsProvider {
             phrases: [
                 "Nearest find in \(.applicationName)",
                 "Show me the nearest find in \(.applicationName)",
+                "Take me to the nearest find in \(.applicationName)",
             ],
             shortTitle: "Nearest find",
             systemImageName: "location"
@@ -289,13 +374,23 @@ struct ForestShortcuts: AppShortcutsProvider {
             phrases: [
                 "Nearest \(\.$category) in \(.applicationName)",
                 "Show me the nearest \(\.$category) in \(.applicationName)",
-                "Show nearest \(\.$category) in \(.applicationName)",
+                "Take me to the nearest \(\.$category) in \(.applicationName)",
                 "Find the nearest \(\.$category) in \(.applicationName)",
                 "Where's the nearest \(\.$category) in \(.applicationName)",
                 "Find the nearest in \(.applicationName)",
             ],
             shortTitle: "Find the nearest",
             systemImageName: "location.magnifyingglass"
+        )
+        AppShortcut(
+            intent: HeadToPlaceIntent(),
+            phrases: [
+                "Take me to \(\.$place) in \(.applicationName)",
+                "Take me somewhere in \(.applicationName)",
+                "Head to a place in \(.applicationName)",
+            ],
+            shortTitle: "Head to a place",
+            systemImageName: "mappin.and.ellipse"
         )
     }
 }

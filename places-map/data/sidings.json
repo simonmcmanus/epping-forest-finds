@@ -1,0 +1,6 @@
+[
+ {"name":"Chingford Carriage Sidings","town":"chingford","line":"chingford","from":[0.00956,51.63288],"to":[0.00517,51.62847],"amid":[0.00756,51.63082],"roads":6},
+ {"name":"Debden sidings","town":"loughton","line":"main","from":[0.08843,51.64813],"to":[0.08532,51.64608],"amid":[0.08671,51.647],"roads":2},
+ {"name":"Loughton Sidings","town":"loughton","line":"main","from":[0.05321,51.63617],"to":[0.05734,51.642],"amid":[0.05387,51.63831],"roads":10},
+ {"name":"Woodford sidings","town":"woodford","line":"main","from":[0.03184,51.60278],"to":[0.03462,51.60707],"amid":[0.03355,51.6055],"roads":6}
+]

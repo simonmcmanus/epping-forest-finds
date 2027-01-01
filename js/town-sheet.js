@@ -22,7 +22,9 @@ function townSheetLineHtml(context) {
   return townSheetLineMarkup(context.town, escapeHtml);
 }
 function townSheetTitleHtml(context) {
-  return `<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}</button>`;
+  // The Nearby tab's heading is "Places in <town>" to a screen reader, as its served page says it.
+  const before = townPageTab() === "nearby" ? '<span class="sr-only">Places in </span>' : "";
+  return `${before}<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}</button>`;
 }
 
 // --- Choosing a town (a map view with a slim bar, not a dialog) -----------------------------------------------------
@@ -65,6 +67,15 @@ function townsPageLoadReveal() {
 function openTownPicker(opener, { restoreToken = null } = {}) {
   const towns = loadedTowns();
   if (!towns || townPickerState.overlay) return;
+  // An opened group, and its spread pins, belong to the screen being left.
+  if (typeof exitClusterExpansion === "function") exitClusterExpansion();
+  // Remember whether the sheet was minimised so closing the picker restores it.
+  townPickerState.sheetWasMinimized = els.inspector.classList.contains("minimized");
+  // Where the 3D map will fill a phone's screen the sheet is at its peek, or as the reader last had it here (js/places-map.js). Everywhere else
+  // the sheet stays open: it is the Epping Forest panel here (forestPanelHtml), at the one shared sheet height (50%, or the height the reader dragged it to; css/map-ui.css), so the towns frame is fitted against that footprint.
+  if (typeof placesMapOpenSheet === "function") placesMapOpenSheet();
+  // From a town in 3D the move back to the forest starts while the 2D map still shows the town, and ends clear of that sheet.
+  if (typeof placesMapLeave === "function") placesMapLeave();
   if (typeof trackGaScreenView === "function") trackGaScreenView("Places");
   const overlay = document.createElement("div");
   overlay.className = "town-picker town-choose-bar";
@@ -82,9 +93,6 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   state.townsCameraMoved = false;
   // The first-run consent card and the location invite step aside while the map is being chosen from (CSS), and come back after.
   document.body.classList.add("town-choosing");
-  // Remember whether the sheet was minimised so closing the picker restores it.
-  townPickerState.sheetWasMinimized = els.inspector.classList.contains("minimized");
-  // The sheet stays open: it is the Epping Forest panel here (forestPanelHtml), at the one shared sheet height (50%, or the height the reader dragged it to; css/map-ui.css), so the towns frame is fitted against that footprint.
   if (typeof selectOverview === "function" && isOverviewScreenActive()) selectOverview();
   // Only the first open of a page load can reveal: any other open (a link, or Back/Forward onto /places/) is an ordinary arrival.
   if (restoreToken !== "towns-page") townsPageRevealPlayed = true;
@@ -96,8 +104,9 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   // The address is /places/; the link that opened the picker may already have pushed it (navigateInApp), so mark that entry rather than stack a second.
   if (!restoreToken) writeHistoryEntry(onTownsPage() ? "replaceState" : "pushState", { ...(history.state || {}), townPicker: townPickerState.token }, "/places/");
   // Focus is not inside the bar, so Escape is heard on the document while choosing.
+  // Over an open bus, stop or train panel the press is that one's (js/transit.js), whichever of the two hears it first.
   townPickerState.onEscape = (event) => {
-    if (event.key === "Escape" && !event.defaultPrevented && townPickerState.overlay === overlay) { event.preventDefault(); closeTownPicker({ viaHistory: true }); }
+    if (event.key === "Escape" && !event.defaultPrevented && !window.Transit?.isOpen() && townPickerState.overlay === overlay) { event.preventDefault(); closeTownPicker({ viaHistory: true }); }
   };
   document.addEventListener("keydown", townPickerState.onEscape);
 }
@@ -119,7 +128,7 @@ function openTownsPageMap() {
 }
 
 // Removes the sheet and returns focus to the opener (or, if a re-render replaced it, to the town sheet's own opener).
-function dismissTownPicker({ refit = true, render = true, keepUrl = false } = {}) {
+function dismissTownPicker({ refit = true, render = true, keepUrl = false, toTown = /^\/places\/[^/]/.test(window.location.pathname) } = {}) {
   const { overlay, opener } = townPickerState;
   if (!overlay) return;
   overlay.remove();
@@ -131,7 +140,8 @@ function dismissTownPicker({ refit = true, render = true, keepUrl = false } = {}
     state.townsCameraMoved = false;
     setTownHover(null);
     document.body.classList.remove("town-choosing");
-    if (isBottomSheetLayout() && !townPickerState.sheetWasMinimized) setInspectorMinimized(false, { reframe: false });
+    if (typeof placesMapHoldsSheet === "function" && placesMapHoldsSheet()) placesMapCloseSheet({ toTown });
+    else if (isBottomSheetLayout() && !townPickerState.sheetWasMinimized) setInspectorMinimized(false, { reframe: false });
     // The sheet was the Epping Forest panel while choosing: show the town (or Nearby) it was before.
     if (render && typeof selectOverview === "function" && isOverviewScreenActive()) selectOverview();
     if (refit) ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
@@ -169,14 +179,15 @@ function wireTownPickerEvents() {
       retryTownTrees();
       return;
     }
-    // The forest-wide Nearby tab does what the Nearby button does (it leaves the places page and any town), never a plain link.
+    // The forest-wide Nearby tab goes to Nearby (it leaves the places page and any town), never a plain link.
     const forestNearby = event.target.closest && event.target.closest("[data-forest-nearby]");
     if (forestNearby && els.nearbyToggle && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
       // The places view is open (the Nearby button would only refit it): Nearby is its own address, a new history entry the route
       // applies (so Back returns to /places/ and the panel and map follow the address either way).
       if (state.townChoosing) { navigateInApp(NEARBY_PATH); return; }
-      els.nearbyToggle.click();
+      // Not the Explore button's own tap, which folds the panel: choosing a tab opens its contents.
+      goToNearby();
       return;
     }
     const allWalks = event.target.closest && event.target.closest("[data-all-walks]");
@@ -206,13 +217,13 @@ function wireTownPickerEvents() {
 
 // A town chosen: the town sheet on its About tab, the camera on the town, and the town's About address /places/<slug>/ (one history
 // entry above the Places page it was chosen on, so Back returns to Places). "" is the whole forest: no town.
-function chooseTown(slug, { automatic = false } = {}) {
+function chooseTown(slug) {
   const next = slug && loadedTownBySlug(slug) ? slug : null;
-  // Counted when the visitor opens a different town, not for the automatic far-from-the-forest open or a repeat choice.
-  if (next && !automatic && next !== state.townSlug && typeof trackGaScreenView === "function") trackGaScreenView("Town");
+  // Counted when the visitor opens a different town, not for a repeat choice.
+  if (next && next !== state.townSlug && typeof trackGaScreenView === "function") trackGaScreenView("Town");
   // The camera goes straight to the town below: no refit to the whole forest on the way (one move, not two).
   // Its own render is skipped: it would sync the address to the town before this choice and push a second entry; the render below draws the chosen town.
-  dismissTownPicker({ refit: false, render: false, keepUrl: true });
+  dismissTownPicker({ refit: false, render: false, keepUrl: true, toTown: Boolean(next) });
   state.townSlug = next;
   state.townCameraMovedFor = null;
   state.townTab = "about";

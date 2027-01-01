@@ -53,11 +53,11 @@ function expectedPlaces(town, category) {
   });
 }
 
+const cardsHtml = (html) => [...html.slice(html.indexOf('<section class="nearby-category-results"')).matchAll(/<li>(<(?:a|div) class="nearest-item[\s\S]*?)<\/li>/g)].map((match) => match[1]);
+
 // The cards of the list: { name, address, distance, lat, lon } in page order.
 function cards(html) {
-  const section = html.slice(html.indexOf('<section class="nearby-category-results"'));
-  return [...section.matchAll(/<li>(<(?:a|div) class="nearest-item[\s\S]*?)<\/li>/g)].map((match) => {
-    const card = match[1];
+  return cardsHtml(html).map((card) => {
     const text = (re) => { const m = re.exec(card); return m ? m[1] : null; };
     return {
       name: text(/class="nearest-name">([^<]*)</),
@@ -112,6 +112,21 @@ test("a place's distance is measured from the town centre, in the app's own dist
       assert.equal(card.distance.trim(), RULES.formatDistance(metres), `${town.slug}/${category.slug}: ${card.name}`);
     }
   }
+});
+
+test("a place with a painting of its own has it on its row, and the rows round it keep the icon of their kind", () => {
+  const rows = cardsHtml(readPage(TOWNS.find(({ slug }) => slug === "walthamstow"), CATEGORIES.find(({ slug }) => slug === "history")));
+  const icon = (name) => {
+    const row = rows.find((card) => decode(/class="nearest-name">([^<]*)</.exec(card)[1]).startsWith(name));
+    assert.ok(row, `${name} is listed`);
+    const [, src] = /<img[^>]* src="([^"]+)"/.exec(row);
+    assert.ok(fs.existsSync(path.join(ROOT, src)), `${name}: ${src} is a picture we ship`);
+    return src;
+  };
+  assert.equal(icon("The Water House"), "data/icons/places/william-morris-gallery.webp");
+  assert.equal(icon("The Ancient House"), "data/icons/places/ancient-house.webp");
+  const plaque = icon("Blue Plaque: Winns Terrace");
+  assert.ok(!plaque.startsWith("data/icons/places/"), `a plaque keeps its own sign, not ${plaque}`);
 });
 
 test("a place row shows no street address: name, distance and category only", () => {
@@ -289,7 +304,8 @@ test("every town has a generated Nearby page: town heading, tab strip with Nearb
   const locs = collectUrls(SITE).map((url) => url.loc);
   for (const town of TOWNS) {
     const html = fs.readFileSync(path.join(SITE, "places", town.slug, "nearby", "index.html"), "utf8");
-    assert.match(html, new RegExp(`<h1 id="inspectorTitle">Places in ${town.name}</h1>`));
+    // The heading is "Places in <Town>"; what is seen of it is the town's name alone, as in the app.
+    assert.match(html, new RegExp(`<h1 id="inspectorTitle"><span class="sr-only">Places in </span><span class="town-sheet-name">${town.name}</span></h1>`));
     assert.match(html, new RegExp(`<title>Places in ${town.name} \\| `));
     assert.ok(html.includes(`<link rel="canonical" href="https://www.eppingforestfinds.uk/places/${town.slug}/nearby/">`), "self canonical");
     assert.match(html, /<a class="town-tab is-on" href="[^"]*\/nearby\/" data-town-tab="nearby" aria-current="page">Nearby<\/a>/);

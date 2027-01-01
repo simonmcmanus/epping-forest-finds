@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, FIXTURE_TREE, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, FIXTURE_TREE, waitForUiToSettle, dragMapFrom } = require("./helpers");
 
 // The entrance on the first open of a visit to Nearby (js/entrance.js; spec/spec-data-rendering.md, "First-load entrance").
 // Every animation it starts has the id "entrance"; <html data-entrance> says "full" or "short" while it runs, then "done".
@@ -275,10 +275,8 @@ test.describe("First-load entrance", () => {
     // Near the edge of the map, clear of the cards that sit over it.
     const from = { x: box.x + box.width - 30, y: box.y + 220 };
     expect(await page.evaluate(() => state.freePan)).toBeFalsy();
-    await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
-    await page.mouse.move(from.x - 120, from.y + 40, { steps: 8 });
-    await page.mouse.up();
+    await dragMapFrom(page, { x: from.x, y: from.y }, { x: from.x - 120, y: from.y + 40 }, { steps: 8 });
+    await page.mouse.move(from.x - 120, from.y + 40);
     await expect.poll(() => page.evaluate(() => Boolean(state.freePan))).toBe(true);
   });
 

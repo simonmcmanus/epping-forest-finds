@@ -250,3 +250,39 @@ test("the extras fade in from a small first step after the camera zooms in, not 
   context.drawOverviewExtras(screen);
   assert.ok(vm.runInContext("_lodExtraMix", context) <= 0.1, "the fade starts from its beginning");
 });
+
+test("only what is on the screen of a long dashed way is drawn, with every dash where it was", () => {
+  const { context } = loadRenderer();
+  const [width, height, margin, dash] = [780, 1688, 20, 36];
+  const cut = (line) => JSON.parse(JSON.stringify(context.routeInView(line, width, height, margin, dash)));
+  const long = (line) => line.reduce((sum, { x, y }, i) => (i ? sum + Math.hypot(x - line[i - 1].x, y - line[i - 1].y) : 0), 0);
+  // The middle of every dash of a line, found by walking along it.
+  const dashes = (line) => {
+    const out = [];
+    let at = 0;
+    for (let i = 1; i < line.length; i += 1) {
+      const [a, b] = [line[i - 1], line[i]];
+      const far = Math.hypot(b.x - a.x, b.y - a.y);
+      for (let n = Math.ceil((at - 10) / dash); n * dash + 10 < at + far; n += 1) {
+        const t = (n * dash + 10 - at) / far;
+        if (t >= 0) out.push([a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t]);
+      }
+      at += far;
+    }
+    return out;
+  };
+  const seen = ([x, y]) => x >= 0 && x <= width && y >= 0 && y <= height;
+  // A way seen from close to: from far to the left over the screen, out below it, and back over it from the right.
+  const way = [{ x: -60000, y: 300 }, { x: 200, y: 420 }, { x: 390, y: 900 }, { x: 500, y: 40000 }, { x: 9000, y: 1200 }, { x: 100, y: 1500 }, { x: 60, y: -30000 }];
+  const pieces = cut(way);
+  assert.equal(pieces.length, 2);
+  const [all, drawn] = [dashes(way).filter(seen), pieces.flatMap(dashes).filter(seen)];
+  assert.ok(all.length > 60);
+  assert.equal(drawn.length, all.length);
+  all.forEach(([x, y], i) => assert.ok(Math.hypot(x - drawn[i][0], y - drawn[i][1]) < 0.01, `dash ${i}`));
+  assert.ok(pieces.reduce((sum, piece) => sum + long(piece), 0) < 7000, "nothing of what is far off the screen");
+  // All of it in view stays as it is, and with none of it in view there is nothing.
+  const whole = [{ x: 10, y: 10 }, { x: 300, y: 500 }, { x: 700, y: 600 }];
+  assert.deepEqual(cut(whole).map((piece) => piece.map(({ x, y }) => [x, y].map((v) => Math.round(v * 1e6) / 1e6))), [[[10, 10], [300, 500], [700, 600]]]);
+  assert.deepEqual(cut([{ x: -900, y: -900 }, { x: -100, y: 3000 }]), []);
+});

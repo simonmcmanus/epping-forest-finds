@@ -399,17 +399,17 @@ test.describe("beta welcome", () => {
   }
   const landFix = (page, at) => page.evaluate(({ latitude, longitude }) => window.__fix(latitude, longitude), at);
 
-  test("Find my nearest tree from many miles away, after the nearest town has opened, opens a tree near High Beach", async ({ page }) => {
+  test("Find my nearest tree from many miles away says the visitor is too far, and opens no tree", async ({ page }) => {
     await fromHome(page);
     await page.goto("/nearby");
-    await expect(welcomeDialog(page)).toBeVisible();
-    await landFix(page, { latitude: 51.508, longitude: -0.1281 });
-    await expect(page).toHaveURL(/\/places\/[a-z-]+\/$/, { timeout: 20000 });
     await findButton(page).click();
-    await expectTreeOpen(page, HIGH_BEACH, { timeout: 20000, addressed: false });
+    await landFix(page, { latitude: 51.5074, longitude: -0.1278 });
+    await expect(page.locator("#inspectorBody .nearby-too-far")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => state.dataLoaded && state.trees.length > 0 && betaTreeWish === null)).toBe(true);
+    expect(await openTreeKey(page)).toBeNull();
   });
 
-  test("Find my nearest tree from a few miles away waits for the forest outline, then opens a tree near High Beach", async ({ page }) => {
+  test("Find my nearest tree from a few miles away waits for the forest outline before saying it is too far", async ({ page }) => {
     await fromHome(page);
     let land;
     const held = new Promise((resolve) => { land = resolve; });
@@ -422,8 +422,8 @@ test.describe("beta welcome", () => {
     expect(await page.evaluate(() => betaTreeWishOrigin(betaTreeWish))).toBeNull();
     expect(await openTreeKey(page)).toBeNull();
     land();
-    await expectTreeOpen(page, HIGH_BEACH, { timeout: 20000, addressed: false });
-    await expect(page).not.toHaveURL(/\/places\//);
+    await expect(page.locator("#inspectorBody .nearby-too-far")).toBeVisible();
+    expect(await openTreeKey(page)).toBeNull();
   });
 
   // Location already allowed, and boot's request never answered.
@@ -550,20 +550,6 @@ test.describe("beta welcome", () => {
 
   test.describe("behind the welcome", () => {
     test.use({ storageState: { cookies: [], origins: [] } });
-
-    test("the far-from-the-forest notice and the town move wait for the card to be answered", async ({ page }) => {
-      await heldCard(page);
-      await landFix(page, { latitude: 51.508, longitude: -0.1281 });
-      await expect.poll(() => page.evaluate(() => state.farFromForest && state.dataLoaded && Boolean(loadedTowns()))).toBe(true);
-      await expect(page).toHaveURL(/\/nearby$/);
-      await page.getByRole("button", { name: "Close" }).click();
-      await expect(page.locator("#consentBannerTitle")).toHaveText("Help improve the map?");
-      await expect(page).toHaveURL(/\/nearby$/);
-      await page.locator("#consentBannerDecline").click();
-      await expect(page.locator("#locationInviteTitle")).toHaveText("You're too far away to use the app fully");
-      await expect(page.locator("#locationInviteBanner")).toBeVisible();
-      await expect(page).toHaveURL(/\/places\/[a-z-]+\/$/);
-    });
 
     test("the retry invite after no fix waits for the cookies card", async ({ page }) => {
       await page.clock.install();

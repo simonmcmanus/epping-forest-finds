@@ -4,7 +4,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { useSourcePlaces, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, expectAbove, waitForNearbyListStable } = require("./helpers");
+const { goNearbyOpen, useSourcePlaces, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, expectAbove, waitForNearbyListStable } = require("./helpers");
 
 const HERE = { latitude: 51.632, longitude: 0.0095, accuracy: 10 };
 const AWAY = { latitude: 51.5074, longitude: -0.1278, accuracy: 10 };
@@ -46,6 +46,8 @@ async function open(page, urlPath) {
 }
 
 const title = (page) => page.locator("#inspectorTitle");
+// The app's own shell for the town's address: a generated page has the whole count in it already, and rightly keeps it while the index loads.
+const serveAppShell = (page) => page.route("**/places/chingford/", async (route) => route.fulfill({ response: await route.fetch({ url: new URL("/app.html", route.request().url()).href }) }));
 
 test("a town tree link on a hanging connection still shows the map, and opens the tree when it arrives", async ({ page }) => {
   let release;
@@ -75,9 +77,10 @@ test("a town tree link whose file fails keeps its address, and Retry opens the t
   const note = page.locator(".town-trees-note");
   await expect(note).toContainText("Couldn't load the tree from your link.");
   await expect(note).toBeInViewport();
-  const list = page.locator("#inspectorBody .nearest-list").first();
-  await expect(list).toBeAttached();
-  await expectAbove(note, list, "said before the list, not after it");
+  // Out here Nearby is the too-far state rather than a list; the note still leads it.
+  const body = page.locator("#inspectorBody .nearby-too-far");
+  await expect(body).toBeAttached();
+  await expectAbove(note, body, "said before the screen's content, not after it");
   await expect(page).toHaveURL(/#towntree=/);
   failing = false;
   await note.getByRole("button", { name: "Retry" }).click();
@@ -183,7 +186,7 @@ test("Nearby with no filters says the town trees are loading, then that they fai
   await page.locator("#settingsToggle").click();
   await expect(note(page)).toHaveCount(0);
   await expect(status(page)).not.toContainText("couldn't be loaded");
-  await page.locator("#nearbyToggle").click();
+  await goNearbyOpen(page);
   await expect(status(page)).toHaveText("Some public and protected trees couldn't be loaded.");
   await page.evaluate(() => { document.getElementById("inspectorStatus").textContent = ""; });
   await note(page).getByRole("button", { name: "Retry" }).click();
@@ -234,6 +237,7 @@ test("snapshot: a tree link still loading, with the Trees filter off", async ({ 
 test("snapshot: town About while the public and protected tree counts load", async ({ page }) => {
   const gate = held();
   await page.route(/\/data\/town-trees\//, async (route) => { await gate.released; await route.abort(); });
+  await serveAppShell(page);
   try {
     await open(page, "/places/chingford/");
     await expect(note(page)).toHaveText("Loading public and protected tree counts…");
@@ -264,6 +268,7 @@ test("a town's About tab never calls the veteran count its notable trees total w
     await gate.released;
     return failing ? route.abort() : route.fulfill({ json: INDEX });
   });
+  await serveAppShell(page);
   await open(page, "/places/chingford/");
   const tile = page.locator('.town-stat[data-town-chip="trees"]');
   await expect(tile).toContainText("veteran trees");

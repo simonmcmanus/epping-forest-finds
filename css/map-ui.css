@@ -456,6 +456,85 @@ a.nearest-item {
   .row { grid-template-columns: 1fr; gap: var(--space-1); }
 }
 
+/* A phone's folded sheet is its handle, its title and the section tabs where it has them, so that the map has the room, on every
+   screen. /places/ (Explore, js/places-map.js) opens like that. There it slides between that and its open height; what is under the tabs stays in sight until it is down, then cannot be
+   reached until the sheet is up again. html.places-folded-boot (js/places-town-still.js) folds the served page the same way from
+   its first paint. A panel beside the map never folds, so these rules are for the sheet's layouts alone. */
+/* The folded panel: the handle, the title's line and the tabs with their hairline. */
+:root { --folded-h: calc(var(--space-5) + 2 * var(--tap-target) + var(--space-3) + 1px); }
+.inspector.places-sheet { min-height: 0; }
+.inspector.places-sheet .panel-header,
+.inspector.places-sheet .panel-header > .inspector-title-emoji {
+  transition: width var(--motion-screen) var(--ease-out), height var(--motion-screen) var(--ease-out),
+    min-height var(--motion-screen) var(--ease-out), padding var(--motion-screen) var(--ease-out);
+}
+.inspector.places-sheet .inspector-body { transition: visibility 0s; }
+.inspector.places-sheet .panel-header .type.forest-sheet-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--motion-screen) var(--ease-out), margin var(--motion-screen) var(--ease-out),
+    opacity var(--motion-screen) var(--ease-out), visibility 0s;
+}
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px), (max-width: 760px) {
+  .inspector:is(.minimized, html.places-folded-boot *) {
+    top: auto;
+    bottom: calc(10px + var(--safe-bottom) + var(--nav-bar-h) + 10px);
+    height: var(--folded-h);
+    min-height: 0;
+    max-height: none;
+    overflow: hidden;
+  }
+  .inspector:is(.minimized, html.places-folded-boot *)::before { content: ""; flex: 0 0 var(--space-5); background: var(--surface-soft); }
+  .inspector:is(.minimized, html.places-folded-boot *) .inspector-drag-handle { display: flex; cursor: pointer; }
+  .inspector:is(.minimized, html.places-folded-boot *) .inspector-scroll { overflow: hidden; }
+  .inspector:is(.minimized, html.places-folded-boot *) .panel-header {
+    --panel-icon: var(--tap-target);
+    padding-top: 0;
+    min-height: 0;
+  }
+  /* The name alone: the line about the forest folds away as the panel comes down. */
+  .inspector:is(.minimized, html.places-folded-boot *) .panel-header .type.forest-sheet-line {
+    display: grid;
+    grid-template-rows: 0fr;
+    margin: 0;
+    opacity: 0;
+    visibility: hidden;
+    transition-delay: 0s, 0s, 0s, var(--motion-screen);
+  }
+  .inspector:is(.minimized, html.places-folded-boot *) .inspector-body {
+    display: block;
+    visibility: hidden;
+    transition-delay: var(--motion-screen);
+  }
+  .inspector:is(.minimized, html.places-folded-boot *) .town-tabs { visibility: visible; }
+  .inspector:is(.minimized, html.places-folded-boot *) .panel-header .type,
+  .inspector:is(.minimized, html.places-folded-boot *) .panel-header > .town-crumb { display: none; }
+  .inspector:is(.minimized, html.places-folded-boot *) .panel-header .type.forest-sheet-line { display: grid; }
+  .inspector:is(.minimized, html.places-folded-boot *) .panel-header > :is(.inspector-title-emoji, .inspector-title-copy) { grid-row: 1; }
+  /* On the narrowest phones the name stays on one line beside the fold button, so the tabs are not pushed out of the sheet. */
+  @media (max-width: 360px) {
+    .inspector:is(.minimized, html.places-folded-boot *) .panel-header #inspectorTitle { font-size: 1.15rem; }
+  }
+  /* A panel with no tabs (a place, a walk, Search) is as tall as its title. */
+  /* :has(.inspector-body) leaves out the empty copy the camera measures the open sheet with (settledExpandedInspectorRect). */
+  .inspector.minimized:has(.inspector-body):not(:has(.town-tabs)) { height: auto; padding-bottom: var(--space-2); }
+  .inspector.minimized .inspector-body:not(:has(.town-tabs)) { display: none; }
+  /* A card asking over the panel stands above the folded one, so the tabs stay in reach. */
+  body.town-choosing:has(.inspector.places-sheet.minimized) .consent-banner:not(#bootFailed) {
+    bottom: calc(var(--nav-bar-h) + var(--safe-bottom) + var(--space-5) + var(--folded-h) + var(--space-3));
+    max-height: calc(100dvh - var(--nav-bar-h) - var(--safe-bottom) - var(--folded-h) - var(--safe-top) - var(--space-5) - 2 * var(--space-3));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inspector.places-sheet,
+  .inspector.places-sheet .panel-header,
+  .inspector.places-sheet .panel-header > .inspector-title-emoji,
+  .inspector.places-sheet .panel-header .type.forest-sheet-line,
+  .inspector.places-sheet .inspector-body { transition: none; }
+}
+
 @media (max-width: 760px) {
   /* A panel's lone buttons fill their row; the small, walk, share and send ones keep their own width. */
   .button:where(:not(.button-small, .walk-btn, .walk-share-action, .community-send)) {
@@ -756,6 +835,21 @@ a.nearest-item {
   display: none;
 }
 
+/* While what was asked for is made ready (3D navigation, js/nav-3d.js) the spinner stands where the icon is. */
+.recentre-map-button[aria-busy="true"] {
+  cursor: progress;
+}
+
+.recentre-map-button[aria-busy="true"] .recentre-map-icon {
+  display: none;
+}
+
+/* On a phone the notice that 3D could not be had sits under the pointer button, which is the way to try again, and the north
+   button stacked below that. */
+@media (max-width: 760px) {
+  #nav3dNotice { top: calc(var(--safe-top, 0px) + var(--tap-target) + var(--tap-target) + var(--space-5) + var(--space-3)); }
+}
+
 /* On a walk whose map the reader has moved: "Back to the walk" (js/app.js syncWalkBackButton), the gold button of the browse
    banner's "Use my location" (.nearby-anchor-bar .walk-chip-btn), in the recentre button's corner. */
 .walk-back-button {
@@ -870,17 +964,20 @@ a.nearest-item {
   width: 28px;
   height: 28px;
   margin: -14px 0 0 -14px;
-  color: #1d6fb8;
+  color: var(--you-blue);
   pointer-events: none;
   z-index: 3;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4));
 }
 .town-user-arrow[hidden] { display: none; }
+/* The same blue as the dot, rimmed in the surface colour so that it stands out from the map. */
+.town-user-arrow svg { display: block; fill: currentColor; stroke: var(--surface); stroke-width: 2; stroke-linejoin: round; }
 
 
-/* The Christmas robin (js/christmas-robin.js): a 44px button perched on the Nearby panel, outside it because the panel
-   clips. --robin-top and --robin-right are the panel's top and right edges. Beside the side panel the nav bar sits just
-   above, so there the robin sits in the panel's top corner; on the bottom sheet it stands on the top edge. */
+/* The Christmas robin (js/christmas-robin.js): a 44px button perched on the Nearby or Places panel, outside it because the
+   panel clips. --robin-top and --robin-right are the panel's top and right edges. Beside the side panel the nav bar sits just
+   above, so there the robin sits in the panel's top corner; on the bottom sheet it stands on the top edge, and stays under the
+   top of the screen, in that corner, when the sheet is pulled up as far. */
 .christmas-robin {
   display: grid;
   place-items: end center;
@@ -893,7 +990,9 @@ a.nearest-item {
   cursor: pointer;
 }
 .christmas-robin span { display: block; }
-.christmas-robin svg { display: block; overflow: visible; pointer-events: none; }
+/* The drawing has room all round for every pose (Safari cuts off what leaves it), taken back here; flow-root keeps the margin in. */
+.christmas-robin svg { display: block; margin: calc(-1 * var(--space-3)); overflow: visible; pointer-events: none; }
+.christmas-robin .christmas-robin-face { display: flow-root; }
 .christmas-robin-face { transition: transform var(--motion-base) var(--ease-in-out); }
 .christmas-robin.is-turned .christmas-robin-face { transform: scaleX(-1); }
 .christmas-robin-body { transform-origin: 23px 33px; }
@@ -905,24 +1004,24 @@ a.nearest-item {
   z-index: 2;
   visibility: hidden;
 }
-.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin:not(.is-crowded, .is-blocked) { visibility: visible; }
+.map-stage > .inspector.nearby-overview.is-forest-wide:is(:not(.minimized), .places-sheet) ~ .christmas-robin:not(.is-blocked) { visibility: visible; }
 /* Whenever it is off its perch it is on a layer of its own over the panel, the nav bar and the map's controls, so no part
    of the bird is ever behind them; dialogs and notices stay on top. */
 .map-stage > .christmas-robin:is(.is-arriving, .is-visiting, .is-hopping, .is-leaving, .is-returning, .is-crossing) { z-index: 11; transform: translateZ(0); }
 @media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
 (max-width: 760px) {
   .map-stage > .christmas-robin {
-    top: calc(var(--robin-top, 0px) - var(--tap-target));
-    z-index: 1;
+    top: max(var(--safe-top), calc(var(--robin-top, 0px) - var(--tap-target)));
   }
+  .map-stage > .christmas-robin:not(.is-over, .is-arriving, .is-visiting, .is-hopping, .is-leaving, .is-returning, .is-crossing) { z-index: 1; }
 }
 /* Arrival: fly in, then peck twice. Only starts on screen, so it waits for the Nearby list; once under way (is-underway) its
    panel going does not cut it off, so it can take off from where it has got to. */
-.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded, .is-blocked) .christmas-robin-flight,
+.map-stage > .inspector.nearby-overview.is-forest-wide:is(:not(.minimized), .places-sheet) ~ .christmas-robin.is-arriving:not(.is-blocked) .christmas-robin-flight,
 .map-stage > .christmas-robin.is-arriving.is-underway .christmas-robin-flight { animation: christmas-robin-fly var(--motion-robin-flight) var(--ease-out) both; }
-.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded, .is-blocked) .christmas-robin-wing,
+.map-stage > .inspector.nearby-overview.is-forest-wide:is(:not(.minimized), .places-sheet) ~ .christmas-robin.is-arriving:not(.is-blocked) .christmas-robin-wing,
 .map-stage > .christmas-robin.is-arriving.is-underway .christmas-robin-wing { animation: christmas-robin-flap calc(var(--motion-robin-flight) / 8) var(--ease-in-out) 8 alternate; }
-.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded, .is-blocked) .christmas-robin-body,
+.map-stage > .inspector.nearby-overview.is-forest-wide:is(:not(.minimized), .places-sheet) ~ .christmas-robin.is-arriving:not(.is-blocked) .christmas-robin-body,
 .map-stage > .christmas-robin.is-arriving.is-underway .christmas-robin-body { animation: christmas-robin-peck var(--motion-robin-peck) var(--ease-in-out) var(--motion-robin-flight) 2; }
 /* The arrival waits while a blocking card (Map setup, the beta welcome, any dialog) is up, so it is not used up unseen. */
 body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:not([hidden]), dialog[open]) .map-stage > .christmas-robin.is-arriving { visibility: hidden !important; }
@@ -1051,4 +1150,238 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
 @media (prefers-reduced-motion: reduce) {
   .christmas-robin * { animation: none !important; transition: none !important; }
   .christmas-snow { display: none; }
+}
+
+/* The 3D Places map (js/places-map.js): the engine's canvases, over the 2D map and under every panel, bar and card.
+   It takes the pointer only while it is all there is to see, the whole forest or one town raised by itself; over the 2D map
+   that keeps its gestures. While it is "leaving" it is still fading off. */
+.places-map-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.places-map-stage[data-mode="hidden"] { visibility: hidden; }
+/* The raised town with the app's own pins on it: they are on #overlayCanvas, which is over the stage then. */
+.places-map-stage[data-pins] { z-index: 0; }
+/* The neighbours' names stay over those pins: on a phone a town can be full of them, and a name is the way on. Only while the
+   town is at rest or in the hand, which is when they show: on the way anywhere the stage stays wholly under the pins. */
+.places-map-stage[data-pins][data-mode="town"] { z-index: auto; }
+.places-map-stage[data-pins][data-mode="town"] .places-next { z-index: 1; }
+.places-map-stage[data-mode="forest"],
+.places-map-stage[data-mode="still"],
+.places-map-stage[data-mode="town"],
+.places-map-stage[data-mode="place"] { pointer-events: auto; touch-action: none; }
+/* The still picture of the forest that stands in for the 3D one until it is there. js/places-map.js puts it where that will be. */
+.places-map-still {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+/* A tap on the forest's opens the town under it; on a town's it does nothing. */
+.places-map-still.is-forest { cursor: pointer; }
+.places-map-still-picture {
+  position: absolute;
+  background-size: 100% 100%;
+}
+.places-map-still-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity var(--motion-screen) var(--ease-out);
+}
+.places-map-still-picture img.is-there { opacity: 1; }
+/* A town's own springs up as soon as it has arrived, and is not there before that. */
+.places-map-still.is-up .places-map-still-picture img { opacity: 1; transition: none; }
+/* While the 3D forest is on its way (placesMapWake, js/places-map.js): clumps of trees where its towns will be, and a light that
+   goes over the land from the south to the north. Only transform and opacity move. */
+.places-map-waking {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* The whole of it comes and goes here, and not on the layer round it, which would keep the light from mixing with the land. */
+.places-map-waking-light {
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: soft-light;
+  opacity: 0;
+  transition: opacity var(--motion-slow) ease;
+}
+.places-map-waking.is-there .places-map-waking-light { opacity: 1; }
+:root[data-theme="dark"] .places-map-waking.is-there .places-map-waking-light { opacity: 0.45; }
+.places-map-waking-light::before {
+  content: "";
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  top: 0;
+  height: 40%;
+  background: radial-gradient(closest-side, var(--on-fill), transparent);
+  animation: places-map-light var(--motion-waking) linear infinite;
+}
+@keyframes places-map-light {
+  from { transform: translateY(170%); opacity: 0; }
+  25%, 70% { opacity: 1; }
+  to { transform: translateY(0); opacity: 0; }
+}
+.places-map-clump {
+  position: absolute;
+  visibility: hidden;
+  width: 5.2%;
+  aspect-ratio: 1;
+  margin: -4.6% 0 0 -2.6%;
+  background-size: 300% 100%;
+  transform-origin: 50% 90%;
+}
+.places-map-waking.is-there .places-map-clump {
+  visibility: visible;
+  animation:
+    places-map-sprout var(--motion-slow) var(--ease-out) calc(var(--nth) * var(--motion-stagger)) backwards,
+    places-map-breathe var(--motion-waking) ease-in-out calc(var(--motion-slow) + var(--nth) * var(--motion-stagger) * 3) infinite alternate;
+}
+:root .places-map-waking.is-going .places-map-waking-light { opacity: 0; transition-duration: var(--motion-base); }
+.places-map-waking.is-going .places-map-clump { animation: places-map-sprout var(--motion-base) var(--ease-in-out) reverse forwards; }
+/* Over the live map as its towns spring up: each clump goes into the ground there (placesMapWakeOver, js/places-map.js). */
+.places-map-waking.is-sinking { inset: auto; overflow: visible; }
+.places-map-waking.is-sinking .places-map-clump { visibility: visible; }
+@keyframes places-map-sprout {
+  from { transform: scale(0); }
+  70% { transform: scale(1.12, 1.18); }
+}
+@keyframes places-map-breathe { to { transform: scale(1.05, 1.09) rotate(1deg); } }
+/* What a map says while its reader waits for it, in the shape and the corner of the "Whole forest" pill but no button. The line along
+   its foot is how much has arrived. It is empty until there is something to say. */
+.map-wait-pill {
+  position: absolute;
+  left: var(--space-4);
+  bottom: calc(var(--space-5) + var(--safe-bottom));
+  z-index: 1;
+  /* Also over the 2D map of a town that is still to come up in 3D, where nothing else of the stage is seen. */
+  visibility: visible;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(320px, calc(100% - 2 * var(--space-4)));
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--stat-chip-radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(var(--across, 0), var(--space-3));
+  transition: opacity var(--motion-base) ease, transform var(--motion-slow) var(--ease-out);
+}
+.map-wait-pill.is-there { opacity: 1; transform: translate(var(--across, 0), 0); }
+.map-wait-pill.is-going { opacity: 0; transform: translate(var(--across, 0), var(--space-2)); }
+/* On a phone it is in the middle, just over the sheet (`--foot`, js/places-map.js): the forest leaves a little room there. */
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
+(max-width: 760px) {
+  .map-wait-pill { --across: -50%; left: 50%; bottom: calc(var(--foot, 0px) + var(--space-4)); }
+}
+.map-wait-bar[hidden] { display: none; }
+.map-wait-bar {
+  height: 3px;
+  margin-top: var(--space-1);
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--surface-tint);
+}
+.map-wait-bar::before {
+  content: "";
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--tree);
+  transform: scaleX(var(--share, 0));
+  transform-origin: 0 50%;
+  transition: transform var(--motion-screen) var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .places-map-still-picture img { transition: none; }
+  .map-wait-pill, .map-wait-bar::before { transition: none; }
+}
+
+/* An arrival from the homepage's forest (js/places-town-still.js): not painted until the town is there, then the panel and its bar slide in. */
+html[data-arrival="wait"] { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-arrival="below"] :is(#inspector, .inspector-actions) { animation: places-arrive-below var(--motion-screen) var(--ease-out) backwards; }
+  html[data-arrival="side"] :is(#inspector, .inspector-actions) { animation: places-arrive-side var(--motion-screen) var(--ease-out) backwards; }
+}
+@keyframes places-arrive-below { from { translate: 0 var(--arrival-distance); } }
+@keyframes places-arrive-side { from { translate: var(--arrival-distance) 0; } }
+
+/* A group that no zoom can part, spread round its spot (pinSpreadSync, js/renderer.js; design system "Spread pins"). The box is
+   the spot itself, over the map and under the panel. */
+.pin-spread { position: absolute; z-index: 2; width: 0; height: 0; }
+.pin-spread-line {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 2px;
+  background: var(--border-accent);
+  transform-origin: 0 50%;
+}
+.pin-spread-pin {
+  position: absolute;
+  left: -22px;
+  top: -22px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: 50%;
+  background: var(--surface);
+  cursor: pointer;
+  transform: translate(var(--pin-x), var(--pin-y));
+  animation: pin-spread-out var(--motion-slow) var(--ease-out);
+}
+.pin-spread-icon { width: 32px; height: 32px; object-fit: contain; }
+@keyframes pin-spread-out {
+  from { transform: translate(0, 0); }
+  70% { transform: translate(var(--pin-x), var(--pin-y)) scale(1.1); }
+}
+@media (prefers-reduced-motion: reduce) { .pin-spread-pin { animation: none; } }
+
+/* On to the next town (places-map/src/next.js): its name as it is over the forest, painted by the map, with a chevron that points the way, just
+   off the land of the town that stands raised. It comes and goes softly, and lifts as a name does under the mouse or the keyboard. */
+.places-next { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.places-next-town {
+  position: absolute; left: 0; top: 0; margin: 0; padding: 0; border: 0; border-radius: 999px; background: none; cursor: pointer;
+  pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent;
+  opacity: 0; visibility: hidden; transition: opacity var(--motion-base) var(--ease-out), visibility 0s linear var(--motion-base);
+}
+/* `inherit`: nothing of it where the map's stage is hidden */
+.places-next-town.is-there { opacity: 1; visibility: inherit; transition: opacity var(--motion-base) var(--ease-out); }
+.places-next-face { position: absolute; max-width: none; transition: transform var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out); }
+.places-next-face.is-hot { opacity: 0; }
+.places-next-town:focus-visible { outline: 2px solid var(--border-accent); outline-offset: 2px; }
+.places-next-town:focus-visible .places-next-face { transform: scale(1.1); }
+.places-next-town:focus-visible .places-next-face.is-hot { opacity: 1; }
+@media (hover: hover) {
+  .places-next-town:hover .places-next-face { transform: scale(1.1); }
+  .places-next-town:hover .places-next-face.is-hot { opacity: 1; }
+}
+.places-next-arrow {
+  position: absolute; z-index: 1; top: calc(50% - 12px); box-sizing: border-box; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--surface); border: 1px solid var(--border-accent); color: var(--ink);
+}
+/* the arrow itself: its shaft, and its head turned on the end of it. All of it turns to point the way */
+.places-next-arrow::before { content: ""; position: absolute; top: 10px; left: 5px; width: 11px; height: 2px; background: currentColor; }
+.places-next-arrow::after {
+  content: ""; position: absolute; top: 7px; left: 9px; box-sizing: border-box; width: 8px; height: 8px;
+  border-top: 2px solid currentColor; border-right: 2px solid currentColor; transform: rotate(45deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .places-next-town, .places-next-town.is-there, .places-next-face { transition: none; }
 }

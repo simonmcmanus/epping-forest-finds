@@ -190,6 +190,329 @@ function placeIconSlug(place) {
     || fromFilters(PLACE_FILTER_FALLBACK_PRIORITY);
 }
 
+// The places that have a painting of their own (the landmarks of the 3D Places map), by the address a landmark opens there: the
+// picture, data/icons/places/<id>.webp, and what of it fills a pin's face where that is not all of it, as left, top, right and bottom
+// in hundredths. Written from places-map/src/monuments.js by `npm run icons:places`; never by hand.
+// <place-paintings>
+const PLACE_PAINTINGS = {
+  "/nearby#place=id:node/3590858249": ["churchill", 0, 0, 100, 68],
+  "/find/all-saints-woodford-wells/": ["church-all-saints"],
+  "/find/st-john-the-baptist-cm16/": ["church-epping"],
+  "/find/st-mary-the-virgin-theydon-bois/": ["church-theydon-bois"],
+  "/find/holy-innocents-high-beach/": ["church-high-beach"],
+  "/find/st-john-the-baptist-ig10/": ["church-loughton"],
+  "/find/st-john-the-baptist-buckhurst-hill/": ["church-buckhurst-hill"],
+  "/find/all-saints-the-old-church/": ["church-chingford", 0, 0, 92, 100],
+  "/nearby#place=id:manual/st-marys-south-woodford": ["church-woodford"],
+  "/find/st-mary-the-virgin-e11/": ["church-wanstead"],
+  "/find/st-john-the-baptist-leytonstone/": ["church-leytonstone"],
+  "/nearby#place=id:queen-elizabeths-hunting-lodge": ["hunting-lodge"],
+  "/nearby#place=id:manual/lopping-hall": ["lopping-hall"],
+  "/find/kings-oak-hotel-2009/": ["pub-kings-oak", 8, 0, 90, 100],
+  "/nearby#place=id:node/3235187235": ["obelisk"],
+  "/nearby#place=id:way/448319488": ["arabin-house"],
+  "/nearby#place=id:way/122135243": ["copped-hall"],
+  "/nearby#place=id:way/109883852": ["temple"],
+  "/nearby#place=id:manual/the-ancient-house": ["ancient-house"],
+  "/nearby#place=id:manual/waltham-forest-town-hall": ["walthamstow-town-hall", 24, 0, 76, 100],
+  "/nearby#place=id:manual/walthamstow-wetlands-engine-house": ["engine-house", 0, 0, 88, 100],
+  "/find/parish-church-of-st-mary-s/": ["church-walthamstow", 0, 0, 80, 100],
+  "/nearby#place=id:manual/the-water-house-william-morris-gallery": ["william-morris-gallery"],
+  "/find/parish-church-of-st-mary-the-virgin-293623/": ["church-leyton", 0, 0, 80, 100],
+  "/nearby#place=id:folklore-218": ["leyton-town-hall"],
+  "/find/waltham-abbey-church-church-of-the-holy-cross-and-st-lawrence/": ["church-waltham-abbey", 0, 0, 78, 100],
+  "/nearby#place=id:manual/abbey-gateway": ["abbey-gateway"],
+  "/nearby#place=id:manual/royal-gunpowder-mills-building-l157-group-c-incorporating-mills": ["gunpowder-mills", 14, 0, 80, 100],
+  "/nearby#place=id:folklore-46": ["butlers-retreat"],
+  "/nearby#place=id:manual/coopersale-hall": ["coopersale-hall"],
+  "/nearby#place=id:manual/coopersale-house": ["coopersale-house"],
+  "/nearby#place=id:folklore-63": ["corbett-theatre"],
+  "/nearby#place=id:node/1373671404": ["debden-house"],
+  "/nearby#place=id:manual/epping-forest-district-museum": ["epping-forest-district-museum"],
+  "/nearby#place=id:relation/12024223": ["ripley-grange", 38, 0, 100, 100],
+  "/nearby#place=id:manual/snaresbrook-crown-court": ["snaresbrook-crown-court", 22, 0, 78, 100],
+  "/nearby#place=id:manual/theydon-hall": ["theydon-hall"],
+  "/nearby#place=id:node/3432300477": ["wanstead-grotto"],
+  "/nearby#place=id:node/6353329614": ["station-loughton", 10, 0, 90, 100],
+  "/find/aldersbrook-baptist-church/": ["church-aldersbrook-baptist-church"],
+  "/find/all-saints-church-of-england-highams-park/": ["church-all-saints-church-of-england-highams-park"],
+  "/find/church-of-all-saints-111168/": ["church-all-saints-epping-upland"],
+  "/find/church-of-all-saints-169440/": ["church-all-saints-theydon-garnon"],
+  "/find/buckhurst-hill-baptist-church/": ["church-buckhurst-hill-baptist"],
+  "/find/cann-hall-masjid/": ["church-cann-hall-masjid"],
+  "/find/cann-hall-methodist-church/": ["church-cann-hall-methodist-church"],
+  "/find/christ-church/": ["church-christ-church"],
+  "/find/double-edge-church/": ["church-double-edge-church"],
+  "/find/epping-friends-meeting-house/": ["church-epping-friends"],
+  "/find/epping-urc-church/": ["church-epping-urc-church"],
+  "/find/gilwell-park-synagogue/": ["church-gilwell-synagogue"],
+  "/find/gospel-generation/": ["church-gospel-generation"],
+  "/find/grove-hill-evangelical-church/": ["church-grove-hill-evangelical-church"],
+  "/find/hermon-hill-methodist-church/": ["church-hermon-hill-methodist-church"],
+  "/find/holy-trinity-with-st-augustine/": ["church-holy-trinity-with-st-augustine"],
+  "/find/chapel-ilford-hospital-of-st-mary-and-st-thomas-of-canterbury/": ["church-ilford-hospital-chapel"],
+  "/find/the-immaculate-conception/": ["church-immaculate-conception"],
+  "/find/international-pentecostal-city-mission/": ["church-international-pentecostal-city-mission"],
+  "/find/leytonstone-methodist-church/": ["church-leytonstone-methodist-church"],
+  "/find/leytonstone-mosque/": ["church-leytonstone-mosque"],
+  "/find/loughton-baptist-church/": ["church-loughton-baptist"],
+  "/find/loughton-methodist-church/": ["church-loughton-methodist"],
+  "/find/midnight-chapel/": ["church-midnight-chapel"],
+  "/find/moreia-leytonstone/": ["church-moreia-leytonstone"],
+  "/find/our-lady-and-st-george/": ["church-our-lady-and-st-george"],
+  "/find/our-lady-of-lourdes-church/": ["church-our-lady-of-lourdes-church"],
+  "/find/qurani-murkuz/": ["church-qurani-murkuz"],
+  "/find/saint-anne-line-roman-catholic-church/": ["church-saint-anne-line-roman-catholic-church"],
+  "/find/saint-thomas-upshire/": ["church-saint-thomas-upshire"],
+  "/find/salway-evangelical-church/": ["church-salway-evangelical-church"],
+  "/find/shern-hall-methodist-church/": ["church-shern-hall-methodist-church"],
+  "/find/shree-nathji-sanatan/": ["church-shree-nathji-sanatan"],
+  "/find/st-andrew-s-church/": ["church-st-andrew-s-church"],
+  "/find/church-of-st-barnabas-and-st-james-the-greater/": ["church-st-barnabas-st-james"],
+  "/find/st-edmund-of-canterbury/": ["church-st-edmund-of-canterbury"],
+  "/find/st-elisabeth-buckhurst-hill/": ["church-st-elisabeth"],
+  "/find/st-gabriel-s-church/": ["church-st-gabriel-s-church"],
+  "/find/st-james-united-reformed-church/": ["church-st-james-urc"],
+  "/find/st-margaret-with-saint-columba/": ["church-st-margaret-with-saint-columba"],
+  "/find/st-mary-the-virgin-ig10/": ["church-st-mary-loughton"],
+  "/find/church-of-st-mary-of-eton-with-st-augustine/": ["church-st-mary-of-eton"],
+  "/find/st-nicholas-chapel/": ["church-st-nicholas-chapel"],
+  "/find/st-peter-in-the-forest/": ["church-st-peter-in-the-forest"],
+  "/find/st-peter-s-and-st-paul-s/": ["church-st-peter-s-and-st-paul-s"],
+  "/find/st-stephen-buckhurst-hill/": ["church-st-stephen-buckhurst-hill"],
+  "/find/st-thomas-of-canterbury-church/": ["church-st-thomas-woodford"],
+  "/find/sukkat-shalom-reform-synagogue/": ["church-sukkat-shalom-reform-synagogue"],
+  "/find/the-cornerstone-st-catherine-and-st-paul/": ["church-the-cornerstone-st-catherine-and-st-paul"],
+  "/find/the-salvation-army/": ["church-the-salvation-army"],
+  "/find/theydon-bois-baptist-church/": ["church-theydon-baptist"],
+  "/find/trinity-church-loughton/": ["church-trinity-loughton"],
+  "/find/united-free-church/": ["church-united-free"],
+  "/find/wanstead-baptist-church/": ["church-wanstead-baptist-church"],
+  "/find/wanstead-quaker-meeting-house/": ["church-wanstead-quaker-meeting-house"],
+  "/find/wanstead-united-reformed-church/": ["church-wanstead-united-reformed-church"],
+  "/find/wesleyan-christian-centre/": ["church-wesleyan-christian-centre"],
+  "/find/woodford-methodist-church/": ["church-woodford-methodist"],
+  "/find/woodford-spiritualist-church/": ["church-woodford-spiritualist-church"],
+  "/find/the-auctioneer/": ["pub-auctioneer"],
+  "/find/bald-faced-stag/": ["pub-bald-faced-stag"],
+  "/find/the-belgian-brewer-epping/": ["pub-belgian-brewer-epping"],
+  "/find/the-bell/": ["pub-bell-leytonstone"],
+  "/find/the-black-lion/": ["pub-black-lion-epping"],
+  "/find/blakesley-arms/": ["pub-blakesley-arms"],
+  "/find/break-lounge/": ["pub-break-lounge"],
+  "/find/the-bull-e11/": ["pub-bull-wanstead"],
+  "/find/carpenters-arms/": ["pub-carpenters-arms"],
+  "/find/the-castle-e17/": ["pub-castle-e17"],
+  "/find/chop-shop-tavern/": ["pub-chop-shop-tavern"],
+  "/find/the-county-arms/": ["pub-county-arms"],
+  "/find/the-cuckfield/": ["pub-cuckfield"],
+  "/find/the-dovecote/": ["pub-dovecote"],
+  "/find/duke-of-wellington/": ["pub-duke-of-wellington"],
+  "/find/the-duke/": ["pub-duke-wanstead"],
+  "/find/epping-roof-garden/": ["pub-epping-roof-garden"],
+  "/find/the-european/": ["pub-european"],
+  "/find/fishers-green-sailing-club/": ["pub-fishers-green-sailing-club"],
+  "/find/the-forest-gate-inn/": ["pub-forest-gate-inn"],
+  "/find/forest-tavern/": ["pub-forest-tavern"],
+  "/find/fox-and-hounds/": ["pub-fox-and-hounds"],
+  "/find/frenford-club/": ["pub-frenford-club"],
+  "/find/gardeners-arms/": ["pub-gardeners-arms"],
+  "/find/the-garnon-bushes/": ["pub-garnon-bushes"],
+  "/find/george-and-dragon/": ["pub-george-dragon-epping"],
+  "/find/the-george-and-dragon/": ["pub-george-dragon-wanstead"],
+  "/find/the-golden-fleece/": ["pub-golden-fleece"],
+  "/find/gravity-well-taproom/": ["pub-gravity-well-taproom"],
+  "/find/greene-man/": ["pub-greene-man"],
+  "/find/gunmakers-arms/": ["pub-gunmakers-arms"],
+  "/find/hair-of-the-dog/": ["pub-hair-of-the-dog"],
+  "/find/holly-tree/": ["pub-holly-tree"],
+  "/find/the-hollybush/": ["pub-hollybush-loughton"],
+  "/find/the-horse-and-well/": ["pub-horse-and-well"],
+  "/find/king-william-iv/": ["pub-king-william-iv"],
+  "/find/the-kings-head/": ["pub-kings-head"],
+  "/find/the-larkshall/": ["pub-larkshall"],
+  "/find/leytonstone-ex-servicemens-club/": ["pub-leytonstone-ex-servicemens-club"],
+  "/find/leytonstone-tavern/": ["pub-leytonstone-tavern"],
+  "/find/linkside-lawn-tennis-club/": ["pub-linkside-lawn-tennis-club"],
+  "/find/lokkum-of-woodford/": ["pub-lokkum-of-woodford"],
+  "/find/the-monkhams/": ["pub-monkhams"],
+  "/find/nightingale-on-the-green/": ["pub-nightingale-on-the-green"],
+  "/find/the-nightingale/": ["pub-nightingale"],
+  "/find/the-north-star/": ["pub-north-star"],
+  "/find/o-neill-s/": ["pub-oneills"],
+  "/find/the-old-crown/": ["pub-old-crown"],
+  "/find/the-plume-of-feathers/": ["pub-plume-of-feathers"],
+  "/find/prince-of-wales/": ["pub-prince-of-wales-leyton"],
+  "/find/the-queen-elizabeth/": ["pub-queen-elizabeth"],
+  "/find/queen-victoria/": ["pub-queen-victoria"],
+  "/find/the-raglan/": ["pub-raglan"],
+  "/find/railway-bar-and-grill/": ["pub-railway-bar-grill"],
+  "/find/railway-bell/": ["pub-railway-bell"],
+  "/find/railway-tavern/": ["pub-railway-tavern"],
+  "/find/the-red-lion/": ["pub-red-lion"],
+  "/find/the-royal-forest/": ["pub-royal-forest"],
+  "/find/the-royal-oak-e4/": ["pub-royal-oak-e4"],
+  "/find/the-royal-oak-ig8/": ["pub-royal-oak-ig8"],
+  "/find/rusty-bike/": ["pub-rusty-bike"],
+  "/find/slug-and-lettuce/": ["pub-slug-and-lettuce"],
+  "/find/the-800-club/": ["pub-the-800-club"],
+  "/find/the-bull-cm16/": ["pub-the-bull-cm16"],
+  "/find/the-castle-702963/": ["pub-the-castle-woodford"],
+  "/find/the-cricketers/": ["pub-the-cricketers"],
+  "/find/the-forest-gate-hotel/": ["pub-the-forest-gate-hotel"],
+  "/find/the-foresters-arms/": ["pub-the-foresters-arms"],
+  "/find/the-george/": ["pub-the-george"],
+  "/find/the-horseshoes/": ["pub-the-horseshoes"],
+  "/find/the-loughton-club/": ["pub-the-loughton-club"],
+  "/find/the-owl/": ["pub-the-owl"],
+  "/find/the-plough-e4/": ["pub-the-plough-e4"],
+  "/find/the-queen-s-head/": ["pub-the-queen-s-head"],
+  "/find/the-rookwood-village/": ["pub-the-rookwood-village"],
+  "/find/the-stag-and-lantern/": ["pub-the-stag-and-lantern"],
+  "/find/the-three-colts/": ["pub-the-three-colts"],
+  "/find/the-theydon-oak/": ["pub-theydon-oak"],
+  "/find/toby-carvery-e11/": ["pub-toby-carvery-e11"],
+  "/find/the-travellers-friend/": ["pub-travellers-friend"],
+  "/find/united-services-chingford-club/": ["pub-united-services-chingford-club"],
+  "/find/the-victoria-tavern/": ["pub-victoria-tavern"],
+  "/find/the-walnut-tree/": ["pub-walnut-tree"],
+  "/find/walthamstow-cricket-and-lawntennis-club/": ["pub-walthamstow-cricket-and-lawntennis-club"],
+  "/find/wanstead-house-community-assoc/": ["pub-wanstead-house-community-assoc"],
+  "/find/the-warren-wood/": ["pub-warren-wood"],
+  "/find/william-the-conqueror/": ["pub-william-the-conqueror"],
+  "/find/william-the-fourth/": ["pub-william-the-fourth"],
+  "/find/the-woodbine-inn/": ["pub-woodbine-inn"],
+  "/find/woodford-wells-cricket-and-lawn-tennis-club/": ["pub-woodford-wells-club"],
+  "/nearby#place=id:node/1950186711": ["station-epping"],
+  "/nearby#place=id:node/6353325014": ["station-theydon-bois"],
+  "/nearby#place=id:node/3076573917": ["station-debden"],
+  "/nearby#place=id:node/3076573914": ["station-buckhurst-hill"],
+  "/nearby#place=id:node/3076574238": ["station-roding-valley"],
+  "/nearby#place=id:node/6353333968": ["station-woodford"],
+  "/nearby#place=id:node/4860750355": ["station-south-woodford"],
+  "/nearby#place=id:node/1586683103": ["station-snaresbrook"],
+  "/nearby#place=id:node/6486933492": ["station-wanstead"],
+  "/nearby#place=id:node/34595046": ["station-redbridge"],
+  "/nearby#place=id:node/5183791821": ["station-leytonstone"],
+  "/nearby#place=id:node/1742846162": ["station-leytonstone-high-road"],
+  "/nearby#place=id:node/6367227349": ["station-leyton"],
+  "/nearby#place=id:node/6997668561": ["station-leyton-midland-road"],
+  "/nearby#place=id:node/6543594082": ["station-wood-street"],
+  "/nearby#place=id:node/6391246144": ["station-walthamstow-central"],
+  "/nearby#place=id:node/25316887": ["station-walthamstow-queens-road"],
+  "/nearby#place=id:node/6997675368": ["station-chingford"],
+  "/nearby#place=id:node/6997680159": ["station-highams-park"],
+  "/find/epping-forest-community-church/": ["church-epping-forest-community-church"],
+  "/find/forest-hall/": ["church-forest-hall"],
+  "/find/kings-road-baptist-church-chingford/": ["church-kings-road-baptist-church-chingford"],
+  "/find/north-chingford-methodist-church/": ["church-north-chingford-methodist-church"],
+  "/find/our-lady-of-grace-and-st-teresa/": ["church-our-lady-of-grace-and-st-teresa"],
+  "/find/saint-andrew/": ["church-saint-andrew"],
+  "/find/sewardstone-evangelical-church/": ["church-sewardstone-evangelical-church"],
+  "/find/st-anne-s/": ["church-st-anne-s"],
+  "/find/winchester-road-methodist-church/": ["church-winchester-road-methodist-church"],
+  "/find/roman-catholic-chapel/": ["church-roman-catholic-chapel"],
+  "/find/gilwell-mosque/": ["church-gilwell-mosque"],
+  "/find/robin-hood/": ["restaurant-robin-hood"],
+  "/find/miller-and-carter-cm16/": ["restaurant-miller-and-carter-cm16"],
+  "/find/bakers-arms/": ["restaurant-bakers-arms"],
+  "/find/haywards/": ["restaurant-haywards"],
+  "/find/primo-piatto/": ["restaurant-primo-piatto"],
+  "/find/tandoor-at-the-chambers/": ["restaurant-tandoor-at-the-chambers"],
+  "/find/original-tea-hut/": ["cafe-original-tea-hut"],
+  "/find/wanstead-tea-hut/": ["cafe-wanstead-tea-hut"],
+  "/nearby#place=id:manual/aldersbrook-library": ["historic-aldersbrook-library"],
+  "/nearby#place=id:manual/buckhurst-hill-library": ["historic-buckhurst-hill-library"],
+  "/nearby#place=id:manual/hale-end-library": ["library-hale-end"],
+  "/nearby#place=id:manual/libraryplus-leytonstone": ["library-leytonstone"],
+  "/nearby#place=id:manual/wanstead-library": ["historic-wanstead-library"],
+  "/nearby#place=id:manual/epping-forest-district-council-offices": ["historic-epping-forest-district-council-offices"],
+  "/nearby#place=id:way/556704883": ["historic-copped-hall-temple"],
+  "/nearby#place=id:way/815832344": ["historic-the-warren"],
+  "/nearby#place=id:way/450058980": ["historic-former-kings-head-loughton"],
+  "/nearby#place=id:manual/bosworth-house-loughton": ["historic-bosworth-house-loughton"],
+  "/nearby#place=id:node/6611045030": ["historic-loughton-war-memorial"],
+  "/nearby#place=id:node/2504935568": ["historic-epping-war-memorial"],
+  "/nearby#place=id:node/11776359499": ["historic-theydon-bois-war-memorial"],
+  "/nearby#place=id:node/8295173963": ["historic-buckhurst-hill-st-stephens-war-memorial"],
+  "/nearby#place=id:manual/buckhurst-hill-st-johns-war-memorial-lychgate": ["historic-buckhurst-hill-st-johns-war-memorial"],
+  "/nearby#place=id:node/454971117": ["historic-chingford-war-memorial"],
+  "/nearby#place=id:node/1517560222": ["historic-walthamstow-war-memorial"],
+  "/nearby#place=id:node/2141412491": ["historic-walthamstow-queens-road-war-memorial"],
+  "/nearby#place=id:node/8554107033": ["historic-chingford-gardens-of-remembrance"],
+  "/nearby#place=id:node/5534357262": ["historic-woodford-war-memorial"],
+  "/nearby#place=id:node/5398965157": ["historic-woodford-anti-air-war-memorial"],
+  "/nearby#place=id:node/8102380503": ["historic-wanstead-war-memorial"],
+  "/nearby#place=id:node/279150459": ["historic-leytonstone-war-memorial"],
+  "/nearby#place=id:node/3397702892": ["historic-essex-regiment-war-memorial"],
+  "/nearby#place=id:node/9590887537": ["historic-emmanuel-leyton-war-memorial"],
+  "/nearby#place=id:way/1393043075": ["historic-epping-water-tower"],
+  "/nearby#place=id:manual/woodford-broadway-west": ["historic-woodford-broadway-west"],
+  "/nearby#place=id:manual/woodford-broadway-east": ["historic-woodford-broadway-east"],
+  "/nearby#place=id:manual/epping-library": ["historic-epping-library"],
+  "/nearby#place=id:manual/north-chingford-library": ["library-north-chingford"],
+  "/nearby#place=id:manual/loughton-library": ["historic-loughton-library"],
+  "/nearby#place=id:manual/harrow-green-community-library": ["historic-harrow-green-community-library"],
+  "/nearby#place=id:node/5714876747": ["historic-pole-hill-obelisk"],
+  "/nearby#place=id:node/7508322036": ["historic-high-stone"],
+  "/nearby#place=id:manual/bedford-house": ["historic-bedford-house"],
+  "/nearby#place=id:manual/vestry-house-museum": ["historic-vestry-house-museum"],
+  "/nearby#place=id:manual/walthamstow-pumphouse-museum": ["historic-walthamstow-pumphouse-museum"],
+  "/nearby#place=id:node/10005579286": ["historic-gilwell-baden-powell-statue"],
+  "/nearby#place=id:node/992820949": ["historic-gilwell-buffalo-statue"],
+  "/nearby#place=id:way/303395706": ["historic-chingford-visitor-centre"],
+  "/nearby#place=id:manual/gilwell-white-house": ["historic-gilwell-white-house"],
+  "/nearby#place=id:manual/odeon-south-woodford": ["historic-odeon-south-woodford"],
+  "/nearby#place=id:manual/essex-county-cricket-pavilion": ["historic-essex-county-cricket-pavilion"],
+  "/nearby#place=id:manual/theydon-bois-village-hall": ["historic-theydon-bois-village-hall"],
+  "/nearby#place=id:way/1350921476": ["historic-epping-museum-l11"],
+  "/find/welsh-harp/": ["pub-welsh-harp"],
+  "/find/the-queens-arms/": ["pub-queens-arms-waltham-abbey"],
+  "/find/the-sun-inn/": ["pub-sun-inn-waltham-abbey"],
+  "/find/the-crown/": ["pub-crown-waltham-abbey"],
+  "/find/the-angel/": ["pub-angel-waltham-abbey"],
+  "/find/the-sultan-waltham-abbey/": ["pub-sultan-waltham-abbey"],
+  "/nearby#place=id:way/541373925": ["historic-waltham-abbey-town-hall"],
+  "/nearby#place=id:manual/waltham-abbey-war-memorial": ["historic-waltham-abbey-war-memorial"],
+  "/nearby#place=id:manual/leyton-public-library": ["historic-leyton-public-library"],
+  "/nearby#place=id:manual/walthamstow-central-library": ["historic-walthamstow-central-library"],
+  "/nearby#place=id:manual/lea-bridge-library": ["historic-lea-bridge-library"],
+  "/nearby#place=id:manual/soho-theatre-walthamstow": ["historic-soho-theatre-walthamstow"],
+  "/nearby#place=id:manual/blackhorse-road-station": ["station-blackhorse-road"],
+  "/nearby#place=id:manual/st-james-street-station": ["station-st-james-street"],
+  "/nearby#place=id:manual/lea-bridge-station": ["station-lea-bridge"],
+  "/nearby#place=id:manual/woodford-green-library": ["historic-woodford-green-library"],
+  "/nearby#place=id:manual/leyton-orient-brisbane-road-stadium": ["historic-leyton-orient-stadium"],
+  "/nearby#place=id:manual/broadmead-blenheim-court": ["broadmead-blenheim-court"],
+  "/nearby#place=id:manual/broadmead-sunset-court": ["broadmead-sunset-court"],
+  "/nearby#place=id:manual/broadmead-liston-way": ["broadmead-liston-way"],
+  "/nearby#place=id:manual/broadmead-elizabeth-court": ["broadmead-elizabeth-court"],
+  "/nearby#place=id:manual/broadmead-lambourne-court": ["broadmead-lambourne-court"],
+  "/nearby#place=id:manual/broadmead-coopersale-close": ["broadmead-coopersale-close"],
+  "/nearby#place=id:manual/tamar-square-tower": ["tamar-square-tower"],
+};
+// </place-paintings>
+
+// A landmark's address names its place by the page it has or by its id.
+const PLACE_PAINTINGS_BY_PAGE = new Map();
+const PLACE_PAINTINGS_BY_ID = new Map();
+for (const [link, [id, ...face]] of Object.entries(PLACE_PAINTINGS)) {
+  const painting = { id, src: `data/icons/places/${id}.webp`, face: (face.length ? face : [0, 0, 100, 100]).map((part) => part / 100) };
+  const [, slug, placeId] = /^(?:\/find\/([^/]+)\/|\/nearby#place=id:(.+))$/.exec(link);
+  if (slug) PLACE_PAINTINGS_BY_PAGE.set(slug, painting);
+  else PLACE_PAINTINGS_BY_ID.set(placeId, painting);
+}
+
+// The painting of a place that has one, or null. This is the one place that is decided: a row, a card, the place's own page
+// (placePaintingHtml, through landmarkEmoji) and its pin (drawPaintedPin, js/renderer.js) all ask here. Its kind's icon
+// (placeIconSlug) is what filters, chips, groups of pins and places without a painting show.
+function placePainting(place) {
+  if (!place) return null;
+  return PLACE_PAINTINGS_BY_PAGE.get(place.findSlug)
+    || [place.id, ...(place.aliasIds || [])].map((id) => PLACE_PAINTINGS_BY_ID.get(id)).find(Boolean)
+    || null;
+}
+
 // The filter a place is listed under, highest-priority first. Deliberately only
 // the keys that are filter chips: the topic keys above have no chip, so
 // filterMeta() has no label for them and a royal site would read "Place".
@@ -236,6 +559,7 @@ const ICON_PATHS = {
   walking: "data/icons/walking.png",
   "walking-small": "data/icons/walking-small.png",
   "walking-large": "data/icons/walking-large.png",
+  "walking-far": "data/icons/walking-far.png",
   "walking-detail": "data/icons/walking-detail.png",
   "walk-start-large": "data/icons/walk-start-large.png",
 
@@ -261,6 +585,7 @@ const ICON_PATHS = {
   medicine: "data/icons/medicine.png",
   "national-rail": "data/icons/national-rail.png",
   nature: "data/icons/nature.png",
+  overground: "data/icons/overground.png",
   plaques: "data/icons/plaques.png",
   politics: "data/icons/politics.png",
   ponds: "data/icons/ponds.png",
@@ -326,7 +651,6 @@ const ICON_PATHS = {
   "turpins-trail": "data/icons/turpins-trail.png",
   "walks-walking": "data/icons/walks-walking.png",
   "walks-waymarked": "data/icons/walks-waymarked.png",
-  "map-you-are-here": "data/icons/map-you-are-here.png",
   "external-link": "data/icons/external-link.png",
   "difficulty-mountain": "data/icons/difficulty-mountain.png",
   "walk-stat-stops": "data/icons/walk-stat-stops.png",
@@ -854,6 +1178,30 @@ function appIconHtml(name, className = "app-icon", options = {}) {
   return iconImgHtml(src, className, Boolean(options.eager));
 }
 
+// A place's own painting as its icon, in the box its kind's icon has (`kindIcon`, a path), or "" for a place without one. The kind's
+// icon stands there until the painting has come, and stays if it does not: the listeners at the end of this file see to both, so a
+// page that is written before they run leaves it out (`meanwhile: false`). Lists are drawn again and again, so what has come is
+// remembered, and one that could not is asked for again only after a while.
+const PLACE_PAINTING_AGAIN_MS = 60000;
+const _paintingsCome = new Set();
+const _paintingsMissing = new Map();
+function placePaintingHtml(place, kindIcon, { meanwhile = true } = {}) {
+  const painting = placePainting(place);
+  if (!painting || Date.now() - (_paintingsMissing.get(painting.src) || 0) < PLACE_PAINTING_AGAIN_MS) return "";
+  const behind = meanwhile && !_paintingsCome.has(painting.src) ? ` style="background-image:url(${kindIcon})"` : "";
+  return iconImgHtml(painting.src, "app-icon place-painting", false).replace("<img", `<img data-kind-icon="${kindIcon}"${behind}`);
+}
+function placePaintingCame(img) {
+  _paintingsCome.add(img.getAttribute("src"));
+  img.style.backgroundImage = "";
+}
+function placePaintingMissing(img) {
+  _paintingsMissing.set(img.getAttribute("src"), Date.now());
+  img.classList.remove("place-painting");
+  img.style.backgroundImage = "";
+  img.setAttribute("src", img.dataset.kindIcon);
+}
+
 // Screen-header controls use the same restrained monochrome line language as the Back arrow and
 // the dark forest sign: no gradients, bevels or character faces. Artwork remains PNG-based for
 // map/place imagery; these three small UI marks are deliberately semantic inline SVGs.
@@ -1355,6 +1703,7 @@ function getTransportType(place) {
   document.addEventListener("error", (event) => {
     const img = event.target;
     if (!img || img.tagName !== "IMG") return;
+    if (img.classList.contains("place-painting")) { placePaintingMissing(img); return; }
     const src = img.getAttribute("src") || "";
     if (!/(^|\/)data\/icons\//.test(src)) return;
     const attempt = Number(img.dataset.iconRetry || 0);
@@ -1370,5 +1719,6 @@ function getTransportType(place) {
   document.addEventListener("load", (event) => {
     const img = event.target;
     if (img && img.tagName === "IMG" && img.dataset && img.dataset.iconRetry) delete img.dataset.iconRetry;
+    if (img && img.tagName === "IMG" && img.classList.contains("place-painting")) placePaintingCame(img);
   }, true);
 })();

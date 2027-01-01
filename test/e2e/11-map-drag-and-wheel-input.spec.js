@@ -1,10 +1,10 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, waitForFrames } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, waitForFrames, dragMapFrom, liftMap } = require("./helpers");
 
 // A GPS fix inside Epping Forest, reused from 09-location.spec.js / 10-secondary-screen-camera.spec.js.
 // Genuinely inside the forest boundary polygon (see data/epping-forest-land.geojson), so
-// updateFarFromForest() never raises the far-from-the-forest notice for these tests.
+// Nearby is never in its too-far state for these tests.
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
 // A client point on genuinely open ground, near (0.5, 0.3) of the map: the first candidate on a
@@ -33,14 +33,8 @@ async function findOpenGroundPoint(page, box) {
 }
 
 async function dragCanvas(page, from, to, steps = 4) {
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
   // Several intermediate steps so pointermove fires more than once, like a real drag.
-  for (let i = 1; i <= steps; i++) {
-    const t = i / steps;
-    await page.mouse.move(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
-  }
-  await page.mouse.up();
+  await dragMapFrom(page, from, to, { steps });
 }
 
 // Regression coverage for a bug where dragging the map while the camera auto-repositions
@@ -245,9 +239,7 @@ test.describe("Dragging an anchored map", () => {
 
   async function dragAndHold(page, box, dx, dy) {
     const from = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.4 };
-    await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
-    for (let i = 1; i <= 6; i++) await page.mouse.move(from.x + (dx * i) / 6, from.y + (dy * i) / 6);
+    await dragMapFrom(page, from, { x: from.x + dx, y: from.y + dy }, { steps: 6, release: false });
   }
 
   for (const headingUp of [false, true]) {
@@ -271,7 +263,7 @@ test.describe("Dragging an anchored map", () => {
         // One-to-one: the map moves by the finger's CSS distance (120, 70), give or take a few px.
         expect(Math.abs((held.x - before.x) / dpr - 120)).toBeLessThan(6);
         expect(Math.abs((held.y - before.y) / dpr - 70)).toBeLessThan(6);
-        await page.mouse.up();
+        await liftMap(page);
       });
     });
 
@@ -283,7 +275,7 @@ test.describe("Dragging an anchored map", () => {
       await waitForFrames(page, 2);
       const away = await userOnScreen(page);
       expect(Math.abs(away.x - anchor.x)).toBeGreaterThan(50);
-      await page.mouse.up();
+      await liftMap(page);
 
       // Free pan: it does not ease home by itself, and a later GPS fix leaves it where it is.
       await waitForFrames(page, 20);
@@ -324,7 +316,7 @@ test.describe("Dragging an anchored map", () => {
       // The fix itself moves the user on the map by a few metres; what must not happen is the
       // camera sliding back across the 150px that was dragged.
       expect(Math.hypot(now.x - held.x, now.y - held.y) / dpr).toBeLessThan(60);
-      await page.mouse.up();
+      await liftMap(page);
     });
   }
 });
@@ -378,12 +370,11 @@ test.describe("Anchored drag edge cases", () => {
     const box = await openAnchoredNearby(page);
     const before = await page.evaluate(() => state.walkingDistanceMinutes);
     await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.4);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2 + 90, box.y + box.height * 0.4 + 50, { steps: 4 });
+    await dragMapFrom(page, { x: box.x + box.width / 2, y: box.y + box.height * 0.4 }, { x: box.x + box.width / 2 + 90, y: box.y + box.height * 0.4 + 50 }, { steps: 4, release: false });
     await page.mouse.wheel(0, -300);
     await waitForFrames(page, 8);
     expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(before);
-    await page.mouse.up();
+    await liftMap(page);
   });
 
   test("a second finger ends the anchored hold", async ({ page }) => {

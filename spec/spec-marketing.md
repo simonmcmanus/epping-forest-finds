@@ -80,32 +80,33 @@ Epping Forest." so the first line leads.
 
 ### 3.2 Hero sub-line
 
-> A free, offline map of Epping Forest, open to everyone. Find 72,115 notable trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leyton in the south.
+> A free, offline map of 24,906 veteran trees, forest paths, pubs and grazing cattle, from Epping in the north to Leyton in the south.
+
+On screens under 900px wide, or under 560px high, the forest has its room: it is
+not seen there, and a screen reader still reads it.
 
 ### 3.3 One-line description (meta description, manifest, store listings)
 
-> Explore 72,115 notable trees in Epping Forest. Find the 24,906 veteran trees by
-> tag number, navigate to them and see estimated ages, on an offline map.
+> Explore 24,906 veteran trees in Epping Forest on a free offline map. Find one by its
+> tag number, navigate to it and see its estimated age.
 
-### 3.4 Pillar headings and bodies
+It says “one”, because some of the trees on the register have no tag number.
 
-**Works where your phone doesn't**
-> Download once, then explore the trees, paths and landmarks without a signal.
+### 3.4 Longhorn and coverage wording
 
-**Get to know the old trees**
-> Look up a tree’s tag number to find its species, record and estimated age.
+**Longhorns card** (the longhorns stop, §5): no wording on how fresh the positions are. The owner took it out on
+28 Dec 2026. The offline section and the FAQ say that offline positions may be out of date.
 
-**Follow the longhorns**
-> See the latest reported cattle locations from their GPS collars. Positions refresh while online; offline, you’ll see the last saved positions, which may be out of date.
+**Coverage line** (for reuse; the homepage does not show it)
 
 **Everything else you need out there**
-> 9,162 paths and bridleways. 1,321 pubs, cafés and shops. 1,598 car parks,
+> 9,162 paths and bridleways. 1,318 pubs, cafés and shops. 1,598 car parks,
 > benches, toilets and gates. 1,106 bus stops and stations. All within walking
 > distance of the forest.
 
 ### 3.5 Short forms
 
-- Social/sharing line: **Find Epping Forest’s veteran trees by tag number, navigate to them and discover their estimated ages on an offline map.**
+- Social/sharing line (`og:description`): **Explore 24,906 veteran trees in Epping Forest. Find one by its tag number, navigate to it and see its estimated age, on a free map that works with no signal.**
 - Free/access line: **Free. No account needed. No signal needed.**
 
 ### 3.6 Banned phrases
@@ -116,7 +117,7 @@ Each of these contradicts something the project has already published:
 | --- | --- |
 | "No ads", "ad-free", "never any advertising" | `terms.html` §4 explicitly reserves the right to show sponsored or advertising content in future. |
 | "Never get lost", "always know where you are", any safety promise | `terms.html` §11 disclaims accuracy and completeness. Do not imply navigational safety. |
-| "Real-time" cattle or no network requests after download | Cattle move. Positions refresh periodically over the network; offline positions are the last saved ones and may be out of date. Repeat this caveat in the cattle pillar, offline section and FAQ, including its JSON-LD. |
+| "Real-time" cattle or no network requests after download | Cattle move. Positions refresh periodically over the network; offline positions are the last saved ones and may be out of date. Say so in the offline section and the FAQ, including its JSON-LD. The longhorns card says nothing of it (owner, 28 Dec 2026), and calls its distances “last reported” to a screen reader. |
 | "Anonymous" applied to mailing-list sign-ups | The mailing list is identifiable personal data. Only the *tracking* data is anonymous (see §9.4). |
 | Any hand-written feature count | Counts drift. They are generated — see §4. |
 
@@ -132,13 +133,14 @@ sound odd said out loud on a footpath, rewrite it.
 
 ## 4. Feature counts are generated, never written
 
-The counts in §3.4 are real values from the current checkout:
+The figures on the homepage, in its `<head>`, and in §2 to §3.5 are real values from the current checkout:
 
 | Figure | Source |
 | --- | --- |
-| 72,115 notable trees | veteran trees (`data/trees/index.json` → `recordCount`) plus public and protected trees (the chunk counts in `data/town-trees/index.json`), summed by `scripts/count-datasets.js` and written by `scripts/sync-homepage-counts.js` |
+| 24,906 veteran trees | `recordCount`, `data/trees/index.json`: the opening, the trees stop and both descriptions in `<head>` |
+| 72,115 notable trees | the veteran trees plus the public and protected trees (the chunk counts in `data/town-trees/index.json`), summed by `scripts/count-datasets.js`. Only §2 quotes it: the homepage does not |
 | 9,162 paths | feature count, `data/local-paths.geojson` |
-| 1,321 food & drink | feature count, `data/local-landmarks-food.geojson` |
+| 1,318 food & drink | feature count, `data/local-landmarks-food.geojson` |
 | 1,598 facilities | feature count, `data/local-landmarks-facilities.geojson` |
 | 1,106 transport | feature count, `data/local-landmarks-transport.geojson` |
 
@@ -148,27 +150,20 @@ are now stale by a wide margin, which is precisely the drift a public page
 cannot afford. (Those `spec.md` figures should be corrected separately.)
 
 Implementation: the counts are written into the committed `index.html`.
-`test/home-counts.test.js` holds the grouped inventory to
-`scripts/report/map-inventory.js`, the same classifier that supplies the
-Ledger, and holds the headline tree claim to `scripts/count-datasets.js`. A
-dataset or classification change fails the suite, and the copy is corrected
-in the same change.
+`test/home-counts.test.js` holds the opening and both descriptions in `<head>` to
+`scripts/count-datasets.js`, and `test/home-story.test.js` holds the story's
+figures (below) to `scripts/report/map-inventory.js`, the same classifier that
+supplies the Ledger. A dataset or classification change fails the suite, and
+the copy is corrected in the same change. In the browser,
+`test/e2e/18-homepage.spec.js` checks the story's counts of kinds of places
+against the app's own `placeLabelFilterKey` over the loaded places.
 
 Correcting it is `scripts/sync-homepage-counts.js`'s job, not a hand edit. It
-rewrites the inventory total, group totals and subfilter rows in `index.html`,
-as well as the headline figures in §3.4 and §4 of this document, from the
-current data. `--check` reports drift without changing anything and exits
-non-zero.
-
-The homepage shows counts only. Each group lists its categories as links to the
-matching `/nearby/<slug>/` page with the category's count beside it; empty
-categories are hidden. On a wide screen (min-width 760px) the lists are always
-open and the expand control is hidden; on a phone they start collapsed behind
-a "Show … categories" summary. Without JavaScript they stay collapsed with the
-summary usable. There are no per-place lists or search on the homepage, so no generated per-category data
-files: the figures are checked against the map's own classification
-(`scripts/report/map-inventory.js`, and in the browser against the app's
-`placeLabelFilterKey` over the loaded places).
+rewrites the veteran trees' figure in `index.html` (a figure marked `data-fig` is
+the story's own, and is left to its script), the figures in §2 to §4 of this document,
+hides a category without a place in “Find your way” (§5), and runs the story's
+script, all from the current data. `--check` reports drift without changing
+anything and exits non-zero.
 
 It exists because the test alone left a person in the loop, and the weekly
 ledger run (`spec-weekly-report.md`) changes the food dataset unattended: every
@@ -185,189 +180,901 @@ page a build artifact.
 Run `node scripts/count-datasets.js` to print the current values. Counts are
 rendered with thousands separators.
 
+**The story's figures and files** are generated too. `npm run sync:counts` runs
+`scripts/build-home-story.js` (also runnable alone, `--check` to report drift),
+which writes every figure marked `data-fig` or `data-bar` in the stops, the panels
+of the walks into `index.html`, and writes
+`assets/home/story/grid.json` (places, veteran trees by type and age, and water
+in a grid, for the signs), `towns.json` (each town's places by filter group, how
+many street and park trees and protected trees it has, and `agesIn`), `veteran-walk.json` (the line of the walk round the veteran trees) and `walks.json` (of Save the forest, the one whose route the page shows (`DRAWN`), the places of the `stops`, each with its short name for the map, and the `line`, to within
+3 m; of the three others, which have only their name on the map, that `name`, where they set out (`at`) and which of the badges is theirs (`cell`). All else of the four (`STORY_WALKS`) is in the page itself, and a test has it from `walkFacts`):
+Save the forest, A royal hunting forest, the Loughton pub trail and Turpin's trail, which is the order in which the page has them (`FEATURED`). After them the page has the walk round the veteran trees (`ROUND`), whose panel names no place, as its line is in its own file. `walks.json` has its own order, on which the walks' colours rest, and a panel names its place in that (`data-n`). How many are on the card is counted by the build and written there as a word (`walks-here`). What each card says there is to see on its walk is in `ABOUT`, and what the map calls each stop of a walk whose route it shows, in 18 characters at most, in `SHORT`, both beside it in the script. The build
+fails when a walk is missing from the data, when a stop has no short name or too long a one, and when a short name is of a stop that the walk no longer has. A station has none. The number of walks on the page is that of all of them. Each walk's colour
+on its panel (`--walk`) is the one the forest draws it in, read from `COLOURS` in
+`places-map/src/story/walk-lines.js`: run the script again when that list changes.
+`test/home-story.test.js` fails when any of them is stale. Tree ages are the
+app's own estimate (`estimateTreeAgeFromGirth` in `js/app.js`), reckoned for the
+year in `towns.json` `agesIn`: a check keeps that year, and only a write moves it
+on. Each walk's badge is fixed by walk id in `BADGE_CELLS`, its place in the row of them in
+`walk-badges.webp` (six of them, 192px each, drawn from `data/icons/walk-badges/`, 53 KB). The weekly Ledger job
+(`weekly-ledger.yml`) commits the story files with the other count changes.
+
+**No line goes through a pond.** The forest draws small ponds larger than they are, to be seen, so a walk beside one
+would lie across it. The script takes every line that the forest draws (the walks, the ways to them and to the cows) round
+the ponds as they are drawn (`places-map/data/water.json`), 22 m off the shore, wherever it is within 12 m of one. Only the
+line moves: lengths and minutes are those of the real route. `test/walks-off-the-water.test.js` holds all of them to it.
+
+The veteran trees that the page introduces are those of the app's own “Veteran tree walk” (`veteran-tree-walk`,
+`data/walks.json`, `ROUND`), all eight, in its order. They are in the script by their tags only (`MEET`), some
+with what is said of their girth, and the build fails when the walk has others. A tree's species, place, girth, age and age group are the register's
+(`data/trees`), and are written into the card between `story:veterans:start` and `:end`, with whether the card tells of it
+(`data-told`). The build
+fails, by the tag, when one is not in the register any more, is not alive or has no girth, when a tag is
+there twice, and when what is said is not true any more. It is held against the living trees of its kind
+that have a tag and a girth, and says so (“tagged”, “on our record”): wider ones with no tag do not count.
+The walk's line goes into `assets/home/story/veteran-walk.json`, round the ponds as the other walks' lines do.
+
 ## 5. Homepage structure
 
-Copy stays brief: no introductory filler above the inventory or offline steps;
-tree captions give one action each. The signup form has no introduction: the heading leads straight into the form. The beta waiting list consent line under the form reads “We’ll email you about the beta. Unsubscribe from any email.” It is byte-identical to `BETA_CONSENT_WORDING` in `netlify/functions/lib/mailing-lists.js`.
-FAQ answers match their JSON-LD wording. The veteran-tree card uses the oak-leaf
-brand icon. These edits preserve the signup consent wording and mailing scope.
+Copy stays brief: no introductory filler. The sign-up form has no introduction: two short points lead straight into the form. The beta waiting list consent line under the form reads “We’ll email you about the beta. Unsubscribe from any email.” It is byte-identical to `BETA_CONSENT_WORDING` in `netlify/functions/lib/mailing-lists.js`. FAQ answers match their JSON-LD wording.
 
-`/` is plain, static, server-rendered HTML. **All copy is present without
-JavaScript** — a share target that needs JS to say what it is, isn't one. JS is
-permitted only to enhance the sign-up form (inline validation, async submit) and
-to add motion that never gates content.
+`/` is plain static HTML. **All copy is present without JavaScript** — a share
+target that needs JS to say what it is, isn't one. JS enhances the sign-up form
+(`assets/home/home.js`) and the story (`assets/home/story.js`, `story.css`); it
+never gates content or a link.
 
-**Motion** stays subtle and professional. The hero copy rises in on load and
-the hero photo fades in (CSS only). Section headings, intros and cards fade up
-about 16px as they scroll into view, siblings in a row staggered by 90ms (capped
-at three steps); `assets/home/home.js` adds the hidden state only when
-IntersectionObserver exists, so without JavaScript everything is simply shown.
-Cards lift 3px with a deeper shadow on hover (pointer devices only), the tag
-photo scales 3%, and buttons nudge up on hover and press down on click.
-`prefers-reduced-motion: reduce` turns all of it off.
+The page is a scroll story followed by the reference sections. Each stop of the
+story is a `<section>` with a card of real figures and real links, over a
+picture of the forest that stays behind the cards. Where the device can draw it,
+the app's 3D forest takes the picture's place, one swipe brings the next beat of
+the story, and the map does the rest by itself.
 
-Sections, in order:
+### The story's stops, in order
 
-1. **Hero** — the line-art longhorn (§7) as background, headline (§3.1),
-   sub-line (§3.2), and the primary CTA element (§8). “Open the map” (to `/nearby`)
-   is the hero's one filled button; the Ledger link beside it is a secondary outline button
-   (`cta-ghost`), so the page has a single primary action. The photo caption uses
-   white text on an opaque dark-green backing for contrast across the image,
-   running flush to the photo's left, right and bottom edges with no inset.
-   The photo uses shared 480, 768, 960, 1280 and 1600px WebP variants with
-   responsive `srcset`/`sizes` and the original JPEG fallback. Its high-priority
-   preload matches the WebP candidates and sizes, downloading only the selected
-   image. Preserve the full-width crop and intrinsic 4:3 dimensions.
-2. **What's on the map** — directly after the hero, followed by the Ledger card (item 8) and then sign-up; one neutral inventory card (its outer border and cell dividers use the `--table-line` colour, at least 3:1 on the card in light and dark), matching the Ledger's
-   categorisation: a headline total with a 44px map-pin icon
-   (`map-icons/all-finds.png`) to its left, the six app filter groups (Nature, Food,
-   Transport, History, Locations and Stories), every subfilter and count, then
-   a full-width row for always-shown facilities. Each group heading uses an
-   independent homepage copy of the corresponding app category icon, with a
-   smaller app icon beside every subcategory. Parent icons are deliberately
-   larger so the group hierarchy remains clear. Both icon sizes sit centred
-   in the same 38px column, with aligned category and subcategory labels. In a
-   narrow column a long label wraps onto a second line and its count stays
-   beside the first line, never on a line of its own. The
-   Plaques, Stories, Legends and WWII sites icons are byte copies of the app's
-   `blue-plaques.png`, `stories.png`, `ghost.png` (Legends) and `wwII.png` held in `map-icons/`, so they
-   change together with the app art without marketing loading app assets. The
-   Group headings and subcategory labels are ordinary links to their matching
-   `/nearby/<slug>/` filtered map pages (for example, Pubs & bars links to
-   `/nearby/pubs/`), so the homepage does not provide a separate category
-   search or results UI. The links work without JavaScript. The
-   header brand mark is the transparent oak leaf from the app icon, without
-   the app icon's yellow background, shown at 44px (36px on phones), with the
-   brand name and Ledger link each kept to one line. The hero starts directly
-   with its headline; there is no eyebrow repeating the offline promise.
-   Below the card, a single line of text says "Browse by town:",
-   names a few towns and links to `/places/`. The homepage shows no map: the
-   picture of the town map that used to sit here was removed.
-3. **Three feature cards** — offline, veteran trees and cattle (§3.4). White
-   cards have rounded borders, shadows and 80px centred independent brand
-   icons from `assets/home/`, with centred headings. Use three equal columns
-   on wide screens and stack them on mobile.
-4. **What’s with the tree tags?** — directly after the feature cards, explain
-   searching physical tag numbers, names, species and place terms, navigating
-   to a specific tree and checking its tag on arrival. The search caption
-   explains that results are ranked by relevance and nearby distance before
-   appearing on the map. Note that some tree data may be inaccurate, invite issue
-   reports, and say that these will be passed on to the City of London. Show
-   three app screenshots: searching its number,
-   following its route and viewing its estimated age. Use each screenshot
-   caption for the matching explanation rather than repeating the same three
-   points in a separate list. Captions open with a bold step number, 1 to 3, in
-   the order the screenshots appear. On wide screens, keep the three cards in one
-   row. Load these supporting images lazily. The navigation caption explains
-   that routes try to favour scenic forest paths and alleyways, without
-   guaranteeing them. The screenshots are interim real captures from the app
-   (`app-search`, `app-nearby-route`, `app-tree-age`), captured at
-   iPhone 18 Pro Max screen size (1320x2868 px) and served as WebP at 480, 720 and 960px wide with `srcset`/`sizes`
-   matching the phone's rendered width. Each has a dark twin (`app-search-dark`, `app-nearby-route-dark`, `app-tree-age-dark`); both themes are captured from the current app by `scripts/capture-home-dark-app-shots.js [baseURL] [light|dark]` in the same figure: visitors whose `prefers-color-scheme` is dark see the dark file, everyone else the light one (the other is `display:none`, so one named image per phone; the hidden twin gets no reveal animation). The page follows the same preference (§11) and does not read the app's theme. Each is framed as a
-   phone with a 4px dark-green rounded border and no card around it; its white
-   caption card, exactly the phone's width, tucks behind the bottom of the
-   phone, and the three caption cards stretch to a common height on wide
-   screens. Phone and caption move as two objects: on reveal the phone rises
-   further (28px against 10px) and its caption trails by 160ms; on hover the
-   phone lifts 6px while the caption moves 1px. The phone's shadow stays tight
-   (it deepens only slightly on hover) so it never smudges the caption card. Ages are educated guesses from recorded girth and
-   species where data is available, not exact birthdays.
-   The introduction pairs its heading and text with the circular tree-tag photo
-   (27400) on the right on screens at least 640px wide. On smaller screens, centre
-   the photo below the text. Keep its descriptive alt text and lazy loading, with
-   no caption or separate section divider. It is served as a square WebP copy
-   (560px or 813px, chosen by the circle's width and screen density), with the
-   JPG as the fallback. The three app screenshots sit below
-   this introduction at the full section width.
-5. **Sign-up** — the mailing-list form (§9), boxed in warm cream with a gold
-   left border accent using the app icon's gold (`#f3d36b`), matching the
-   Ledger card's accent placement. A 52px envelope icon
-   (`assets/home/mail.png`, shaded cream and gold with dark-green outline, in the style of
-   the homepage map pin), 44px, sits on the heading's line, vertically centred
-   on it, never on a line of its own. The section starts with this heading,
-   without a repeated signup eyebrow. The layout is tight: email field and button share one row on wide
-   screens (stacked on mobile). The introduction doubles as the explicit opt-in
-   statement above the form; the privacy line sits below. Both use the full card
-   content width; only the email-and-button row has a narrower cap. The opt-in
-   statement covers the beta; the optional box covers the weekly Epping Forest Ledger.
-6. **No signal? Here’s the plan** — three steps: open it once
-   on signal, it downloads, it then works anywhere in the forest. The steps and
-   the cattle note share one white shadowed card (like the map inventory), so
-   there are no floating boxes. Each step has a round dark-green number badge
-   with its bold title beside it and a short line beneath; the steps are split
-   by thin rules — three columns on wide screens, stacked on mobile — with a
-   small circled arrow on each rule showing the sequence. The card's footer is a
-   green-tinted strip with the cow icon explaining that fresh cattle locations
-   require a connection and saved positions may be stale. The strip's title and
-   text use the steps' own sizes (`.steps strong`, `.steps span`), so the card
-   reads as one type scale.
-7. **FAQ** — headed “Good to know”, after the offline section, with `FAQPage` JSON-LD (§6.3).
-   Covers signal, cost/account, tree data, how a tree's age is estimated, cattle positions and coverage.
+| Stop | What the card holds | Button goes to |
+| --- | --- | --- |
+| Hero | Headline (§3.1), sub-line (§3.2), a “Scroll to explore” cue and, with the 3D and movement wanted, a “Play” button and a small one that stops what moves in the forest, over the whole forest with its towns' names. No button into the map (owner's decision, 25 Dec 2026): the header has “The Ledger” | none |
+| Nature | Veteran trees, ponds and streams, with a tile for each | `/nearby/nature/` |
+| Food | Places for food and drink, the same ones as the page its button opens: restaurants, cafés, pubs and bars, shops | `/nearby/food/` |
+| History | Historic sites, plaques, monuments, wartime | `/nearby/history/` |
+| Train | “21 minutes from London” (Liverpool Street to Woodford, TfL's Central line timetable, `api.tfl.gov.uk/Line/central/Timetable/940GZZLULVT/to/940GZZLUWOF`, read 30 December 2026), the four stations into the forest, with the 3D the next stop's name beside the Central line's roundel (red ring, blue bar, `assets/home/story/roundel.svg`), which also marks that station on the line, and the painted London that the train comes from | `/nearby/underground/` |
+| Leytonstone | “Real buses and trains”: the station's next departures, live, and without them the Tube, rail and bus stop counts (below), with “Bus positions are worked out from arrival times. Powered by TfL Open Data” | `/nearby/transport/` |
+| Woodford | The town's pubs, cafés, restaurants, notable trees, shops and history sites, the same six figures as on the town's own page (`notableTrees` in `js/towns.js` sums the trees), and two landmarks, each with its picture, a fact and how long the walk to it takes (below) | `/places/` and `/places/woodford/` |
+| Loughton | “Want to find the cows?”, a search for them, and one of the map's painted longhorns on the card's edge (below). Without the 3D the collared-longhorn photograph (§7) in place of both. Nothing else (owner, 28 Dec 2026). A visually hidden sentence says what the search does. The cows come before the tree (owner, 30 Dec 2026: “It is strange how it goes straight into looking for a tree before you've even walked. Maybe we should show the cows first”) | `/nearby/cows/`, and beside it `/places/loughton/` |
+| The tagged tree | “Verify a tree to earn a coin” (owner, 31 Dec 2026: “The text should say verify a tree to earn a coin”), then “15,000 trees all over the forest have a tag. Look one up by its number.”, from the register, rounded down to a thousand as the app's counts are (`taggedTrees` in `scripts/build-home-story.js`). A look-up of the tree that stands beside the herd: species, girth, estimated age, and a coin for verifying it (Beta). How far it is from the station is not said again: the way there is on the cows' card. The monarch's box says whole what it is about: “Queen Victoria was on the throne when this tree took root”, and under it the year by its girth and that a pollard can be far older. The same facts, with the tag's number, are in a visually hidden sentence | `/nearby/search`, the app's search, which finds a tree by its tag number |
+| Walks (Beta) | “How about a walk?”, then how many there are to explore, and “Here are five.” (owner, 30 Dec 2026: “How about a walk should be the top title”). A rail of cards, one for each: Save the forest, A royal hunting forest, the Loughton pub trail, Turpin's trail and the Veteran tree walk, each with its badge at the left, its own name and one line on what there is to see on it beside that, and its length, number of stops and what it earns below (owner, 30 Dec 2026: “In the box, that should be the name of the walk … A little description about it”). They ask nothing. The cards are 10.5rem high, so that the map has the rest of the screen. Only the last is told in full, at the next stop (owner, 28 and 29 Dec 2026). Without the forest: the five, one under another, with the same words | `#signup` (join the beta) |
+| Veteran trees | The app's own walk by eight veteran trees: its badge, “Veteran tree walk”, its length and that it is a round, how many trees, a coin for each, and Beta. Under it a line with a mark for each tree, and a box with one of three of them: its species, its tag, what is said of its girth, how far round it is and about how old. Under that the check of a tree with a coin for it. Then “Join the beta to walk it”, and beside a wide forest “See the trees on the map”. Without the forest, with no movement wanted, or once the movement is stopped, all eight are in a list with their facts | `#signup`, `/nearby/trees/` |
+| What are you here for? | A total and a tile for each filter group, for the whole forest or for one town (below) | `/nearby`, the chosen group's `/nearby/<group>/`, or with a town chosen `/places/<town>/`, whatever group is chosen |
+| Waiting list | The sign-up (§9, `id="signup"`), then “No need to wait for the map”, with a small link under its button, “Notice something wrong with the map?” | `/nearby`, `/feedback` |
+
+**Eight beats.** With the 3D forest the thirteen stops are eight beats, and each beat
+between the hero and the waiting list is one screen of scrolling, but for the one
+from Leytonstone to Loughton, which has a screen for each of its three stops (`data-each`). So
+the whole story is about twelve screens long. Nature, food and history share one
+card, and so do Leytonstone, Woodford and Loughton. A row of tabs across the top of the
+first of these cards, and the train's line across the top of the other (below),
+names what is on it, and one of them is on at a time. The tabs of nature, food and history have
+the picture that their kind has on the filters card, and so have the headings of the
+three where every stop has a card of its own. A card taller than the screen scrolls past
+whole. Without the 3D every stop keeps a card of its own, one under another. On a phone with reduced motion the towns' card scrolls past whole too where the cookie
+banner, while it is asked, leaves too little room for it under the journey's buttons (360 and 320px wide), so that each of its
+tabs and buttons can be scrolled to where it can be pressed.
+
+**The pictures on the cards.** Nature, food, history, Woodford and Loughton have a
+small painted piece of the forest standing on the top edge of their card, Loughton one of its cows. The train,
+the veteran trees, the tagged tree and the walks have none, as their
+stop shows the thing itself on the map, and neither have Leytonstone and the filters stop.
+
+**The kinds' pictures** on the tiles, on the filters and on the forest's signs are copies of the app's own icons, in
+`assets/home/map-icons/`, 132px at most. When an icon of the app changes, its copy here does too: put the new master from
+`image-originals/data/icons/` (or the icon itself, where it has none) in its place and run `scripts/optimise_images.py`.
+`test/forest-finds.test.js` holds each to the app's. The leaves on the signs (`leaf-beech.webp`, `leaf-hornbeam.webp`,
+`leaf-oak.webp`, `leaf-holly.webp`) are the app's `data/icons/trees/` with the pale rim, and are drawn anew with them.
+
+### The 3D forest
+
+**Without it** (no JavaScript, data saving on, a slow connection, less than 4 GB of memory, no WebGL2, software drawing, or
+an engine that fails to load or stops working) the same cards sit over a still
+picture of the forest, `/data/places-map/still/forest-{phone,tall,wide}-{light,dark}.webp`,
+chosen by the screen's shape and colour scheme with `<picture>`. Tiles are links
+(nature, food, history, filter groups) or plain figures (towns, tree types and
+ages), the tag look-up is shown already filled in, and the walks card is a short list
+of the five, with their stops there for a screen reader. A failure after the 3D has started removes it and
+returns the page to this state, on the cards as they are laid out by then.
+Nothing on them is held back or faded any more, and nothing marks where the map
+was: the next station, the line and the stop of a walk, the line under a tab. The keyboard's focus goes to the
+link that takes a button's place, or to the heading of its stop. Without JavaScript, or if `story.js` does not
+load, the walks card is that list too. Until `story.js` has run, a card that stops share
+shows the first of them, and the walks card the list of all five. An error while it starts leaves
+the plain page, with a card for every stop.
+
+**On a slow line** (owner, 30 Dec 2026) the 3D is waited for only so long: 8 seconds from when the page is
+there (`SLOW_LINE_MS` in `story.js`). Not every browser tells of its connection (Safari does not), so the
+head's check alone does not find them all. Only the time counts in which the forest's script or one of the pictures that it cannot stand
+without is still on its way (`onItsWay()`, `keepTime()`), so a slow device that has all of them and is still
+drawing gets its forest. After that nothing more of it is fetched, what is under way is stopped, and the page is
+the homepage of a device without the 3D, element for element (`doWithout()`): the still map, a card for every stop one under another, no tabs,
+no Play and none of the journey's buttons. What the reader has before them stays where it is on the screen, at the top or
+at a card that the address led to as well. A reader who is on the page's own way to a stop just then is at the heading of that stop at once, with the keyboard. The 3D does not come any more on that visit. A browser that
+says its connection is slower than 4g, that data saving is on or that the device has less than 4 GB of memory gets that page from the start, as the app keeps its flat map there
+(`placesMapAffordable`, `js/places-town-still.js`; owner, 30 Dec 2026). What a browser does not say counts as good enough.
+
+**The still before the 3D.** The page opens on the whole forest, standing, on
+every device: the same picture where the 3D is going to come. As it arrives it
+grows up from its foot with a light spring in about half a second (CSS only, not
+with reduced motion). It is the first picture asked for. `story.css` puts it in
+the room that `clear(0)` in `story.js` gives the opening. The flat `land-*`
+pictures in the same folder are the app's, and this page never shows them.
+
+**When it starts.** The page's head checks the device as the app's 3D map does
+(`supported()` in `index.html`: no data saving, no connection that says it is slower than 4g, no device that says it has less than 4 GB of memory, WebGL 2, no software drawing),
+makes room for the camera before the first paint, and asks for `forest-3d.js` at
+once, at low priority. `story.js` starts it as soon as the page has been
+painted, without waiting for the page to finish loading, and asks for the
+painted ground, the trees and the cows meanwhile. The forest is shown once all
+that stands in the still is there. The lists of the later stops (`grid.json`,
+`towns.json`, `walks.json`) and the tagged oak's painting come after that, and
+nothing waits for them: a stop has its signs or figures as soon as its list is
+there, and one that does not come is asked for again at the next stop that wants it, once at each. The
+walks reach the forest whenever their list comes. The streets round the next
+stops are made ahead only once the reader has gone past the opening, and while
+the story is more than a quarter of a screen away the forest is not drawn (`unseen()`).
+
+**It takes over unseen, and wakes.** The first 3D frame has the land exactly
+where the still has it (`asStill()` in `story.js`) and fades in over it in 0.3
+seconds. Then the forest wakes up, once, in about a second and a half
+(`places-map/src/story/wave.js`): each town hops a little, its trees ripple and its
+name comes out, and the trains set off. **“You” sets that off** (owner, 29 Dec 2026:
+“could the you dot hitting the epping forest map be the trigger for the animate which
+shakes the places as the map first loads”): as the bubble hits the map the shake runs out from there over all of it, the
+nearest town and landmark first, and is at the farthest 0.85 seconds later. All of it only hops or sways where it stands.
+
+| The reader at the opening | What sets it off |
+| --- | --- |
+| Has allowed their location before, and it may still come (`until`) | “You” landing, about 1.1 seconds after the forest is up. It is waited for no longer than 1.2 seconds, unless it is on its way down by then |
+| No location, not asked yet, a refusal, too far off, or no “You” within that time | Nothing: from the south to the north, as soon as the forest is up or that is known |
+| A “You” that lands on a forest that is awake, as after **Show me** | A smaller wave of its own (0.45 of the first) from there, with all names staying up |
+| Presses Pause or scrolls on while the forest fades in, or while “You” is waited for or is on its way down | Nothing: no shake any more, and all the names are there at once |
+| Has scrolled on, or is at another stop | “You” sets off nothing there (`stirs`), nor does the one at Loughton station for the cows |
+
+There is never more than one wave from “You”. On a wide
+screen the camera turns meanwhile to where the opening rests. There is none of it
+with reduced motion, or for a reader who has scrolled on: the camera takes them
+from the still's view to their stop. What can be seen of a card then stays as it
+is until it has been off the screen, on a card that is still coming up too, or until they go to another tab: the
+tagged tree's record is typed in only when they come to it again, and Woodford's
+card keeps its two landmarks. On a phone the map then leaves them to the card.
+
+**The keyboard.** With the 3D up, Down, Space and Page Down go to the next
+stage, and Up, Shift with Space and Page Up to the one before. The stages are
+the stops in their order. The page glides to where the stage's card waits in 1.1
+seconds, gently at both ends (`glide()` in `story.js`; at once with reduced motion), and where stops share a card its tab is picked as
+well. Any other key, a touch or a turn of the wheel ends the glide where it is. A press on the way goes one further, and a key that is held down goes on a
+stage every 0.7 seconds. From between two stages the card that is on comes into
+view first, and a card taller than the screen is read to its end before the next
+stage. From the sign-up on the keys are the browser's own, and Up from just
+below it comes back to it, or goes up it as in any page where it is taller than
+the screen. The keys are left alone with Ctrl, Alt or Meta, in a field, a
+select, an open dialog or the cookie banner; all of them on a page that is
+pinched larger; and Space on a button, a link or a summary. On the walks' rail they go on
+as from anywhere else: only Left and Right are its own. “Scroll to explore” is a link to the first stage that
+does the same, 44px to press, and without the script a plain link down the page.
+Focus that is in the card that goes moves to the new stage's heading, with a
+ring for the keyboard only, and is what reads it out. Anywhere else, as in the
+sign-up's field, it stays where it is, and the status line gives the heading.
+
+**The camera goes by itself.** A beat is reached when its top has come above a
+line 70% down the screen where the card is under the forest, and 55% down where
+it is beside it. The camera then flies there in about 1.5 seconds, however the
+reader scrolls on or stops. Before that, scrolling towards a beat only leans the
+camera that way, by up to 12% of the way. A card that has been read fades out as
+the next beat is reached, so that no card covers the forest while the camera
+moves; a card still to come is never hidden. A beat is reached in the same way
+before the 3D has started and after it has failed, only without the camera.
+
+**The roundel on the train's line is whole** at every station it stands at. “The London Underground logo for
+Leytonstone is getting cut off slightly at the top” (the owner, 30 Dec 2026): it stands a little higher than the
+stations' own marks, and the window that the line goes along in has room over them for it.
+
+**The land makes way first.** "The map should move up first before the panel
+scrolls over it. We don't want the panel scrolling over it." (the owner,
+30 Dec 2026). Where the cards come up under the forest, the land goes up, and to
+its size, ahead of the first card. The page's own scrolling moves it, so it goes
+back down in the same way under a finger, and its foot is above the card at every
+place in between. The towns' names, the cue and Play go as soon as the page sets
+out, unless the keyboard is on one of them, and are back at the top, and the journey's buttons come once the headline
+has gone. The sign-up, the only other card that rises over the forest, has the
+land go up ahead of it too, and out at the top. With reduced motion the land is
+up in its place in one step, before the first card would touch it. The still
+picture goes up in the same way until the 3D has its place, and where the 3D
+never comes it leaves at the top ahead of the first card.
+
+A card that has been read does not go up over the land either: its own way up
+from its place of rest fades it. For the first 12px it stays whole, which take
+its head no further than the land's foot, and by 64px it is out of sight and
+takes no taps. It is there again in the same way for a finger that goes back,
+and with reduced motion too. The journey's card stays from station to station. A
+card with the keyboard's focus in it stays in sight, and one taller than the
+screen is still read at its foot, so it fades as the next beat is reached. Beside
+the forest and without the 3D the cards go as before.
+
+**What plays there** starts once the camera is nearly there and goes by the clock,
+not by scrolling, and it plays again when the reader comes back:
+
+| Beat | By itself |
+| --- | --- |
+| Nature | About 7 seconds (owner, 30 Dec 2026: “I'm not sure it needs to go through each of the different tree types. Just showing the icons for the different trees would probably be sufficient”, “I like how it shows the ages of the trees. … It's nice to show we've got that depth of knowledge”): 2.4 with all of nature on the map and the types of the trees on the card, each with its number, and then the ages alone on the map, 1.1 seconds each: under 100, 100 to 149, 150 to 199 and 200 or more (`AGES` in `story.js`; below). A type is on the map once it is pressed. The signs of each type have its own leaf: beech, oak, hornbeam and, for the others, holly, the commonest of them (`LEAF_OF`; `leaf-*.webp` are the app's `data/icons/trees/` with a pale rim, which shows them on the dark signs). By age they have a tree |
+| Food, history | 6 seconds each, and each lights its kind on the map |
+| Train | The train comes out from behind London. As the camera flies to the south end of the land, London's landmarks (St Paul's, the Shard, the Gherkin, Big Ben and Tower Bridge, solid) come up from their foot in 0.7 s in front of where the line comes onto the land, so they stand there before the camera rests, clear of the card and the buttons. Nothing of the train is to be seen at first. It then comes out over St Paul's, carriage after carriage and up the line, for about 2 seconds. Once the last carriage is clear they go down into their foot in half a second, the front ones first, and only then the camera rides with the train to Leytonstone in one move, and stands there. All of it takes 8 seconds. It is so by the clock and from either side, and a reader who comes back to the stop sees it again from its beginning. London is nowhere else on the homepage: a reader who goes on or back while it stands there sees it go down at once, and nothing brings it up at another stop, in the opening or for a tap. It hides a train there, so it does not burst when it is touched. One who stops the movement there keeps it as it stands, and one who comes with the movement stopped, or wants none, has the train half out from behind London (`london` in the stop's look says how far through that is), and from there Play goes on |
+| Leytonstone | The train waits for 9 seconds among the real buses on their streets, with the next departures on the card |
+| Woodford | The train brings the reader there past Snaresbrook and South Woodford in about 5 seconds. It waits at the station for 17 seconds, and the walk to the landmarks is drawn meanwhile (owner, 27 Dec 2026): from 0.4 to 2.6 seconds from the station to Churchill's statue, which is then shown until 8, and from 9 to 11.4 on to All Saints' Church, which is shown until the end |
+| Loughton | The train takes the reader there from Woodford in one ride of about 5 seconds, past Buckhurst Hill, which stays a mark on the line (owner, 30 Dec 2026: “It's going to go straight from Woodford to Loughton”). Its station is seen for a second (`calls`). Then the camera goes back over all of the forest, “cow” is typed into the search, the herds come up with how far each is to walk, the nearest is picked and the way to it drawn as the camera comes in with that, in 7.6 seconds (`hunts`). The camera then goes along the way to the herd in 4.6 (`walks`), and there is about 1.8 to look at it, with the tagged tree beside it. All of it takes about 16 seconds after the arrival (`cows` in `STOPS`) |
+| The tagged tree | A short move from the herd to the tree beside it, with its tag on its trunk. Half a second after it the search field is pressed and the number typed in. The record fills in, with a quiet bar in the place of each value until it comes, the check is pressed about 3.2 seconds after the camera is there, and the coin is paid and flies into the score about 2 later. After a second more the journey goes on (`tag` in `STOPS`, `LOOKS`). A reader who goes on in the middle of it leaves it whole, and it is empty again as they come the next time |
+| Walks | The five walks go by on their rail in about 17 seconds, and only Save the forest and the Veteran tree walk have their route on the map (owner, 31 Dec 2026: “The walks move to fast, let's only show the route of save the forest and veteran trees so it can take its time, we can show the names on the other walks but don't need to show the route it just feels rushed atm”). The order is Save the forest, A royal hunting forest, the Loughton pub trail, Turpin's trail and the Veteran tree walk (`FEATURED` in `scripts/build-home-story.js`, the only place that has it). Their times are `RAIL` in `story.js`. Save the forest is there for about 7 seconds: the camera comes to it calmly, the name of its first stop is up after 1.5 seconds and one more every 2, while its line is drawn from stop to stop, and the finished round is seen for about 1.3 more. The camera then goes back once to the ground of all of the walks (`ALL_WALKS`) and stands still there while the three others go by, the first for 2.4 seconds with the camera's way in it and the others for 1.5 each. As the card of each comes to the middle its name comes up on the map where it sets out, and the names stay (below, “A walk that has only its name”). In one more move the camera goes to the veteran trees, whose brown line is drawn round in 2.5 seconds. That walk is the one that is picked (owner, 28 Dec 2026: “goes thorugh the walks and pics the veteran tree walk”): 4.2 seconds after it has come its card is pressed with a small settled movement, those beside it step back, and the journey goes on to it, where the line and the view stay as they are. No move of the camera takes less than 1.8 seconds (`TO_WALK`). The walks are one stage of the journey, so its buttons and the keys go on from there to the veteran trees. Whoever comes back finds the rail from its first card again |
+| Veteran trees | All of the Veteran tree walk is seen from above and collected from there, in 12 seconds (owner, 29 Dec 2026: “im also not sure we need to go round the full veteran tree walk, it can just show in 3d it can just do the same top down view and show collecting the coins”). The camera goes from the walks' own view straight to the one that has all of the round in the clear part of the screen, with the brown line whole all the way, and stays there. The eight trees stand by the line in 3D, larger than life. From 1.9 seconds on one is checked every 1.05 seconds, in the walk's order (`first`, `each` in `STOPS`, `checked()`): a coin comes up out of its crown with leaves and a ring and flies into the score. The card tells of three of them for 3 seconds or more each: a hornbeam (tag 4694), a common beech (20870) and an English oak (20863), the widest tagged one, and the one that it tells of has its tag up on the map. The last coin is the largest, and all the other trees answer it. The card has no train's line. A reader who has stopped the movement before it set out, or wants none, has all eight coins at once |
+
+**The journey goes on by itself** (owner, 26 Dec 2026). The opening waits. Once
+the reader has set off, by scrolling, a key, the cue or “Play”, each stop plays and
+the page then glides on to the next stage, through to the sign-up, where it ends:
+never into the page below. A stop stays for as long as the table says, the tagged
+tree until its coin is paid and a second more, and the filters 10 seconds from the
+last thing that the reader does with them. Who does nothing with the filters goes on
+after about 5 seconds in all (`alone`): to point at the card or at a town on the map,
+touch the card, focus something on it or move the page under it counts (`handle()`),
+and the line round Pause then begins again with the longer time. A card
+with more words has longer: a quarter of a second for each word, and 1.5 seconds
+(`time()` in `story.js`). What the map does in its own time is waited for by 4
+seconds more at most, or by half of its turn for a longer walk. It holds (`holds()`) while it is paused; with reduced motion,
+always; in a hidden tab; while the pointer moves over the card and for 4 seconds
+after; while the keyboard is at something on the card (a heading that the page has
+put the focus on holds nothing); once a tile or a town in the
+filters is picked, until it is put away, “Play” is pressed, which puts away what is
+picked in the filters too, or the reader goes on; once the reader has moved the rail of walks, by whatever hand;
+with a dialog open, or the pointer or keyboard on the cookie banner; under a finger;
+on a page that is pinched larger; and wherever the page is not at rest with the
+card whole in view, or, where the card is taller than the screen, before its foot
+has been seen, with the words of the tab that is on. After a scroll by hand the stop has all of its time again.
+A page that is come back to, loaded anew or as the browser has kept it, waits until
+the reader does something, at the stop that the address names (below). Pause in the first half of a glide that goes by itself
+takes the page back to the card that was being read, and no further back however often
+it is pressed on the way, and after that it comes to the next and stays there. A phone turned or a window resized in the middle of a glide
+turns it to where the stage is now. These steps move no focus and are not announced,
+but the first time that one is taken the status line says: “This page moves on by
+itself. Use the Pause button to stop it.” Tab goes on from the stop that is on, though
+the focus is still at the heading of one before.
+
+**The address says where the reader is** (owner, 26 Dec 2026), and nothing else does:
+no storage has it. At a stop it ends in the stop's name: `#nature`, `#food`,
+`#history`, `#train`, `#leytonstone`, `#woodford`, `#loughton`, `#tag`, `#walks`, `#trees`,
+`#filters` and, for the waiting list, `#signup`. `#cows` comes to Loughton too, straight at the search, without the station before it, and `#buckhurst`, a stop that the page had before, to the tagged tree. Neither is written. In the opening it has no name. Below the
+story it has that of the card there (`#latest-ledger`, `#offline`, `#faq`, `#index`; `ledger` is the sign-up's box), and a
+question that was linked to keeps its own for as long as it is to be seen. It is written in place
+(`history.replaceState`, with the search and the history's state as they are) 0.4
+seconds after the page has come to rest, so Back leaves the page as it always did.
+A load, a refresh, Back from another page, a link and an address that is typed all
+bring the page to that stop at once, before the forest is there: with its tab on, the
+train already at Loughton where that is the stop, and the stop's time beginning anew.
+A card that plays something waits for the forest there, as it does for a reader who comes from the stop before: at the tagged tree the search is
+empty until the forest is there, the cows have not been searched for, no veteran tree is checked and no walk is on its way (`await3d()`, `story.js`). If the forest is not there
+after 6 seconds, or does not come, the record and the search are whole, but the check of the tagged tree stays as it is printed, with no coin and nothing in the score: nothing has been checked.
+When the forest does come, that record stays whole, and once the camera is at the tree the check is made with its celebration and pays, once. So it does for a reader who had scrolled to the record before the forest came.
+The veteran trees pay only once the map is there, one after another. With reduced motion, without JavaScript and without the 3D the record and the search are whole from the start.
+The browser's own way of putting the scroll back is off meanwhile
+(`history.scrollRestoration`), as it knows nothing of the tabs. Cards that are still
+finding their height do not move the page off its stop. A name that is not on the page is
+ignored. After an address has changed the keyboard's focus goes along as with the keys,
+or the status line gives the heading, and on a page that is opened at a stop the first
+Tab goes on from its heading. A reader who has scrolled by themselves before `story.js` has come
+stays where they are, and the address follows (`__homeScrolled`, set in the page's head). The focus stays on
+“Scroll to explore” as the story takes over. Without the 3D, and without JavaScript, the names are the ids of the
+stops' sections, so the same address leads to the stop's card, and the browser looks
+after the scroll itself.
+
+**The trees on nature's card** (owner, 26 Dec 2026). Under the two tiles, veteran trees and ponds and
+streams, the card has how many trees there are by type and, in the same place, by age. It begins
+with the types, and then each age is on the map in turn, over the whole forest and with the camera still, and its
+figure has a frame and heavier words (`tour` in `STOPS`, `turnLeaf()`). Two buttons over them, “Trees by type” and
+“By age”, go to where either begins, and the journey goes on from there. A figure that the reader presses stays on the map, and
+holds the journey, until it is pressed again. With reduced motion, or for a reader who comes with the movement
+stopped, all of nature stays on the map, the trees are there by type, and the button shows them by age. The ages
+have their fine print under them. On a low phone the line over the tiles, and “Pollards are often older.”, are
+only for a screen reader. Without the 3D both lists are there one under the other, each with its heading.
+Food and history have larger pictures, as the three share one card.
+
+**The tagged tree** is chosen by rule (`lookedUp()`, `LOOK_UP` in `scripts/build-home-story.js`): the widest living English oak with a tag that no other tree has, no more than 1.4 km from
+Loughton station, at least 60 m inside the City of London's forest, so that no house stands before it, and rooted by the app's estimate in a reign that the page has a plaque for, at least 10 years from
+either end of that. It is tag 18236, a veteran pollard 3.85 m round, 1.8 km from the station. The script writes the
+card's figures from the register, and its place as `TAGGED` in `places-map/src/constants.js`; the page's script reads the number
+from the card, and `test/home-story.test.js` holds them together. Its picture has a blank tag (`oak.webp`), and the forest draws the number on that, as on the veteran trees'. It is a little larger than the trees round it, which make way in front of it.
+
+**Meeting the veteran trees.** (Owner, 28 Dec 2026: the veteran tree walk is the one walk that is told in full. Owner, 29 Dec 2026: it is not walked round, but seen from above as the coins are collected.) They come straight after the walks, whose last card is this one. Eight real, living trees of the register,
+those of the app's own walk, stand in the forest where the register has them, each with the picture of its own kind (`places-map/src/story/veterans.js`). They are there from when the
+forest is, a little taller than the trees round them. As the camera comes they grow until none is less than 70 pixels tall on a phone and 96 on a wider screen (`LEAST`), and the one that is told of is a quarter larger again
+(`TOLD`), so that each can be made out from above. Each has open ground round it (`room()`, `story.js`), out of which the other trees shrink. The walk's line is brown, as their bark is (`AGED`, `walk-lines.js`), which none of the walks on the rail has, and the trees in its way make room for it as for any walk's.
+There is one view (`meets()`, `stops.js`), which has the line and all eight trees at that height in the clear part of the screen, on every size of it. Nothing is loaded for any nearer one. The one that is told of has a tin tag with its number on its trunk, in the manner of
+the tagged tree's, that comes and goes softly and is away while its tree answers its check. The colours of the map do not change.
+On the card the walk's line has a mark for each tree, a coin that is pale until that tree's own is in the score (the walks' own `walk-line` and `walk-box`), and the box
+tells of a tree from a third of a second before it is checked until the next that is told of (`telling()`), with the picture of its kind and its tag
+under that. The stamp of each is pressed as it is checked. All three boxes lie over one another, so the card keeps its height. Where nothing moves the list of all eight takes the place of both, and is scrolled within that height: Tab comes to it, and the keys read it to its end before they go on to the next stage. While it is out of sight the keyboard passes it by.
+A reader who comes back has them checked from the first again, and is paid for none twice. One who stops on the way has no more of them checked until Play. To a screen reader all eight are a list, and nothing
+is announced as they take turns.
+
+**A walk on the map.** The map shows the land and the line of the walk, and on the rail its numbered stops and their names (below). The line ends where the land does, but the narrow gap between two towns, where Connaught Water lies, counts as land. The trees in its way make room for it. With reduced motion, or where the
+reader comes to it with the movement stopped, all of it is there at once.
+Every line on the land lies under what the page tells of (owner, 29 Dec 2026: “THE LINE SHOULD GO UNDER THE COWS”). It goes as far as their feet and is hidden behind them, from every side and by day and night:
+the cows, the veteran trees, the tagged tree and the trains (`overLines()`, `cutouts.js`), Churchill's statue and All Saints' Church as the walk comes to them (`over`, `stops.js`), and You. Behind other houses, buildings and trees
+it is still seen, fainter (`THROUGH`, `walks.js`), so that it is not lost there.
+
+The line of a walk is a quiet one (owner, 30 Dec 2026: “maybe the lines could be tighter”): 5 pixels wide in the walk's colour, 8 with its pale edge (`INK`, `EDGE`, `walks.js`), the same on a phone, with no steps along it. What is less than 5 m off the straight in what someone walked is left out of the drawing (`steadied()`, `walk-lines.js`). The ways to the cows and to Woodford's landmarks
+keep their dashes.
+
+**A walk that goes by** on the rail has one view of its own (`walkLook()`, `story.js`; `nearest()`, `stops.js`): its whole line and all of its stops, at the slant of the veteran tree walk's view, seen from
+whichever way between south-west and south-south-east (`yaw` of `near`) brings it nearest, so that it lies across a wide screen and up a tall one, but not one that has a building of the walk end on and too narrow to be known (`NARROW`, `stops.js`), as Chingford's long station is from the south-west. The last card's is the veteran tree walk's own view. Between two such views the
+camera goes straight, never further off than the further of the two, and to the ground of all the walks and from it just as calmly, each time in 1.8 seconds (`TO_WALK`). It stands still from the first stop to the last. The veteran trees' line, which has no names to wait for, sets out once the camera is nearly there (`begins`).
+The line and the sign of the walk before go within 0.25 seconds. A line is drawn from stop to stop (`calling()`, `walk-lines.js`): as it comes to one that stop's pin comes up, larger than the others for its turn, with its short name on a sign over it, one name at a time (`posts()`, `walks.js`; the sign is that of the towns and the herds,
+`signs.js`). A station has only its pin. The pins stay. The veteran trees have no names here, as the next card tells of them.
+The map keeps 96 pixels clear at the top for a walk and its pins, so that a name over the highest of them is under the journey's buttons, 24 at the sides and 16 over the card (`NAMED`, `story.js`), and no name goes nearer than 8 to the edge of the screen or over the card beside the map.
+A card that is pressed or swiped to has the camera set out at once. Save the forest and the Veteran tree walk go by once, and the first of them stands there with its pins; for any other the map has the ground of all of them and its name. Pressed again in the middle, or with Enter, it goes by once more. Pause holds the line and the name where they are, and Play goes on from there. With reduced motion, and for a reader who comes to a walk with the movement stopped, all of the line, the pins and every name that has room
+are there at once (`all`).
+Each stop has the numbered pin that the app has on its walk maps, in the same gold (`stop-pins.js`; a test holds it to `drawWalkPin`, `js/renderer.js`), numbered in the order of the stops on the card; a walk that ends where it begins has that stop
+once. A stop that is a building of the map (within 67 m, `stopsOf()`) has that in 3D, large enough to be known, with the pin on its roof: the main
+buildings, and the pubs and the station that otherwise only a raised town has. The next walk's are fetched while the one before it is seen, and one that is late comes up when it is there. Where less than 150 pixels are clear, as on a phone of 320 by 568, the pins stand
+on the ground and no building is made larger. The way from the station to the walk is not in the picture; the card's list says it.
+Until `walks.json` has come the map has all five walks' ground in view (`ALL_WALKS`).
+
+**A walk that has only its name** on the map has no line, no pin and no stop there. While the camera stands over the ground of all the walks, the walk's own name comes up on a sign of the same kind with its badge, over the place that it sets out from (`walk-names.js`): 1.3 seconds after the
+camera has set out for that ground, or 0.2 where it is there already. The names of the walks before it on the rail stay. The one whose card is in the middle has the first choice of its place, moves aside for the edge of the screen, and one that would then lie on another is left out, as its card has the
+name. With the movement stopped they are there at once. With no movement wanted the card is the list of all five, and the map has Save the forest whole.
+
+**Finding the cows.** The search is on the journey's card, under “This stop: Loughton”. It begins over all of the forest, as at nature, with “You” at
+Loughton station and no cows to be seen. The card is a search that looks as the app's own does, in
+the page's own CSS: a field with its magnifier and clear mark, how many it finds and from which station
+they are measured, and rows of cows, each with her picture, name, distance and time on foot, in the app's own words
+(`formatDistance` and `walkTimeStr`), and an arrow the way that she lies on the map. “cow” is typed in: the app
+finds each cow by that word, and not by “cows”. There are four rows, or three on a phone and on a screen
+under 700 pixels high, so that the herd and the tree have their room over the card. The last of them is the nearest that is really there: the nearest cow of `/api/cows`, by the
+app's name for her, which goes by the number of her collar, or by where she stands for one that has none (`herdName`, held to the app's `js/cow-names.js` by `test/home-story.test.js`), and with her own distance, which is the one on her herd's sign where that has one, or with no answer from the collars the nearest pasture, “Cow pasture”, which has room beside its distance on one line. Those before it are of the
+made-up herd by the tagged tree (below), and the first of them is the one that is picked. With nothing that is really there to show, the last is one more of those. The number of matches is
+how many there are before that is cut to the rows there is room for: the five made-up cows, and with them those on the map's pastures, or all that the feed
+has where there is no way to any of them. While it is pastures that are found, it is those that count. On the map the collars of each pasture spring up one herd after another, each under a sign with a
+cow and the distance and time of its nearest. All are measured from the one station, so that they
+can be compared. The rows have their places, still empty, while the word is typed, so the card stays as high.
+
+The nearest is then picked: its tile is marked, its sign turns to the colours of the other time of
+day, and the way to it is drawn in the dashes and colours of the app's own route. The camera comes in
+with the line, in one move and once only, until it has all of the way and the herd in view with the
+town round them, and no nearer; the other signs go as it does. From there it walks to the herd (below), and the tile's arrow turns into a tick as it
+comes there. Pause holds it wherever it is, and Play goes on from there. Coming back begins it anew. With reduced motion, or for a reader who comes to it with the
+movement stopped, there is no walk: the herd is in view at once, with the tree beside it and the search whole. A sign lies to the right of its herd, so that it hides neither the cows nor “You”, moves
+aside for the edge of the screen, and is lifted clear of one below it and of “You”. The made-up herd's sign (below) speaks for the pasture of its own town too, which has none. The tiles are pictures, and are not pressed.
+
+The ways are made by the app's own routing (`js/routing.js` over the local paths and
+roads) when the page's data is made, and are in `assets/home/story/cow-routes.json`,
+one for each pasture that the 3D land has, after the one to the made-up herd. Each cow is as far as it is
+along that way and then over the grass to where her own collar was reported (`places-map/src/story/hunt.js`), and every
+one that was reported has a distance. A herd's cows are drawn where there is room for them, twelve at the most, so the line on
+the map goes to the one that is drawn nearest to the nearest collar. A herd whose pasture is just off this land is shown on
+another field, and is as far as the way to its own pasture is long (`metres`). One that there is no way to has no
+distance, only “Last reported near here”, and a sign with the cow alone. With no answer from the
+collars, or none in any pasture on this land, the forest has cows of its own on both pastures, and it is a “Cow pasture” that is found. The made-up herd comes before those too, and never stands for them: with no answer the card counts its five cows and the two pastures, “Example: 7 matches”. The count begins with “Example:” whenever made-up cows are listed, on one line with “from Loughton station” (under 380px “from Loughton” is all that is seen of that), and nothing else says so on screen.
+Until the ways have come, or where they never do, the herds are found all the same, the made-up one first, as the camera goes there: its cows are “Grazing in the forest”, with no distance, no herd has a sign, and the camera stands at once where the walk to them ends.
+
+**The herd by the tagged tree** (owner, 30 Dec 2026: “It is strange how it goes straight into looking for a tree before you've even walked. I think maybe we should show the cows first. Maybe we need to fake the cows being in the forest. Have some fake cows in the forest. Walk to them. That's where you see the tree.”). The forest has five made-up
+cows on open grass 20 to 60 m from tag 18236 (`MADE_HERD`, `places-map/src/constants.js`), off its paths and clear of the tree and its tag, whatever the collars say. They are of the homepage only: the app has none.
+`buildCowRoutes()` writes the app's way from Loughton station to them first, so their herd comes first in `api.herds()`, is the nearest of the search and is the one the way is drawn to; its five cows are serials
+`made-0` to `made-4`, each as far as that way is long. After the search the camera goes along the way to them, by one number from 0 to 1 that the page hands over (`{ herd: true, along }`, `walked_to` in `stops.js`):
+from where the search ended to a view with the herd and the tree together in the clear part of the screen. The tree draws in to its size as the streets of its town come up, and the camera comes nearer with it, for a reader who wants no movement or has stopped it as well, so it ends in the same place whenever they come (`stood` in `stops.js`).
+On the card those that have a row are “Cow 1”, “Cow 2” and so on (`madeUp`, `story.js`), as they have no collar to be called by, and their distance is the one on their sign. No word on the card says that they are live or were reported, and the
+hidden sentence says “In this example the nearest are 1.8km from Loughton station, 21 min on foot.”, then “Others are …”, or “The longhorns’ own pasture is …” where no collar has said that they are there. The herds that were reported come after them in the count, and on the map while it is searched. From there the view of the tagged tree is a short move, with its number easy to read and the herd partly still to be seen.
+
+From the top the card is a picture, the train's line, its title, the search, what that finds and the two ways on, and nothing else.
+The picture is a painted longhorn (`stand-cows.webp`, one of the map's own) that stands whole on the card's edge, as the church does at Woodford,
+and takes no height. On a phone under 700 pixels high it goes as the camera comes to the herd, which it would stand before. The photograph (§7) is there without the 3D. The search is `aria-hidden`, and is not there without the 3D or on paper. What it
+finds is once in the card's visually hidden sentence too, as soon as it is known (above). It is not announced.
+
+**The journey from Leytonstone by Woodford to Loughton.** At Leytonstone the train waits among the buses (below). The view of Woodford has the station
+with the waiting train, the statue and the church in it, and “You” at the station. The walk to the
+statue draws itself from there along its streets, in the dashes of the other ways from a station, and as it
+comes there the camera goes near to the statue. Then it goes back out, the walk goes on to the church (for a stretch
+back along the way that it came), and the camera comes near to that (`walks` and `sights` of `woodford` in `STOPS`). The walk is the
+app's own walking route, in `assets/home/story/sights.json` (`buildSights()`), and the row and the caption of each landmark
+say how long its part takes: “18 min walk from the station”, “17 min further on”. It has gone before the
+train leaves. All of it is there at once with reduced motion and for a reader who comes with the movement stopped. Where the card has its two
+rows to be seen each is a button, which has the map show the walk as far as its landmark, and pressed again lets go of that. Each landmark grows on
+the map until it fills the room over its caption, a small card with its name and
+a fact that points at its foot, and is itself again as the camera leaves. It does so with the camera's way to it (owner, 29 Dec 2026; `grows.js` and `RISES` in
+`stops.js`): from a twentieth of that until just over half, so that it is at its full size when its caption and its stamp come and the camera, which is a little behind, is still coming to rest.
+On a phone, where the two are drawn larger from all of Woodford too, they grow over the last part of the train's ride there and are as large as they get before it stands.
+A page that turns back or on in the middle of the way takes each on from the size that it has, never quicker than in 0.45 seconds from its own size to the full one, and with reduced motion it is as
+large as it is to be at once. The large painting of the one that comes next is fetched from when the train sets off for Woodford (`shows` of `api.look`). Then
+the train leaves by itself, with the camera behind it, and takes the reader past Buckhurst Hill to Loughton. It waits there while the camera goes to the cows. No train goes anywhere by itself after that. No other train of its line comes to stand beside it
+while it waits at a station. A reader who scrolls on from Woodford, or
+presses another station, sends the train off at once, and scrolling back up, or a station
+before, brings them back with it. It goes past the stations between, as from Woodford to Loughton past Buckhurst Hill. In the middle of a ride
+it turns round where it is. Who comes from above finds the train at Leytonstone, and who
+comes from below at Loughton. Pause holds the train:
+with the landmark that is on, or on its way. While it is paused a station goes to its town
+at once. Another train that is ahead of it on its track turns back. A card
+taller than the screen has only the one screen, and goes by the clock, the stations, the
+buttons and the keys. Each of its stops begins at the head of the card (`placeOf()`), however the
+reader comes to it: with a button or a key, by itself, from below or by the address.
+
+**The line across the journey's card** (owner, 27 Dec 2026). It is the train stop's own line, stations and roundel, in the same
+place, carried on to Loughton (`layLine()` and `track()` in `story.js`, `.line` in `story.css`). It shows four stations, and three on a screen narrower than 360px, from the one that the train is at, so that the next stop is always there to press.
+The line goes along with the train: from Snaresbrook on those that are passed go off to the left and the coming ones come in at the right, until Loughton is at its end (`--place`).
+It moves as far as it takes to show a station that the keyboard comes to, too. The roundel is where the map's train is. The station that it is at is in heavier letters, and over the line is “Next stop” with the coming one, or “This stop: Loughton” at the end (not on a screen lower than 700px). Leytonstone, Woodford and Loughton
+are buttons, 44px to press, in a group called “Stations”; Buckhurst Hill is a name on it that the train goes past, and no button. The line takes no more room at one
+stop than at another. With reduced motion it changes without sliding.
+
+**The departures at Leytonstone** (owner, 28 Dec 2026; `tellTimes()` and `calls()` in `story.js`, `.board` in `story.css`). The page itself
+says “In the app, buses and trains move with Transport for London's live times.” over the counts of Tube stations, rail stations and
+bus stops. While the forest has a true answer from TfL (below) the words are “These buses and times are real, live from TfL. All except
+this train, which is just for you.”, and a board comes in the place of the counts: “Leytonstone station”, “Live” with a dot that beats, and the four that leave
+soonest (three on a phone held sideways, `--rows`), each with the roundel or the number on a red plate, where it goes to and “2 min” or, under 30 seconds, “Due”. There is a train
+and a bus among them where both run: the only one of its kind is in the last row that there is room for. The minutes count down; one that has left makes way, and the next slides in at the foot. With no bus
+in the answer the words are “These times are real, live from TfL. Only this train is made up, just for you.” Both have the same room on the card, so
+nothing on it moves as one comes for the other. The page's own words and counts are there without JavaScript, without the 3D, with
+reduced motion, on paper, with no answer, with one older than two minutes, and once the forest has given up; a count that the keyboard is at stays until
+it has gone on. TfL is asked while the train is at the station and as it draws away. Pause stops the dot, and the board stays and counts.
+A screen reader has the board as a list, and no change in it is announced. The train that is followed is the story's own, and the card says so.
+
+The names and facts are in the card's own markup as a list, so that they are
+there without JavaScript, without the 3D and with reduced motion, as two rows
+with a picture of each: of a building that has a 3D shape a picture of that shape, from its front and with nothing round it
+(`assets/home/story/sight-<id>.webp`, owner, 28 Dec 2026), so that the card and the map show the same church, and of any other its
+painting from `/data/places-map/` (Churchill's statue). The first kind is drawn by `npm run picture:places-map -- sight` with the
+map's own code (`places-map/src/portrait.js`). It has a stamp as the still pictures have, so `test/places-map-stills.test.js` fails
+once the shape is another. Where the map shows them
+itself the list is for screen readers only and the card keeps its height, but a
+reader who has stopped the movement before the map shows either has both rows on
+the card, and so has one who comes to it before the forest is there, on a screen
+at least 600px high; the caption on the map is `aria-hidden`. On a lower screen
+the card with both is taller than the screen. It then grows downwards, and its
+head stays where it is. On a phone the painting on
+the card's edge makes way for the caption. With little room that goes without how far the walk there is, and with next to none it
+has the name only. The facts:
+
+- **Sir Winston Churchill**, unveiled in 1959 with him there: Historic England, list
+  entry 1430402 (31 October 1959, “among the 5,000 strong crowd was Churchill
+  himself”). MP for Woodford 1945 to 1964: Hansard.
+- **All Saints' Church**, built in 1874: Historic England, list entry 1358005, and the
+  Victoria County History of Essex, volume 6. Churchill was born on 30 November 1874:
+  Hansard.
+
+**A town's figures** stand in cells that are as tall as what is in them. On a card
+that stops share, the finds' and the journey's, each stop is only as high as its own words (owner,
+28 Dec 2026): the card has the room of the tallest from the start, and what a lower one leaves of it is not seen (`trim()`,
+`--spare`), from the foot of a card beside the forest and from the head of one under it, whose foot stays where it is.
+The map has that room too, asked for once, with the stop. The card goes over from one height to the other as the stops change,
+never while one plays.
+
+**The app's own elements** (owner, 29 Dec 2026: “we want to use all the same ui elements we have in the app the idea is that is showing people how to use it. thats the only one to change now but that should be the rule going forward”). The
+story shows the app's own elements, taken from its source by the build, and never a drawing of its own in their place. The homepage still loads no CSS or script of the app: `scripts/build-home-story.js` (`APP_ELEMENTS`,
+`updateElements()`) takes an element's functions and all rules with its class from the app's files, word for word, with the app's values, light and dark, of the tokens that the homepage has none of its own for, and writes them between
+`app element: <name>` and `app element: end` in `story.js` and `story.css`. Nothing there is changed by hand. With `--check`, and in `test/home-story.test.js`, a homepage that is behind the app fails. The first of
+them is the visit stamp. Where it stands on a card is the story's own. The build stops where the copy would not be all of the element, or more than it: a rule, class, movement or token that would not come with it, or a rule for the app's own switch of light and dark.
+
+**Visit stamps** (owner, 28 and 29 Dec 2026). Each place that the story goes to gets the app's visit stamp (`visitStampHtml()`, `.visit-stamp`, “Visit stamp” in the design system), round, with “Visits” and the number, as the train or the
+camera comes there (`stamped()`, `stamp()`, `arrivals()`): Churchill's statue, All Saints' Church, the tagged tree and each of the eight veteran trees. A town or a station gets none (the owner, 30 Dec 2026: “Woodford shouldn't get a visitor stamp. You don't get visitor stamps for towns”).
+Woodford's name has the town's own logo beside it instead (“Could maybe have the Woodford logo next to it”): the app's badge of it (`data/icons/town-woodford-badge.png`) without a frame, as in the app, copied to `assets/home/story/town-woodford.webp`. It is the only card that is headed by a town's name. It lands as it does in the
+app, with its ripple and the number rolling in. It is always seen to land (owner, 30 Dec 2026): Churchill's statue and All Saints' Church have their caption on the map first, and the stamp comes down on that once it is up, about a second later (`titled`, `UP_MS`). Where the card alone has them, for want of room on the map, it lands on the row as the walk gets there.
+The number is how often the story has come there while the page is open. It is 1 at first, and goes up as the reader comes back later, the old number rolling out: once they have stayed at another stop meanwhile. The first stamp is there at once, and from the second visit on only a page that has stood for a moment counts, and not a stop that is scrolled past (`still`, from `stand()`). A stop that plays again, a station that is
+pressed again, a hidden tab and a train that is turned round before it has come anywhere are the same stay. Nothing is stored, and the app's own log of visits is neither read nor written.
+It is the app's 56px, beside the field with the tag's number, at the right of a landmark's row and of its caption on the map, and in a tree's box by its name, on the ground of the tree's picture.
+It lies over no words and makes no card higher: the first line under a title is let in for it, and its place is there from the start. It is there at once with reduced motion or with the
+movement stopped, and is not there without the 3D or on paper. A screen reader has the app's sentence after the place's own words, “Visited once.” or “Visited 2 times.”, and the stamp itself is hidden from it.
+“Real buses and trains”, where the train waits at Leytonstone, has none, as it tells of no place to visit (owner, 30 Dec 2026). Neither have Loughton and its cows: the app counts visits to places, veteran trees and ponds, and to no cow. Where a caption on the map has too little room, its stamp goes before any of its words do: the card has it too. With larger letters (`--larger`) all the lines of a landmark's row leave the stamp its room; at the usual size those are as they would be without it.
+
+**Stops that share a card.** A line under the tab or tile that is on fills as its
+time runs. The tab, the card's words and the signs change in the same frame, and
+the words go out sideways as the next come in, the way that the reader goes, in
+280 ms (`--motion-slow`), while the card stands still and the picture on its edge
+fades where it is (at once with reduced motion). The words are cut at the card's sides
+by themselves as they go (`slide()`): the card has no clip, which in Safari would cut
+the picture that stands on it. Large letters
+take the tabs to more lines. From a tab that is pressed the journey goes on. A card
+that is scrolled down to begins with its first stop. A page scrolled under a mouse
+that lies still does not hold the journey up, nor does a mouse left lying on the
+card. The clock (`play()` in `story.js`) runs only while something is moving,
+the story is on the screen and the 3D is up. Where only the time of a stop runs it
+looks up every 100 ms, and the lines go evenly in between.
+
+**The journey's buttons** are one set for all the stops, each 44px to press, on a
+cream pill that is always in the same place: “Previous stop”, “Pause” or “Play”, and
+“Next stop”. Where the card is under the forest it is at the top right over the
+map, and beside it at the foot right, and no name, pin or sign of the map is put
+behind it (`clear()`). It is there once the 3D is up. In the opening, where the trains,
+the cows and the trees move too, it is one round button without the line, “Pause
+movement” or “Play movement”. Where the cards are under the forest it is beside the cue
+and “Play” at the foot, so that the header and the title are clean, where the three fit
+on one line with 16px at each side, and under the header's link on a narrower screen,
+with larger letters, or where there is no room for the cue. Beside the forest it is in
+its own place at the foot right with a mouse, and beside the cue and “Play” without
+one, where the towns' names are up. On their row it goes up the page with them
+(`.in-row`, `settle()`). What is stopped there stays so at the stops. “Play”
+beside the cue sets the journey going, and the movement with it. A line round the
+middle button, 4px inside the pill all round, fills with the time until the next stop. Previous and next go by
+stage, as the arrow keys do, and the last stop has no next (`aria-disabled`, so that
+the keyboard keeps its place). Pause (WCAG 2.2.2) stops all that moves by itself, at
+every stop: the journey, the train, the camera's own way along a stop and the coin,
+and in the forest the trains, the cows and the trees (`stopped()`). The camera still
+goes where the reader goes. A stop that is come to meanwhile is at its end, with the
+tagged tree's record whole and paid. Play goes on from where it was, and a stop that
+was come to at its end plays from its beginning. Where something that is picked holds
+the journey the button says “Play”. With reduced motion nothing moves by itself, so
+there are only the buttons for the stops before and after. The arrow of “Scroll to
+explore” nods three times and rests.
+
+**What a walk earns.** One coin for each veteran tree with a tag by its route, once the
+walker has checked it, and nothing for its stops or its end: the app's own rule
+(`checkpointEarnsCoin` in `js/walks.js`, over `data/walk-checkpoints.json`), by which
+`scripts/build-home-story.js` has the trees of each walk. The `coins` in `data/walks.json` are not paid and never shown. Each
+panel has the coin with “+N” beside the walk's length, for a screen reader “N coins for its trees”
+(the app's own label for an amount without its “earn”, and what the coins are for), and “Beta” after it. The whole list of the trees is in the page under the stops: to be
+seen on paper, and on the screen for a screen reader only.
+
+**Checking a tree** (owner, 26 Dec 2026: each veteran tree that is visited is verified and pays a coin, and that is worth celebrating).
+The tagged tree and the veteran trees have the same row at the foot of the card: the check and what is said of it
+(`.check`), and “Beta” at the tagged tree (the veteran trees have that beside the walk's name). It says “Verify it”, and “Verified. 1 coin for you” once it is done. “Verified” is the app's own word. Once all eight are done it says “All 8 verified. 8 coins for you”. The row is as high all the time. Without the forest
+the veteran trees' card has one row for all of them: “Verify them, a coin for each”, which a reader with reduced motion has until the forest is there. There is one celebration (`cheer()`, `story.js`), at the tagged tree about
+2.1 seconds from the press until the coin is in the score:
+
+- the check gives as it is pressed, and its tick is drawn from the left (in the coin's place, where it is small on the coin's edge once that is won);
+- at the tagged tree, at 0.26 seconds the tree swings and stretches on a spring for 1.6 seconds (`api.cheer(i)` or `api.cheer("tag")`,
+  `places-map/src/story/cheer.js`), three leaves come loose, and its tag spins round;
+- at 0.54 the tag is the coin, which leaps out of the trunk past its place and settles, with a ring of light over the ground, one round
+  the coin, a glow, a light over its face, ten leaves and seven gold sparks that the air holds back as they sink, and a large “+1”;
+- at 1.56 it flies in a bow to the score, with three sparks behind it. The score gives, a ring goes out from it and the number rolls over.
+
+A veteran tree is seen from above, and has a smaller one (`SMALL`) of 1.2 seconds until its coin is in the score, with no “+1” of its own: the tree swings, the coin leaps out of its crown, large enough to be seen from up there, with a ring, five leaves and four
+sparks. One begins before the one before it is quite over. The check on the card is pressed for the three that are told of. The last (`FINAL`) has nothing after it: a larger coin that stands longer, twice as many leaves and sparks, and
+one after another all the other trees swing with it. The shapes, tones and beats are the app's (`js/points-hud.js`), taken over in the page's own tokens: nothing of the app is loaded. One celebration is
+36 pieces of the page at most, moves by `transform` and `opacity` only, and leaves nothing behind. What is strewn is cut off at the card's edge, so none of
+it is over the words. A reader who goes on in the middle, or stops the movement, has the coin at once. Where the 3D stops working in the middle, all that is in the air goes at once with
+it, and the plain page has its checks as they are printed. With reduced motion, or
+the movement stopped, the tick, the coin and the counted score are there from the start. What plays by itself is not announced.
+
+**The coins and the score.** What a coin is for is said once, in the tagged tree's heading, and everywhere else a coin is only an amount. The walks on the rail pay none on this page: they only say what they earn. The score is a coin and a number
+beside the journey's buttons (`.score`), at the top of a phone and at the foot of a wider screen. It is one score for the visit to the page: the
+tagged tree's coin is its first, then come those of the eight veteran trees, once each. It counts as each coin lands, and
+is there from when the first coin is on its way until the veteran trees are over: at the walks between them it stays as it is, and the last of them is still seen in it for about a second. From the filters on it is gone. It is not kept for another visit.
+A reader who has set out for another stop before the camera is at the tagged tree is paid nothing for it until they come back. A reader who goes on while a coin is in the air, or stops the movement, has it at once. With reduced motion, or with the
+movement stopped, no coin flies and the number is right at once. It is `aria-hidden`: the lists say what each walk earns.
+
+**How each walk is come to** is one line over its stops (`.walk-from`), to be seen on paper and, on the screen, for a screen reader. For one that does not set out from a station it is the walk from
+Loughton station, with the distance of the app's own routing and the time in the app's own words (`WALK_WAYS` in `scripts/build-home-story.js`): Turpin's trail, Save the forest and the Veteran tree walk. A royal hunting forest
+has “By train to Chingford station, London Overground” (`WALK_TRAINS`), with no journey time, as none is in the data. The Loughton pub trail sets out from Loughton station itself and has none.
+
+**The rail of walks** (owner, 27 Dec 2026). Each walk is a card in its own colour, as large as the room allows, with its badge, what it asks and a line that answers, its name, length, number of stops
+and coins. One is in the middle and the next peeks in from the side, so that it is plain that there are more. What it asks starts at the same height on every card, and spare room
+goes under it. Five small marks in the corner (`.walk-turns`) say which it is. The four that are only shown open nothing: the cards are the options of a list named “Walks” (`role="listbox"`), and the one in the middle is the selected one. One at the side comes to the middle when it is pressed, with its walk on the map,
+and to press the one in the middle only keeps it there. The Veteran tree walk's is the one that goes somewhere: pressed, or with Enter while it is in the middle, it takes the reader to that walk at once (`pickCard()`). A swipe, a drag with the mouse and the left and right arrow keys go one card along, not past the ends. The list has one place in the order of Tab, and its ring is on the card in the middle. A finger, a pen or a mouse button that is down on the rail holds it for as long as it is there, and lets go of it wherever it is let go. After any of these the rail stays
+where it is until “Play”, which goes on from that card with the time that is left, to the last and on to its walk. The card has one height for every walk (`--rail-high`). Its sizes go by the room in the card (container queries),
+with plain ones in front for browsers without them (Safari 15).
+
+`#chingford`, which had a stop of its own before, comes to the walks with A royal hunting forest in the middle, and the rail waits there until “Play”, which goes on from it. It is not written into the address any more.
+
+The whole of each walk stays in the page: the way there, its stops, what there is to tell of each and its trees. The Veteran tree walk has only the way there, as its trees are the next card. **On paper** all
+five walks are printed whole, with all of that. **On the screen** without the forest, without a script and with reduced motion there is no
+rail but a short list: the five one under another, each with its name, what there is to see on it, and its length, stops and coins. All
+the rest is there for a screen reader. With reduced motion over the forest on a phone, or on a screen less than 800 pixels high, what there is to see is for a screen reader too, so that the walk on the map keeps its room. With reduced motion the map has the first walk by itself with its stops, or A royal hunting forest at `#chingford`. On a phone of 664px height that is all in view. On a phone held sideways, and where the cookie banner leaves too little room while it is asked, it scrolls past whole as any taller card does.
+To a screen reader the walks card's heading is “How about a walk?”, each walk's name is a
+heading over its list, and nothing is announced as they go by.
+
+The lines are written by hand from the facts, at most 80 characters each, in
+`scripts/home-walk-lines.json`, beside the fact that each is written from. A legend is
+told as one. A fact of 80 characters or fewer needs none: it is shown as its own line,
+also when it has just changed. When a longer fact changes its line is gone from the
+page until it is written anew, and `test/home-story.test.js` names it. A pub is what the
+map has as one, and on a walk of pubs any place for food and drink that it stops at.
+
+**What changes with it.** Tiles that can show their kind become toggle buttons.
+Every box of figures has the same hairlines, whether its tiles can be pressed or
+not. The one that is pressed has a tint and a line along its foot, and only its
+kind is lit. The tree types and ages pull the camera back over the whole forest.
+What is pressed on a card that is still coming up is for its own stop: the page
+goes there first.
+Signs say
+what is where. The longhorns are placed where the cow feed (`/api/cows`) last
+reported them, or on the engine's own pastures.
+
+**A town's figures.** The filters stop gives the figures of the town that a mouse
+points at, for as long as it does, or of the one chosen from the list “Figures
+for” over the tiles, by mouse, keyboard or touch. The button goes into a town only
+when it was chosen from the list: a mouse on its way to the button has left the
+town that it pointed at. A press on the town itself goes into it as well. The
+sentence over the list counts what the tiles count. With nothing pressed it goes
+on to say how many street and park trees the town has besides, or “street, park
+and protected trees” where it has some of those too. With Nature, where they come
+after the veteran trees, they are “other trees”. The town's own
+page counts all of them as its notable trees, and they are in none of the whole
+forest's figures. A town with neither has the plain sentence. The status line says
+the same words. They are a little smaller than on the other cards, so that at
+360px they never take more than two lines, in fonts 8% wider than ours too.
+
+**The towns' names.** With a mouse, pointing at a town shows its name wherever
+the whole forest is in view, on a window of any size: in the opening, with
+nature, food and history, with a kind of tree picked, on the filters stop and at
+the sign-up. The name stays from nature to food, and goes as the camera
+leaves. With nothing to point with the names are up by themselves, so they are only in
+the opening, and only where there is room for them: all twelve from a tablet up, and on a phone those that have a clean place beside the land, seven to nine of them.
+They may stand beside the headline as well, from the header down to the cue, but never over its words (`roomForNames()`, `story.js`). A town that has no clean place near enough goes without its name (`few`),
+except Epping, which has one whatever it takes (`first`, `places-map/src/story/story.js`; owner, 31 Dec 2026: “Epping is missing a label at the start”). Where the camera is near
+there are no names, and the map does not answer to pointing.
+
+**Leaving for the map.** An ordinary left click on a link to another page starts
+a short move in: the cards fade and the page changes after 450ms (600 into a town, below), timed by the
+clock so that a stalled forest never holds the reader. Modified or middle
+clicks, links with a `target`, reduced motion and the page without 3D navigate
+at once. On the way to `/places/` or `/places/<town>/` the camera ends, as the
+page changes, on the view that the app's own 3D map begins with, in what the
+app's panel leaves clear (`lands()`): 404px on the right from 768px wide, and as
+much on the left for the whole forest where what is left between them is at least
+0.55 times as wide as the screen is high (`PLACES_MAP_FOREST_SHAPE`, `js/places-map.js`);
+below 768px 217px at the foot, or half the height and 96px for a town. The land
+is then in the same place on both pages. The engine works that view out for both
+of them (`whole`, `places-map/src/map.js`; the look `{ app: slug }`, which sees a town
+from as much lower down as the app has it raised), but the
+panel's sizes are copied from the app, so a change of those there needs one here
+(the story's tests measure them in the app). On the homepage the other towns
+still stand round the one that was chosen, and in the app it stands by itself. So
+on the way into a town the last of the homepage is the first of the app: after
+300ms, as the camera comes to its place, the town's still picture on its flat tone
+comes up over the whole forest in 280ms (`--motion-slow`, `.town-alone`), so that the
+rest of the forest falls away from the town, and the page changes after 600ms
+instead of 450. It lies where the app begins with it (`pictureBox()`), by the
+app's own numbers, which `scripts/build-home-story.js` copies from
+`js/places-town-still.js` into `assets/home/story/stills.json` (asked for again with
+the next town, whichever it is, where it did not come), and in the colours
+chosen in the app's Settings. The header fades with the cards. Where the picture is
+not here after those 300ms, or 3D view is off in the app, the page changes after
+450ms with no picture. That is so for `/places/` too: the app begins there with
+its panel and the flat land, not with the forest's picture. For any other page
+the camera only starts on its way down. Coming back from the browser's own page
+cache restores the page as it was, without the town's picture, and where no page
+comes the cards are back after six seconds. A reader who goes from the
+3D forest to `/places/` or `/places/<town>/`, by a link or by a tap on the town,
+leaves the town's slug (empty for `/places/`) in `sessionStorage` as
+`ff-from-forest`, with reduced motion too. It tells the app that this device
+draws the forest and had it on the screen, so that the app can begin with its
+own 3D map and not with the flat one. Leaving for any other page takes it away.
+Next to it `ff-from-forest-still` has the still picture that the app begins the
+town with, as JSON: `src`, its address in the app (`data/places-map/still/…`), and
+`data`, the file as a `data:` URL. The page has fetched it ahead (`pictureAhead()`);
+where it is not there yet, or storage has no room for it, there is no such key.
+
+**The one exception to “marketing never imports app code”** (owner approved):
+the homepage may use `/data/places-map/**` (the 3D forest's pictures and land
+files, and its still pictures) and `assets/home/forest-3d.js`, a bundle of its
+own made from the same source as the app's 3D map. It runs nothing under `/js/`
+or `/css/`, though the source of that bundle takes in one of the app's files (“The real buses at Leytonstone station”, below). The 3D files are never asked for with data saving, on a slow connection, with less than 4 GB of memory, without WebGL2 or
+on software drawing.
+`forest-3d.js` is built, never edited by hand.
+
+**The app's 3D shapes at the stops** (owner, 28 Dec 2026; `places-map/src/story/near.js`). The homepage has what the app
+has on a raised town, by rule from the engine's own lists and never by a list of its own: a new shape,
+platform, pub or fountain is there once the bundle is built, with nothing done for the homepage.
+
+- Loughton station and Bancroft's School, which stand over the whole forest in the app (`standsOverForest`), are their 3D shapes at every stop, and with all of the forest in view
+  the only ones. The school is the widest building there, by the owner's own scale for it, and its picture is 9 KB. With all of the forest in view both are what they are in the app
+  from there: the school is its gatehouse, whose ranges round the yard come out as the camera comes in (`detailAt`, `map.js`), and the station stands clear of its line as the app has it. The still picture
+  has the same two, so the forest waits for their pictures (19 KB, no longer than 1.5 seconds) before it takes over from that. One that is later than that, or does not come, stands as its painting until its shape is here, and is never away in between. At a stop the school is all there and the station also clears the larger waiting train. A landmark that a card tells of (`told`, from the card's own `data-sight` rows) is its shape at every stop that has it in view, whatever
+  its size there (owner, 28 Dec 2026). Its small picture is asked for before all others, before the forest has covered the still picture,
+  and on a slow connection too. Until it is there the landmark does not come up, or stays as small as it was, as a painting that then
+  changes is worse than a moment's wait. After 4 seconds, or if the picture fails, its painting is made large and stays for that stop. Any other main building is its shape at a stop where it is at least 26px tall (46px on a wide screen) from
+  where the camera comes to rest or goes by, and its painting from far off. A landmark that is told of is framed by all of its
+  shape's own ground and height.
+- A platform stands as its shape where it is at least 15px long (30px). A station has one on both sides of its line, as in the app.
+- The station that the train waits at (Leytonstone, Woodford, Loughton) stands there itself, however far off the
+  camera is. The homepage's waiting train and its tracks are drawn larger than the app's, so the building stands as much further
+  off, on its own side of the line, and never over the train (`wider`, `places-map/src/beside.js`). It may stand up to a third
+  behind a main building.
+- Some of the town's other pubs, churches and stations stand there too, as large as in the app: the largest and nearest to the
+  middle of what is clear of the card, at least 20px tall (34px), no more than 5 (8) and 150 KB (300 KB) of pictures a stop with the
+  station. Fountains cost nothing. None stands before the train, the real buses' streets, a way that is drawn on the ground, a main
+  building or a landmark that is told of. They have no names or signs. A station where the train does not wait keeps to the app's
+  rule and is left out while its line is drawn over its place.
+- A shape's angle is its own, as in the app.
+- **Half-size pictures.** The shapes' and platforms' pictures are the homepage's own copies, half as tall and wide as the app's, in
+  `assets/home/shapes/`: `python3 scripts/build_home_shapes.py` makes them from `data/places-map/shaped` and `platforms`. Run it after
+  any of those is added, changed or removed: `test/image-budget.test.js` fails when a copy is missing, left over, or made from an older
+  picture. A landmark that fills the screen has the app's full one. All of a visit's shapes, platforms and
+  other buildings come to about 470 KB on a phone and 630 KB on a wide screen (limits: 700 KB and 1.2 MB).
+- The pictures of a stop come as the page sets off for it or while the one before is read, and those of stops long gone are given back:
+  by `near.js` alone, which the map hands the ones it is done with, so that a stop come back to has its shapes at once.
+  What stands there is chosen for the room that the stop's own card leaves.
+  What comes next is the page's own order: the next card, or on the journey the next station (`next` of `api.look`), never a list here.
+  A painting turns into its shape only while the camera flies, or where it is off the screen or tiny. One that comes
+  too late, or not at all, stays as it is for that stop. A pub or church may still come up in the first 2.5 seconds. With no movement wanted
+  they are there as soon as their pictures are. But for a landmark that a card tells of, nothing of this is asked for with data saving or on a slow connection.
+
+**Made-up trains** (owner, 28 Dec 2026). Every train on the homepage's railway is a made-up one, at every
+stop: a real one could run into the one that the story follows. The page asks TfL for no train to put
+on the map. The others keep clear of the followed one (`leader` in `places-map/src/story/story.js`):
+one ahead of it that goes its way turns back, on either branch of the Central line where both run on the
+same tracks, and none comes to stand with it at a station. From the first stop that the followed train is at to the last
+(owner, 30 Dec 2026: “Too many trains at Loughton. We don't need any in the sidings, just a single train that you're on.”) it
+is the only train in the picture, the Overground's line included (no train stands in the yards, here or in the app). A train that is out of the picture is put away, one that is in it drives on out of it without a stop (from
+over the whole forest, where it is only a mark on the land, it fades), and they
+come back where nobody sees them come, or from over the whole forest by fading in. With no movement wanted they are gone at once.
+
+**The train goes cleanly through** (owner, 30 Dec 2026: “The train bursts through the tunnel slightly as it goes through.”,
+“The train's getting cut off by the tunnel.”). The homepage draws its train large, so it has no level road bridge
+(`LEVEL_BRIDGES`, `story/story.js`): there the road is the painted one and the train goes over it. Before Leytonstone the
+Overground's arches are open over the Central line (`spec-data-rendering.md`), and the followed train stops a little past the
+station's own place, clear of them.
+
+**The real buses at Leytonstone station** (owner, 28 Dec 2026). `api.station({ onBoard, good })`
+(`places-map/src/story/station.js`) gives `start()` and `stop()`. While it is started it asks TfL
+for the arrivals at the Underground station, at the station's own bus stops and at one stop 700 m to
+1.2 km down each way out, which lists a bus until it is there, puts those buses on the map, and gives the page the next departures for its board.
+Its routes are all day routes that call at the station, both ways, on the land about 2 km round it:
+`places-map/data/station-buses.json`, written by `node scripts/build-places-buses.js --station`. The
+homepage's bundle has that file in place of the app's `bus-routes.json`.
+
+- One small request for each stop, 17 in all and about 11 KB together by day, and all of them once more 30 seconds later
+  for a reader who is still there. Whole lines would be 33 KB early on a bank holiday, and more by day.
+- Only real ones: with no answer, an answer over two minutes old or no service there is no bus and
+  the board is told so (`onBoard(null)`). Nothing is asked with data saving, a slow connection, a
+  hidden page or reduced motion, and in an automated browser only where a test sets `__ffLiveBusesOn`.
+- TfL gives times, not places, so each bus is as far before its stop as it goes in that time. One
+  that has called there drives on; one that has not set out is not drawn; and one that would stand in
+  another waits a little behind it.
+- Where a street runs along the railway, which is drawn wider than life, a bus keeps beside the tracks.
+- One that is past the station is never drawn before it, however slow TfL reckons its way.
+- The camera has the land about 900 m round the station in view, and the buses come up one after
+  the other once it is nearly there.
+- For a reader who has stopped the movement they are there at once at full size and stand still, go
+  on from there with Play, and go at once when the answer is over two minutes old.
+- Beside the waiting train they keep clear of it, its platforms and the ground that it hides.
+- They are 1.8 times as large as beside other trains, so that they read as London buses on a phone.
+- The waiting train is the story's own, so the page must not call that one real.
+
+**A head start for the app.** Once the 3D is up and the reader has gone past the
+opening, `story.js` fetches the app's own 3D engine for the browser's cache, so
+that a reader who goes into a town does not wait for it there. It reads the
+release in `/js/app-cache-version.js` and fetches `/js/places-map-3d.js?v=<release>`,
+the address that the app asks for (about 390 KB compressed). It does so once,
+when the page is idle, with low priority, and not with data saving or on a
+connection that the browser calls slower than 4g. If it fails nothing is said,
+and the app fetches the engine itself. The still picture that the app begins a
+town with (40 to 60 KB, for this width and colour scheme) is fetched in the same
+way for the towns that the card on the screen links to, and for one that is pointed
+at, chosen from the list or pressed, each once and with the same limits. Neither script runs on the homepage, and
+`test/home-boundaries.test.js` allows these two in `story.js`, by name, and no
+others.
+
+### Accessibility and motion in the story
+
+Headings run h1, then an h2 per stop. Controls are at least 44px. A polite live
+line speaks only after the reader presses something, and once each to say that the page
+moves on by itself, to put the question where the reader is, and to tell where they are, with a press or
+without: “You are on the map.” as their mark comes, or how far they are from the forest (“You’re about 12 miles
+from the forest”); nothing else that goes by itself is announced. A walk that the reader goes to is announced by its name. The
+tabs of a shared card, and the stations of the train's line, are buttons with `aria-pressed` in a named group. The stops that are not on, and the lists of the walks
+that are not, are only out of sight: a screen reader reads all of them, as
+on the plain page, and keyboard focus that moves into one of them turns the card
+to it. A card that has been read is shown again while the keyboard is in it.
+With reduced motion the camera jumps between stops, each stop is at its end at
+once, the journey does not go on by itself (the tabs, tiles and badges still work), the
+coin does not fly and nothing pulses or slides.
+
+**On paper** every stop is printed whole, one under another and in the light
+colours, wherever the reader is and whatever has played: the tagged tree's whole
+number too, and the words that a phone has no room for, as a sheet of A4 is as
+narrow as one held sideways. There is neither the forest, nor a mark of where it
+was, nor the tabs and round buttons.
+
+**Motion** elsewhere stays subtle. Below the story, the cards fade up about 16px as they scroll into view, the second of a row 90ms
+after the first; `assets/home/home.js` adds the hidden state
+only when IntersectionObserver exists, so without JavaScript everything is
+simply shown. Buttons nudge up on hover (pointer devices
+only) and press down on click. `prefers-reduced-motion: reduce` turns all of it off.
+
+**Where the reader is** (owner, 26 Dec 2026). The forest can show the reader, with the
+app's own blue “You” (`places-map/src/you.js`). The answer is the app's, under its key
+(`ff-location-v1`, and the older `ff-track-v1` = `1` read as a yes), and its rules are kept (spec.md “Permissions and Consent”), so
+nobody is asked twice; no script of the app's is loaded for it.
+
+| Answer so far | What the homepage does |
+| --- | --- |
+| None | A small card at the opening's foot, where the cookie banner is, once that has been answered and the forest is up: “Show where you are on the map?”, “Your position stays on this device.”, **Not now** and **Show me**. The browser's own question follows only the press on **Show me**. A reader who sets off without an answer is asked no more on that visit, and again on the next |
+| `granted`, or the browser's permission already granted with no answer here | With no card, the position is asked for while the forest is still loading, and used as soon as that is up. Where the browser would still ask the reader itself (or does not say), only once the forest is up |
+| `declined`, or blocked in the browser | Nothing |
+
+The card makes room as the cookie banner does (`--consent-space`), so it covers neither
+the cue nor Play, and where a low screen has not the room for all of them it is not shown. It is then
+put up again only once the screen has another size, as when a phone is turned, or on the next visit. It is
+only in the opening, and never with no 3D (so not with data saving) or no location in the browser.
+“You” falls onto the map (owner, 27 Dec 2026; `places-map/src/story/drop.js`, which the app's own map has
+none of), by itself, with no scroll or press, and wakes the forest as it lands (above). Where the forest has not waited for it, it waits until that has woken up. Its place has to be in the part of the screen that is clear and the camera at
+rest, at whichever stop that is, but no longer than 1.2 seconds for a camera that only creeps or a place up to 40 pixels outside of what is clear. It plays once per opening of the page. A soft shadow gathers on the ground for
+0.3 seconds, the bubble falls onto it from above the top of the screen in 0.6, larger than it is and speeding up, and the
+landing is over 1.2 seconds later: the bubble is squashed and springs back with its point on the spot, the dot
+comes out, three blue rings run out over the land, some leaves fly up, and the trees and buildings near it are
+pushed and spring back. How large it is at the landing and how far the rings run go by the screen's shorter side. It passes
+behind the page's words and the towns' names. The word “You” is on the bubble from the start of its fall, and fades
+0.5 seconds after the landing, over 0.6: the bubble goes, and with it the stem that holds it up over whatever stands in front,
+so that only the blue dot is left. With reduced motion, or with the movement stopped, it is simply there, word and all.
+On the land “You” stands wherever the camera goes. During the search at Loughton the story has its own
+“You” at the station, and the reader's makes way for it: there is only ever one. That one drops in too, once, in under 0.7 seconds and with one ring,
+while the search is being typed, and is simply there once the way is being drawn. Further
+off than the engine puts “You” beside the land (`far` in `places-map/src/story/story.js`), and
+still in the opening, a line at its foot says “You’re about 12 miles from the forest” for 6
+seconds: to the mile under 20, then to 5, 10 and 100, and “less than a mile” under one. A refusal
+is kept as `declined`, and ends it. A position that fails or is slow is asked for again, three times in all (with 10, 20 and 30 seconds to come in),
+and one rougher than 5 km once more; one that the browser has known for up to 10 minutes will do. Nothing is shown or said of any of that.
+One place is enough for a visit. It stays in the page's memory, and is in no
+request, address, storage or analytics.
+
+**The opening** is set as the approved prototype has it. The header (the brand
+mark and name, and “The Ledger” → `/reports/`) lies over the top of the story,
+each link at least 44px high. On wide screens the words are at the left, the
+forest has the rest, and “Scroll to explore” looks like plain bold text at the foot. On
+a phone the headline is all that is seen of the words, and the forest begins
+right under it and goes down to the cue, which is a pill there.
+
+### The rest of the page, in order
+
+The page goes on below the story as if by the same hand: its cards (`.rest-card`) have the
+story's paper, corners, type, left edge and width, a picture stands on each card's edge, and
+the forest fades into the plain ground under them. They come two by two on a wide screen
+and one under another below 900px.
+
+1. **The Epping Forest Ledger**: one line on what it holds, the newest edition's date and
+   three of its items, a button to that edition and “All editions” → `/reports/`. The
+   items are read from the newest report listed at `/reports/`: its first local find, visit
+   update and event, and then second ones, so that a week without one of the three still
+   has three items. Each shows its category, title, date or status and place, and the whole
+   cell is the link. The preview ships `hidden` and is shown only once a real edition has
+   been read, so that without JavaScript, or when the edition cannot load, the card is
+   its line and its links, and the button leads to the index.
+2. **Works without a signal**: the three offline steps in a line each (open it once, let
+   the map download, walk out of range), and that fresh cattle locations need a
+   connection and offline positions may be out of date.
+3. **Good to know**: the questions, as closed `<details>` rows with a hairline between, with
+   `FAQPage` JSON-LD in the same words (§6.3). They cover signal, cost and account, the tree tags,
+   tree data, how a tree's age is estimated, corrections, cattle positions and coverage.
    The tree-data answer credits the City of London, acknowledges possible
    inaccuracies, and explains that we are working to understand and improve the
-   data and report findings back to the City of London. The visible answer and
-   JSON-LD use the same wording. It also states that Epping Forest Finds is not
-   associated with the City of London and that the City of London has not
-   confirmed it will update its own data from our updates.
-   Each question links to its own stable fragment: `#faq-offline`, `#faq-free`,
-   `#faq-tree-data`, `#faq-tree-age`, `#faq-cattle` and `#faq-coverage`. Direct links scroll to
-   the answer with breathing room above it and highlight the targeted row in
-   warm cream, including with JavaScript disabled.
-   No battery-use question. All answers stay visible (no accordion) in one
-   white rounded card, each question-and-answer pair divided by a hairline;
-   on wide screens the question sits in a left column beside its answer.
-8. **From the Ledger** — directly after the map inventory (item 2) and before sign-up, so the map content leads the page: an
-   inset editorial card matching the sign-up card's layout: responsive padding, a green left border and shadow, the “Round the forest · Every week”
-   eyebrow above a 44px newspaper icon (`assets/home/ledger.png`, same style as
-   the envelope) centred beside the heading, aligned like the sign-up card.
-   It progressively loads the newest report listed at `/reports/` and displays
-   its date and a full-width homepage adaptation of its opening summary (which
-   starts “This week's Ledger” and removes references to report content below), followed by the leading local find,
-   visit-planning update and upcoming event. Each preview shows only its
-   category, title, date/status and place; it does not duplicate the report's
-   longer descriptions. The primary button
-   links directly to that latest edition; an “All editions” link still leads to
-   `/reports/`. Without JavaScript, the primary link remains a working route to
-   the editions index and the summary is omitted rather than becoming stale. The
-   preview container ships `hidden` and is shown only once a real edition's summary
-   and stories have rendered, so a visitor without JavaScript, or one whose edition
-   cannot load, never sees the placeholder line.
-9. **Footer** — "Created and curated by AI with oversight from Simon McManus"
+   data and report findings back to the City of London. It also states that Epping Forest
+   Finds is not associated with the City of London and that the City of London has not
+   confirmed it will update its own data from our updates. No battery-use question.
+   Each question has its own stable fragment: `#faq-offline`, `#faq-free`, `#faq-tags`,
+   `#faq-tree-data`, `#faq-tree-age`, `#faq-correct`, `#faq-cattle` and `#faq-coverage`. A link
+   to one opens it, with room above it and a tint, and without JavaScript too in browsers
+   that know `::details-content`; in others the row is tinted and stays closed.
+4. **Find your way**: links to the twelve towns' pages, to `/places/`, and to every
+   `/nearby/<slug>/` page in the map's six filter groups, without counts: Cows are with Nature,
+   and Events, which the map has as a group of its own, with Locations. A category that
+   has nothing in it is `hidden`, which `scripts/sync-homepage-counts.js` sets. Every link is
+   44px high below 900px.
+5. **Footer** — "Created and curated by AI with oversight from Simon McManus"
    (linking to `simonmcmanus.com`), an "AI can make mistakes, please report
-   them here" GitHub issues link, and `/terms.html`. No separate
+   them here" GitHub issues link, and links to `/contribute` and `/terms.html`. No separate
    dataset-attribution paragraph; source explanations remain in the FAQ. The
    reports index (`scripts/generate-reports-index.js`) uses the same footer copy. Its closing note reads “The map is free for everyone. Want the weekly Ledger by email? Tick the box when you sign up below.” above a “Get updates →” link to `/#signup`.
 
 ### 5.1 Page weight and assets
-
-The walking-distance pillar uses a shaded folded map (`assets/home/distance.png`)
-and the location pillar uses the emerald-and-gold Nearby beacon
-(`assets/home/logo.png`), stored as independent homepage copies.
 
 The homepage's favicon (`assets/home/favicon.png`, oak on a rounded gold tile)
 and Apple touch icon (`assets/home/apple-touch-icon.png`, oak-on-gold) are copies of the app's icons,
 written by `scripts/generate-app-icon.py`, and `apple-mobile-web-app-title`
 names a saved homepage "Epping Forest Finds".
 
-The email, Ledger, tree-tag, FAQ and offline illustrations use transparent PNGs
+The email, Ledger, FAQ and offline illustrations use transparent PNGs
 with gentle shading and forest-green contours. “Good to know” uses a question-mark
-speech bubble (`faq.png`); “No signal? Here’s the plan” uses a phone showing a
-saved map (`offline.png`). Both sit beside their headings at 44px. The tree-tag section heading carries a
-numbered metal-tag icon based on the adjacent photograph; the photograph stays
-as the real-world example. Their masters and prompts live in
-`assets/home/icon-sources/`. The reports index reuses the Ledger PNG. The
-community section heading uses the map pin (`map-icons/pin.png`), not the
-tree-tag icon of the tree-tags section above it.
+speech bubble (`faq.png`); “Works without a signal” uses a phone showing a
+saved map (`offline.png`). They and the newspaper (`ledger.png`) stand on the edge of their cards. Their masters and prompts live in
+`assets/home/icon-sources/`. The reports index reuses the Ledger PNG.
 
 The `/contribute` explainer's two-people, register, reviewed place, tag number and
-standing-by-a-tree card icons and the homepage community section's three points (check a tree,
-add a missing tree, flag a place) use the same illustrated style. Each is a
+standing-by-a-tree card icons use the same illustrated style. Each is a
 192px transparent PNG rendered by `node scripts/render-home-icons.js` from an
 SVG master in `assets/home/icon-sources/` (then shrunk to its display size by
 `scripts/optimise_images.py`); the tag-number card reuses
-`tree-tag.png`. They sit in the existing tiles (48px on `/contribute`, 40px in
-the community panel) with the `.icon-art` class giving the artwork less padding,
-and carry empty alt text because the card or point heading already names them.
+`tree-tag.png`. They sit in the existing 48px tiles with the `.icon-art` class giving the artwork less padding,
+and carry empty alt text because the card heading already names them.
 The seven rank tiles on `/contribute` (Seedling 0, Sapling 25, Woodward 60, Warden 120,
 Verderer 250, Conservator 500, Master of the Forest 1000 coins) show the level coins
 as the app does, but from the page's own copies, `assets/home/coins/<id>.webp` (176px
@@ -413,15 +1120,49 @@ The grid is 2 columns on phones, 4 from 640px and 5 from 1000px. Badge PNGs are
 160px copies in `assets/home/badges/<id>.png`. The closing call-to-action panel is flanked
 by a coin and (from 760px) a badge. No animation is added.
 
+**What the story costs** (compressed, as a host sends it): the first paint needs
+the still picture (about 85 KB), the fonts and the styles. Until the 3D shows it is
+2.7 MB on a phone and 3.0 MB on a wide screen, of which `forest-3d.js` is 380 KB,
+the painted ground 340 or 600 KB and the twenty-six buildings 1.2 MB. The lists of
+the later stops (26 KB) and the tagged oak (189 KB) come after. Every
+picture below the opening is `loading="lazy"`, and the walk badge sheet is a
+background fetched for its stop.
+
 - Homepage CSS, JavaScript and images live together in `assets/home/`.
-  `index.html` references only that directory for local runtime assets. Brand
+  `index.html` references only that directory for local runtime assets, apart from
+  the still pictures and 3D files of the approved exception above. Brand
   and map icons are independent copies, so the homepage does not import app
   code; when the illustrated icon style changes, review and update these
   copies in the same change, preserving transparent backgrounds and readable
   small-size silhouettes.
-- The root-scoped app service worker passes `assets/home/` requests directly
-  to the browser without reading or writing app/data caches, including for
-  returning app users. Marketing releases therefore need no app cache bump.
+- **The homepage with no signal.** After one visit `/` opens offline. The
+  root-scoped service worker (`sw.js`) keeps the homepage's own files (`/`,
+  `/assets/home/**` and `/cookie-consent.js`) in a cache of their own,
+  `forest-finds-home`, never the app's, and serves them cache first (network
+  first locally and on deploy previews). Opening the homepage asks behind for
+  every saved file again, and the new set is kept aside and taken up whole the
+  next time the homepage is opened: where any one file fails to come, the saved
+  homepage stays as it was, so a page never pairs one release's HTML with
+  another's scripts. A file that the site no longer has is dropped with the set
+  (never one of the shell's). A file asked for by another page is refreshed by
+  itself. A marketing release therefore needs no app cache bump: a returning
+  visitor sees it from their second load after it. Only a real file is kept,
+  never an error, a redirect or a sign-in page.
+  - As a worker installs it saves the homepage's shell (`HOME_SHELL`); a file
+    that does not come does not fail the app's install.
+  - `assets/home/home.js` registers the worker once the page has loaded and is
+    idle, not while saving data or on a connection slower than 4G. When it is
+    ready, and again as the reader leaves, it names what the visit has loaded and
+    every picture on the page, and those are saved (`FILL_HOME`). Where the device
+    draws the 3D forest, `forest-3d.js`, the story's lists, the painted ground and
+    the towns' files are saved too (`HOME_FOREST`). The buildings of a later stop
+    are saved when first seen, so one never reached is missing with no signal.
+  - The pictures under `/data/places-map/` go in the data cache, where the app
+    finds them. Someone who has only been to the homepage is not sent the app's
+    map data by a later release.
+  - The worker installs only where `/app.html` answers as itself, so while the
+    alpha gate is on a visitor without access has nothing saved, and only
+    `app.html` is asked for.
 - Dataset counts remain a read-only checked dependency. Data changes that alter
   counts require a coordinated marketing update, not imports of app code.
 
@@ -432,10 +1173,10 @@ by a coin and (from 760px) a badge. No animation is added.
 - It must **not** link `manifest.webmanifest`. If it did, visitors would
   install the *marketing page* as a PWA instead of the app. The manifest stays
   on `app.html` only.
-- It must **not** register the service worker.
-- The hero is a preloaded, compressed local photograph — never a render blocked
-  behind JS. The display copy sits on an adjacent dark panel, so its contrast
-  does not depend on the image.
+- It registers the service worker only for the above, after the page has loaded.
+- The hero is text over the still forest picture, which is the largest paint and
+  is fetched with high priority. A quiet ground behind the headline keeps its
+  contrast independent of the picture. No photograph or 3D file is needed first.
 
 Rationale: the page competes on mobile local search, where speed is a ranking
 and conversion factor, and it is the one page that must load fast on a bad
@@ -455,7 +1196,7 @@ Local and question-shaped:
 - `epping forest paths map`, `epping forest bridleways`
 
 Each target is answered by a real section on the page. No keyword-stuffed copy:
-the FAQ and pillar sections cover these because they are the honest answers.
+the FAQ and story stops cover these because they are the honest answers.
 
 ### 6.2 On-page requirements
 
@@ -480,12 +1221,12 @@ Publisher/author is **Simon McManus**, contact `mcmanus.simon@gmail.com`.
 ### 6.4 Internal linking
 
 The homepage and the weekly ledger currently do not link to each other. They
-should: the homepage surfaces the latest reports (§5, item 6), and every
+should: the homepage surfaces the latest edition (§5), and every
 generated report links back to the homepage. This is what lifts both.
 
-The homepage also ends its `<main>` with a "Browse places" block (`.town-links`, an `<h2>` and a plain link list to the twelve
-`/places/<slug>/` hubs, the town hub), so the town pages have an inbound link from the site's strongest page. It uses
-`assets/home/home.css` only: no app CSS, script or icon. Test: `test/home-town-links.test.js`.
+The homepage's “Find your way” card (§5) links to the twelve `/places/<slug>/` pages, to `/places/` and to every
+`/nearby/<slug>/` page, so that they have an inbound link from the site's strongest page. It uses
+`assets/home/home.css` only: no app CSS, script or icon. Test: `test/home-town-links.test.js`, which makes the pages and looks for a link to each.
 
 ### 6.5 Sitemap and robots
 
@@ -1150,9 +1891,9 @@ Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-re
 
 ## 6.8 Town pages (`/places/<slug>/`)
 
-**Walk pages (`/walks/<id>/`): none.** Walks are a beta feature (owner decision: all walks behind the beta flag, none in search). The build writes no walk page (`removeStaleWalkPages` in `scripts/generate-find-pages.js` deletes any an earlier build left), no walk is in the sitemap, no generated public page links to `/walks`, and the walk content is not readable without the beta. `netlify.toml` rewrites `/walks/:id` to the app shell, where the beta guard sends a non-beta visitor to Nearby; robots.txt Disallows `/walks/` and `X-Robots-Tag: noindex` covers `/walks/*`. Tests: `test/walk-pages.test.js`, `test/netlify-toml-walks.test.js`, `test/e2e/80-walks-beta.spec.js`.
+**Walk pages (`/walks/<id>/`): none.** Walks are a beta feature (owner decision: all walks behind the beta flag, none in search). One exception, which the owner asked for on 25 December 2026: the walks stop of the homepage's story (§5) shows five walks, marked “Beta”, each with its name, length and stops, a line about each stop and its way on the 3D map, and asks the reader to join the beta to walk it. It links to no walk, and what follows still holds everywhere else. The build writes no walk page (`removeStaleWalkPages` in `scripts/generate-find-pages.js` deletes any an earlier build left), no walk is in the sitemap, no generated public page links to `/walks`, and nothing more of a walk (its facts, sources and check-ins) is readable without the beta. `netlify.toml` rewrites `/walks/:id` to the app shell, where the beta guard sends a non-beta visitor to Nearby; robots.txt Disallows `/walks/` and `X-Robots-Tag: noindex` covers `/walks/*`. Tests: `test/walk-pages.test.js`, `test/netlify-toml-walks.test.js`, `test/e2e/80-walks-beta.spec.js`.
 
-**Town Nearby page (`/places/<slug>/nearby/`).** A generated page per town (`generateTownNearbyPages`, `scripts/generate-find-pages.js`), the same renderer family as the category pages: h1 "Places in <Town>", the tab strip with Nearby current, up to 60 places nearest the centre first (no addresses), a unique title and description, a self canonical, CollectionPage JSON-LD, and an entry in the sitemap. The `netlify.toml` rewrite to `/app.html` is only the fallback when no file exists. Section headings on town pages are h2 (h1 then h2). The beta walks list (`/walks`) and the town walks tab (`/places/*/walks/`) stay in robots.txt Disallow and carry `X-Robots-Tag: noindex` (`netlify.toml`); a walk's own URL (`/walks/<id>`) is the same: app shell, Disallowed and noindex.
+**Town Nearby page (`/places/<slug>/nearby/`).** A generated page per town (`generateTownNearbyPages`, `scripts/generate-find-pages.js`), the same renderer family as the category pages: h1 "Places in <Town>", of which only the town's name is seen, in the town's own header (its icon, tagline and the back pill to the whole forest) as the live tab has it, the tab strip with Nearby current, up to 60 places nearest the centre first (no addresses), with a line after the last of them that says how many there are in all, a unique title and description, a self canonical, CollectionPage JSON-LD, and an entry in the sitemap. The `netlify.toml` rewrite to `/app.html` is only the fallback when no file exists. Section headings on town pages are h2 (h1 then h2). The beta walks list (`/walks`) and the town walks tab (`/places/*/walks/`) stay in robots.txt Disallow and carry `X-Robots-Tag: noindex` (`netlify.toml`); a walk's own URL (`/walks/<id>`) is the same: app shell, Disallowed and noindex.
 
 Every v1 town in `data/towns.json` has public address kinds, all of them the **app page itself** (the real
 `app.html`, like `/nearby/<slug>/` and `/find/<slug>/`): the hub `/places/<slug>/`, a category page
@@ -1171,49 +1912,51 @@ shared `js/towns.js` in a browser context), `test/e2e/64-town-category-pages.spe
 static one, breadcrumb, sub-filter chip, empty state) and `test/town-hub-pages.test.js` (the hub is the app page, head tags, in-app links, the sitemap list) and the `snapshot: town-hub-loughton`
 Playwright test in `test/e2e/31-public-snapshots.spec.js` (the booted town hub, Loughton).
 
-## 7. The hero image
+## 7. The longhorn photograph
 
-The supplied photograph of GPS-collared English Longhorns is used as the hero
-image and as a separately cropped social card. The collar is the detail that
-makes the live-cattle feature possible and tells the product's best story
-without a caption.
+The supplied photograph of GPS-collared English Longhorns is shown in the
+longhorns stop and separately cropped as the social card. The collar is the
+detail that makes the live-cattle feature possible and tells the product's best
+story without a caption.
 
 Requirements:
 
-- Beside the hero text, never competing with it: the headline sits on the
-  forest-green panel and meets contrast requirements independently of the
-  photograph.
-- Readable at 320px wide (single column, phone) and at full desktop hero width.
-- Served in a modern format at a sensible size. This page competes on mobile
-  local search, so the hero must not be the reason it loads slowly.
-- Not blocked behind JavaScript — it is part of the page, not an enhancement.
+- Readable at 320px wide (16:9 crop, without the 3D) and as the banner of the card on a wide screen (5:2, or 3:1 under 800 pixels high), with all of the face and the collar in it.
+- Served as responsive WebP (480 to 1600px, `srcset`/`sizes`) with the JPEG
+  fallback, loaded lazily: it is well below the first screen.
+- Part of the static page, not added by JavaScript.
 - A 1200×630 crop of the same image serves as the social card (section 10), so
   the composition needs to survive that aspect ratio with copy beside it.
 - Meaningful `alt` text describing the animal, not the file.
 
-The 1600×1200 hero JPEG and 1200×630 social JPEG live in `assets/home/`. The
-hero is preloaded and neither image is blocked behind JavaScript.
+The 1600×1200 JPEG and 1200×630 social JPEG live in `assets/home/`. The hero's
+own picture is the forest still (§5).
 
 ## 8. The call to action
 
-The CTA is **one swappable element**, not a theme running through the copy.
-Launch must be a configuration change, not a rewrite.
+The map is open to everyone. The hero has no button at all (owner's decision,
+25 Dec 2026): the Ledger is in the header, and the sign-up at the end of the
+story (`#signup`). Every later stop has a button into the map, and the
+story ends with “No need to wait for the map”, “It’s free, and open to everyone
+today.” and “Open the map” → `/nearby`, and under that a small link for whoever
+has seen a mistake, “Notice something wrong with the map?” → `/feedback`.
 
-The map is open to everyone, so the homepage shows the open state:
+No marketing page describes the app as invite-only, on trial or closed. The
+waiting list is for the beta of what is coming (walks, coins for verifying trees),
+not for the map.
 
-| CTA | Supporting line |
-| --- | --- |
-| Open the map → `/nearby` | "Free to use, with no account needed. Want the weekly Ledger by email? Tick the box when you sign up below." (“sign up below” links to `#signup`.) |
-
-No marketing page describes the map as invite-only or on trial: the only mention of a beta is the sign-up form's waiting list.
-The signup heading is “Join the beta waiting list”, the submit button
-is “Join the waiting list”, with no introduction between the heading and the form. An unchecked box, “Receive weekly
-forest updates in the meantime”, adds the Ledger list (section 9).
-The confirmation heading is “You’re signed up”; with the box ticked it says “You’re on the list, and you’ll get the weekly Epping Forest Ledger too.”; otherwise it says “You’re on the list. We’ll be in touch soon.”
+**Sign-up copy.** The heading is “Join the beta waiting list”. Two points under it say
+what the beta has: how many walks there are to explore, and coins for verifying trees. The form follows
+with no introduction, and its button is “Join the waiting list”. A box that is not ticked,
+“I’d also like to receive weekly ledger updates about the forest”, adds the Ledger list (section 9); nothing
+else on the page says that signing up brings the Ledger. The confirmation heading is “You’re signed up”; with
+the box ticked it says “You’re on the list, and you’ll get the weekly Epping Forest Ledger too.”; otherwise it
+says “You’re on the list. We’ll be in touch soon.”
+On the dark green card the box is a row of its own under the consent line, 44px high over the
+whole width, and the tick is in the card's gold. The example's link has 44px to press as well.
 
 **Cookie banner on the homepage.** Its text says “To see how people use this website. If you accept, the map will still ask you separately.” The app asks one combined usage-analytics question (`terms.html` §8): a homepage Decline carries over (`js/tracker.js` honours it, so the app's analytics stay off), but a homepage Accept covers the website only and the map asks its own question. On phones (max-width 480px) the banner is compact (no logo,
-side-by-side buttons at least 44px tall and 12px apart, `role="region"` with focus handled as in §8) so the hero's “Open the map” button is visible above it on first load. The consent statement retains
-the same mailing scope. The hero headline's cap on desktop is 3.4rem (base h1 is 4rem), set by `.hero:not(.page-hero) h1` in `assets/home/home.css`, so the hero CTA stays above the first-visit banner.
+side-by-side buttons at least 44px tall and 12px apart, `role="region"` with focus handled as in §12) so the hero's headline and the forest stay visible above it on first load.
 
 ## 9. Mailing list
 
@@ -1406,14 +2149,20 @@ The homepage uses the Ledger's editorial palette and typography:
 | `--muted` | `#52514e` | Secondary text, captions |
 | `--line` | `#ded9c6` | Rules, card borders, form fields |
 | `--tree` | `#2e6b44` | Primary CTA, links |
-| `--tree-deep` | `#1d4a2f` | Hero panel |
+| `--tree-deep` | `#1d4a2f` | Emphasised figures, the Beta label |
 | `--bark` | `#9c6b34` | Offline-step accent |
+
+The story's own colours are the `--story-*` tokens (cards, cells, sky, rail,
+plaque) and the `--join-*` tokens (the waiting-list panel) at the top of
+`assets/home/story.css`, each light value with its dark one. In the dark scheme
+the still picture is the night one, and a change of scheme while the page is open
+reaches the still and the 3D forest.
 
 **Dark scheme.** The homepage (`/` only, `<html class="home">`) follows the visitor's
 `prefers-color-scheme` in CSS alone, with no script and no toggle: a dark token set in
 `assets/home/home.css` replaces the page, card, text, line and accent colours, sets
 `color-scheme: dark` for form controls and scrollbars, and restyles the first-visit cookie
-banner to match. Green still marks actions and links, gold the sign-up card and focus on
+banner to match. Green still marks actions and links, gold the waiting-list button and focus on
 dark panels, bark the access notes. Text is at least 4.5:1 and the email field's edge at
 least 3:1. Screen only, so printing stays light. The other public pages that share the
 stylesheet (`/contribute`, the reports) stay light.
@@ -1435,11 +2184,9 @@ still never imports app CSS or JS; the Roboto Slab file is a separate copy of th
 app's. The weekly Ledger reports, their `/reports` index and the community tree report use the
 same self-hosted files (see `spec/spec-weekly-report.md`, "Fonts").
 
-No new colours beyond the dark-scheme token set. If the design appears to need one, the answer is a different
-weight or opacity of an existing token. Known exceptions, kept until a palette
-decision retires them: the cream FAQ target highlight and sign-up card, the
-Ledger's amber and brown type labels, and the `/contribute` rank tiles. No
-existing token is close enough to substitute for them.
+No new colours beyond the dark-scheme, story and join token sets. If the design appears to need one, the answer is a different
+weight or opacity of an existing token. The one known exception, kept until a palette
+decision retires it: the `/contribute` rank tiles.
 
 ## 12. Testing
 
@@ -1450,7 +2197,9 @@ Per the project's completion checklist:
 - **Boundary checks** — `test/home-boundaries.test.js` verifies that marketing
   assets bypass app caches and the app entry point does not import marketing
   assets. Homepage browser tests verify local assets load only from
-  `assets/home/`, with no requests for app code or data, on desktop and mobile.
+  `assets/home/`, with no requests for app code or data, on desktop and mobile
+  (the exceptions are §5's: `/data/places-map/**`, and the two files that the
+  story fetches ahead for the app, which its own spec watches).
   Parallel worktrees select different local ports via `PLAYWRIGHT_BASE_URL`;
   each test run starts its own server and refuses an already occupied port.
 - **E2E** — a spec covering: the homepage renders its copy with JavaScript
@@ -1458,24 +2207,27 @@ Per the project's completion checklist:
   form with a focused "You’re signed up" panel (no inbox guidance) in both
   motion modes; sending blocks duplicate
   requests and failures preserve the form for retry;
-  the honeypot rejects silently; the CTA opens the map.
+  the honeypot rejects silently; the map links open the map.
+  `test/e2e/18-homepage-story.spec.js` covers the story: the stops without
+  JavaScript, the still picture, the beats and what plays there, the turns, the
+  tiles, the walks and the links.
+- **Story data** — `test/home-story.test.js` (§4).
 - **Screenshot** — `test/e2e/31-public-snapshots.spec.js` covers the homepage on
   desktop and mobile, while `test/e2e/32-public-nojs-snapshots.spec.js` covers
-  its desktop no-JavaScript render. `18-homepage.spec.js` adds `snapshot: homepage hero with access links` and `29-cookie-consent.spec.js` adds `snapshot: homepage hero on first visit with cookie banner`. The sign-up success panel has its own
-  `snapshot: homepage sign-up, beta waiting list confirmation` test in
-  `test/e2e/18-homepage.spec.js`. Baselines live in the flat
+  its desktop no-JavaScript render. The story spec has a `snapshot:` for each stop and for the cards that stops share with the 3D, `18-homepage.spec.js` adds `snapshot: homepage hero with access links` and `29-cookie-consent.spec.js` adds `snapshot: homepage hero on first visit with cookie banner`. The sign-up success panel has its own
+  `snapshot: homepage sign-up, beta waiting list confirmation` test in `test/e2e/18-homepage.spec.js`. Baselines live in the flat
   `test/e2e/__screenshots__/` directory and are generated by the Linux CI
   visual-snapshot job.
 - **Sitemap** — `test/sitemap.test.js` updated for the five screen paths'
   disallow.
 - **Focus rings** — keyboard focus draws an opaque 3px ring at least 3:1 against what it sits on: the ink
-  colour on the light page and footer, gold inside the dark green hero and call-to-action panel.
+  colour on the light page and footer, gold inside the dark green waiting-list and call-to-action panels.
 - **Accessibility** — a "Skip to content" link is the first focusable element
   in `<body>`, hidden off-screen until focused and jumping to `<main id="main"
   tabindex="-1">` so keyboard users can bypass the header. Heading order runs
-  h1 → h2 (section headings) → h3 (inventory grid items) with no level
-  skipped. Body text colours (`--muted` on `--paper`, and the hero's light
-  green on `--tree-deep`) meet WCAG AA contrast (~7:1). The sign-up honeypot
+  h1 → h2 (section headings) → h3 (the Ledger's items, the groups of “Find your way”) with no level
+  skipped. Body text colours (`--muted` on `--paper`, and the light
+  green on the waiting-list panel) meet WCAG AA contrast (~7:1). The sign-up honeypot
   field carries `tabindex="-1"` so it is not keyboard-reachable despite being
   visually and semantically hidden.
   The cookie banner the homepage shows on a first visit (`/cookie-consent.js`;
@@ -1499,8 +2251,8 @@ anything that depends on the gate's state must be exercised through
   [spec-native.md](spec-native.md) actually ship.
 
 
-## Community checks: homepage section and explainer
+## Community checks: the homepage and the explainer
 
-- **Homepage section** (`#community`, "Help keep the map right"): sits directly after the tree-tags section (`#find-trees`) and before the offline section. A short lead, three points (check a tree, add a missing tree, flag a place), and a closing paragraph saying the City of London's register stays the record, that enough agreement marks a tree as questioned, that findings are passed to the City of London, and that points are earned. One call to action to `/contribute`. No counts, no claims about timing beyond what the explainer says.
-- **FAQ**: an extra "Can I correct something that's wrong?" item (`#faq-correct`, between the free and cattle items) with matching JSON-LD wording and a link to the explainer.
+- **Homepage**: the question below and the footer's “Help keep the map right”, both linking to `/contribute`.
+- **FAQ**: a "Can I correct something that's wrong?" question (`#faq-correct`) with matching JSON-LD wording and a link to the explainer.
 - **Explainer** `/contribute` (`contribute/index.html`): a static public page, linked from the homepage and from the Community screen's "How it works" link. It covers the short version, checking a tree, adding a missing tree (tag number and an accurate close location are required), checking a place (a person reviews every change), what happens to reports (daily comparison, the City of London export), points and ranks, and privacy. Marketing surface: independent styles, no app imports. Listed in the sitemap. It must be updated whenever the community rules in `spec-community.md` change.

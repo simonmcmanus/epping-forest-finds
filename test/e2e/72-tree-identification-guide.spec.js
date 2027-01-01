@@ -1519,8 +1519,7 @@ test.describe("How to identify card", () => {
       const x = r.x + r.width / 2; const y = (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight)) / 2;
       const probe = document.createElement("div");
       probe.id = "fingerProbe";
-      const box = window.__scroller.closest(".inspector").getBoundingClientRect(); // the sheet's backdrop-filter is the fixed box's containing block
-      probe.style.cssText = `position:fixed;left:${x - 10 - box.x}px;top:${y - 10 - box.y}px;width:20px;height:20px;z-index:99`;
+      probe.style.cssText = `position:fixed;left:${x - 10}px;top:${y - 10}px;width:20px;height:20px;z-index:99`;
       window.__scroller.appendChild(probe);
       const hit = document.elementFromPoint(x, y);
       // The second finger rests on its own inert square above the scroller: a bare touch on the page there is a tap that can close the

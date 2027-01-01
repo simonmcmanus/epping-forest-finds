@@ -1,11 +1,11 @@
 // @ts-check
-// Contrast audit, light and dark (functional, not a snapshot). Per theme it visits the key app screens once each and
+// Contrast audit, light and dark (functional, not a snapshot). Per theme it visits the key app screens and the homepage once each and
 // checks every visible text node against the background it really sits on (see contrast-audit.js for how that is
 // resolved): 4.5:1 for normal text, 3:1 for large text. It also checks the state indicators that carry meaning without
 // text (selected vs unselected nav tab and Appearance segment, focus ring vs fill) at 3:1, and the map canvas palette
 // (labels 4.5:1, information lines 3:1) against each palette's ground gradient.
 const { test, expect } = require("@playwright/test");
-const { setup, openMapSetup, openNearby, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, waitForUiToSettle } = require("./helpers");
+const { goNearbyOpen, setup, openMapSetup, openNearby, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, waitForUiToSettle } = require("./helpers");
 const { auditPageContrast, contrastOver, parseColour } = require("./contrast-audit");
 
 /**
@@ -102,6 +102,17 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
         expect(real, `${theme} / ${screen}: text below its minimum contrast`).toEqual([]);
       });
     }
+
+    // The public homepage's story: every stop's card over its own ground, and the sections below it.
+    test(`${theme}: the homepage and its story cards`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      await page.goto("/");
+      await expect(page.locator(".story .stop-card").first()).toBeVisible();
+      const { failures, judged, skipped } = await auditPageContrast(page, { theme });
+      test.info().annotations.push({ type: "judged", description: String(judged) }, { type: "skipped", description: JSON.stringify(skipped) });
+      expect(judged, "the audit judged the story's text").toBeGreaterThan(150);
+      expect(failures, `${theme} / homepage: text below its minimum contrast`).toEqual([]);
+    });
 
     test.describe(`${theme}: first visit`, () => {
       test.use({ storageState: { cookies: [], origins: [] } });
@@ -332,7 +343,7 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
       // The audit's nav highlight guard: text on the selected tab is credited to the highlight only when it is really under it.
       const aligned = await auditPageContrast(page, { theme: "dark" });
       expect(aligned.failures.filter((l) => l.startsWith("nav highlight")), "the highlight sits under the selected tab").toEqual([]);
-      await page.locator("#nearbyToggle").click();
+      await goNearbyOpen(page);
       await expect(page.locator("#nearbyToggle")).toHaveClass(/screen-active/);
       await waitForUiToSettle(page);
       // Opening a place enables Back, the fifth control in the bar.

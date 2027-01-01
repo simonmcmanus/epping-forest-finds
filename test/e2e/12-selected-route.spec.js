@@ -707,6 +707,7 @@ test.describe("Selected route line follows the road/path network", () => {
         ];
         state.selected = { type: "tree", item };
         state.selectedRouteCache = {
+          graph: state.routingGraph,
           target: item, fromLatitude: state.userLocation.latitude, fromLongitude: state.userLocation.longitude,
           tail, routed: true,
         };

@@ -493,7 +493,10 @@ function walkMapPreviewSvg(walk, backdrop, project) {
   // elements in the page, which is what made opening it slow. Same fills and strokes, so the card looks the same.
   const merged = (cls, list, close, attrs = "") => (list.length ? `<path class="${cls}"${attrs} d="${list.map((line) => pathOf(line, close)).join("")}"${close ? "" : ' fill="none"'}/>` : "");
   back += merged("walk-map-forest", limit((b.forest || []).filter(overlaps), 40), true);
-  back += merged("walk-map-water", limit((b.water || []).filter(overlaps), 40), true);
+  // A lake with islands is a drawing of its own, so that they are cut out of it and of no other water.
+  const water = limit((b.water || []).filter(overlaps), 40);
+  back += merged("walk-map-water", water.filter((ring) => !ring.holes), true);
+  for (const ring of water.filter((r) => r.holes)) back += merged("walk-map-water", [ring, ...ring.holes], true, ' fill-rule="evenodd"');
   back += merged("walk-map-stream", limit((b.waterLines || []).filter(overlaps), 40), false);
   back += merged("walk-map-path", limit((b.paths || []).filter(overlaps), 120), false);
   const roadsByWidth = new Map();
@@ -1188,10 +1191,9 @@ function walkStopTravelMarkup(metres, escape) {
   const minutes = metres / (5000 / 60);
   const time = minutes < 1 ? "< 1 min" : minutes < 60 ? `${Math.round(minutes)} min` : `${Math.floor(minutes / 60)}h ${Math.round(minutes % 60)}min`;
   const icon = typeof appIconHtml === "function" ? appIconHtml("walking-large", "app-icon walk-icon") : "";
-  // Off the map, the place screen's "Too far to walk" chip (walkTooFarHtml, js/inspector.js) stands in for hours of walking.
-  const tooFar = typeof visitorOffMap === "function" && visitorOffMap();
-  const values = tooFar ? "Too far to walk" : `${escape(distance)} \u00b7 ${escape(time)}`;
-  return `<span class="walk-chip walk-chip--ready walk-travel${tooFar ? " walk-chip--no-route" : ""}"><span class="walk-chip-values">${values}</span> ${icon}</span>`;
+  // Too far to walk, the place screen's crossed-out walker (walkTooFarHtml, js/inspector.js) stands in for hours of walking.
+  if (typeof tooFarToWalk === "function" && tooFarToWalk()) return walkTooFarHtml().replace("walk-chip--far", "walk-chip--far walk-travel");
+  return `<span class="walk-chip walk-chip--ready walk-travel"><span class="walk-chip-values">${escape(distance)} \u00b7 ${escape(time)}</span> ${icon}</span>`;
 }
 
 /** What else a stop's data says: its address, then its source links (https only), each only when the data has it. */

@@ -369,22 +369,31 @@ const ready = async (page) => {
 
 test("the map is not shaded outside the walking distance, however small that distance is", async ({ page }) => {
   await ready(page);
-  // Mean brightness of the map canvas as drawn with a 1 minute and then a 60 minute walking distance, same camera.
-  const brightness = (minutes) => page.evaluate((value) => {
-    state.walkingDistanceMinutes = value;
-    draw();
-    const canvas = els.canvas;
-    const copy = Object.assign(document.createElement("canvas"), { width: 100, height: 100 });
-    const ctx = copy.getContext("2d");
-    ctx.drawImage(canvas, 0, 0, 100, 100);
-    const data = ctx.getImageData(0, 0, 100, 100).data;
-    let sum = 0;
-    for (let i = 0; i < data.length; i += 4) sum += data[i] + data[i + 1] + data[i + 2];
-    return sum / 30000;
-  }, minutes);
-  const small = await brightness(1);
-  const large = await brightness(60);
-  expect(Math.abs(small - large) / large).toBeLessThan(0.04);
+  // The ground alone, drawn with a 1 minute and then a 60 minute walking distance, same camera. The distance changes which
+  // pins and groups show, each group with a faint patch under it, so those are left out of both drawings.
+  const { differing, mean, colours } = await page.evaluate(() => {
+    window.drawMapMarkers = () => {};
+    const ground = (minutes) => {
+      state.walkingDistanceMinutes = minutes;
+      draw();
+      return els.canvas.getContext("2d").getImageData(0, 0, els.canvas.width, els.canvas.height).data;
+    };
+    const small = ground(1);
+    const large = ground(60);
+    let count = 0, sum = 0;
+    const seen = new Set();
+    for (let i = 0; i < small.length; i += 4) {
+      const by = Math.abs(small[i] + small[i + 1] + small[i + 2] - large[i] - large[i + 1] - large[i + 2]) / 3;
+      if (by > 2) count += 1;
+      sum += by;
+      if (small[i + 3] === 255) seen.add((small[i] << 16) | (small[i + 1] << 8) | small[i + 2]);
+    }
+    return { differing: count / (small.length / 4), mean: sum / (small.length / 4), colours: seen.size };
+  });
+  // Two blank canvases would also match.
+  expect(colours, "colours of opaque ground drawn").toBeGreaterThan(8);
+  expect(differing, "share of the ground that changes with the walking distance").toBeLessThan(0.02);
+  expect(mean, "mean change in the ground's brightness, of 255").toBeLessThan(0.5);
 });
 
 test("a tap on empty map moves nothing, and a long press there moves the browse spot", async ({ page }) => {
@@ -442,7 +451,9 @@ test("a double tap drag the browser takes away ends, and the pins come back", as
   await ready(page);
   const spot = await emptySpot(page);
   await touch(page, [...tapSteps(spot.x, spot.y), ["pointerdown", 1, spot.x, spot.y],
-    ["pointermove", 1, spot.x, spot.y + 12], ["pointermove", 1, spot.x, spot.y + 120], ["lostpointercapture", 1, spot.x, spot.y + 120]]);
+    ["pointermove", 1, spot.x, spot.y + 12], ["pointermove", 1, spot.x, spot.y + 120]]);
+  expect(await page.evaluate(() => markerGroupingPaused()), "paused while the finger drags").toBe(true);
+  await touch(page, [["lostpointercapture", 1, spot.x, spot.y + 120]]);
   await expect.poll(() => page.evaluate(() => markerGroupingPaused())).toBe(false);
 });
 
@@ -485,6 +496,51 @@ test("following a route, the pointer button stays on the map", async ({ page }) 
   await settled(page);
   await expect(pointer(page)).toBeVisible();
   await expect(pointer(page)).toHaveAttribute("aria-pressed", "true");
+});
+
+// Which corner it takes is worked out from the whole route and the page's layout, too much to do in every frame.
+test("while a route is followed, the pointer button's corner is chosen a few times a second and ends clear of the route", async ({ page }) => {
+  await openNearby(page, { headingUp: true });
+  await page.locator(".nearest-item").first().click();
+  await page.waitForFunction(() => selectedCompassTarget() && state.routingGraphReady);
+  await settled(page);
+  await expect(pointer(page)).toBeVisible();
+  // The button starts in its own corner with the route run under it, so there is a corner to choose.
+  const under = await page.evaluate(() => {
+    const button = els.recentreMapButton;
+    button.classList.remove("is-other-side");
+    const box = button.getBoundingClientRect();
+    const stage = els.mapStage.getBoundingClientRect();
+    const middle = { x: box.left - stage.left + box.width / 2, y: box.top - stage.top + box.height / 2 };
+    const way = selectedRoutePoints(selectedCompassTarget()).map(worldToScreen);
+    const half = way[Math.floor(way.length / 2)];
+    state.viewport.tx += middle.x * pixelRatio() - half.x;
+    state.viewport.ty += middle.y * pixelRatio() - half.y;
+    return routeDrawnUnder({ left: middle.x - 2, right: middle.x + 2, top: middle.y - 2, bottom: middle.y + 2 });
+  });
+  expect(under, "the route runs under the button").toBe(true);
+  const run = await page.evaluate(async () => {
+    const choose = window.routeDrawnUnder;
+    let looks = 0;
+    window.routeDrawnUnder = (box) => { looks += 1; return choose(box); };
+    const startedAt = performance.now();
+    for (let frame = 0; frame < 90; frame += 1) {
+      state.viewport.tx += frame % 2 ? 1 : -1;
+      requestDraw();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    const seconds = (performance.now() - startedAt) / 1000;
+    window.routeDrawnUnder = choose;
+    return { looks, seconds };
+  });
+  expect(run.looks, "a corner is looked at").toBeGreaterThan(0);
+  // At most two corners looked at, four times a second.
+  expect(run.looks).toBeLessThanOrEqual(Math.ceil(run.seconds * 4 + 1) * 2);
+  await expect.poll(() => page.evaluate(() => {
+    const box = els.recentreMapButton.getBoundingClientRect();
+    const stage = els.mapStage.getBoundingClientRect();
+    return routeDrawnUnder({ left: box.left - stage.left, right: box.right - stage.left, top: box.top - stage.top, bottom: box.bottom - stage.top });
+  })).toBe(false);
 });
 
 for (const [name, open, pill] of [

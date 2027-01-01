@@ -183,6 +183,16 @@ let walksFeatureChanged = null;
 // Likewise for the towns: the town notice's Retry (js/app.js).
 let retryTownsNow = null;
 
+// Set while the flat map's big files (paths, roads, water and nature, buildings) are held back, because the screen is the
+// plain 3D forest of Places, which reads none of them (placesMapWantsLayers, js/places-map.js, releases them).
+let releaseHeldLayers = null;
+function flatLayersHeld() { return releaseHeldLayers !== null; }
+function releaseFlatLayers() {
+  const release = releaseHeldLayers;
+  releaseHeldLayers = null;
+  if (release) release();
+}
+
 // What failed to download, so Nearby says so (with Retry) instead of claiming there is nothing around.
 // `trees` is "some" when tree chunks are missing and "all" when none arrived.
 const mapDataMissing = { places: false, trees: "", retrying: false };
@@ -244,7 +254,11 @@ function shareWithDataCache(url, response, wasControlled) {
 // started then would find those files missing and download them all again
 // (requestBackgroundDataSync in js/nav.js waits on this).
 async function mapDataHandOverSettled() {
-  await initialMapDownloads.catch(() => {});
+  // Held layers that are released meanwhile (releaseFlatLayers) are waited for too.
+  for (let seen; seen !== initialMapDownloads;) {
+    seen = initialMapDownloads;
+    await seen.catch(() => {});
+  }
   while (pendingDataHandOvers.size) await Promise.allSettled([...pendingDataHandOvers]);
 }
 
@@ -405,6 +419,9 @@ async function loadMapData() {
   setLoadStep("forest", "loading");
 
   const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  // On Places the 3D forest goes first (placesMapWoken, js/places-map.js; some seconds at most): the trees, paths and roads are
+  // three times as large as all that it begins on, and nothing on that screen shows them. Anywhere else this waits for nothing.
+  const forestFirst = () => (typeof placesMapWoken === "function" ? placesMapWoken() : null);
 
   const loadJson = loadJsonWithin;
 
@@ -418,6 +435,7 @@ async function loadMapData() {
     const index = await loadJson(indexUrl, timeoutMs);
     const chunks = Array.isArray(index && index.chunks) ? index.chunks : [];
     if (chunks.length === 0) throw new Error("Tree chunk index empty");
+    await forestFirst();
 
     const results = new Array(chunks.length);
     const maxConcurrent = Math.min(6, chunks.length);
@@ -530,7 +548,6 @@ async function loadMapData() {
     settleTownArrival();
     // A visitor inside a town is not far from the forest, however far its land is.
     if (typeof settleFarFromForestForTowns === "function") settleFarFromForestForTowns();
-    if (doc && state.farTownPending && typeof openNearestTownWhenFar === "function") openNearestTownWhenFar();
     if (doc && typeof openTownsPageMap === "function") openTownsPageMap();
     if (typeof syncTownTabsStrip === "function") syncTownTabsStrip(); // a generated town page's strip, drawn without the beta's Walks tab
     notifyInteractiveDataChange();
@@ -916,20 +933,26 @@ async function loadMapData() {
   const launchHash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
   const launchNeeds = (...keys) => keys.some((key) => launchHash.has(key));
   const launchIsCategoryLanding = /^\/(nearby|places)\/[^/]/.test(window.location.pathname);
+  // /places/ in 3D: the flat map's big files wait until something needs them. Not in the app, whose files are on the phone
+  // and whose Siri and Spotlight index is made from them. An address with a hash may name something in one of them.
+  const holdLayers = /^\/places\/?$/.test(window.location.pathname) && !window.location.hash && !Native.isNative
+    && typeof placesMapShows === "function" && placesMapShows();
+  const layersWanted = holdLayers ? new Promise((resolve) => { releaseHeldLayers = resolve; }) : Promise.resolve();
   const idleThen = (timeoutMs) => new Promise((resolve) => {
     if (typeof requestIdleCallback === "function") requestIdleCallback(() => resolve(), { timeout: timeoutMs });
     else setTimeout(resolve, Math.min(timeoutMs, 1000)); // Safari/iOS has no requestIdleCallback: keep the staggering
   });
   // A stalled places file must not hold paths and roads back for its whole 60 s bound.
   const placesSettledOrWaited = Promise.race([placesPromise.catch(() => null), delay(8000)]);
-  const pathsAndRoadsTurn = launchIsCategoryLanding || launchNeeds("path", "road")
+  const pathsAndRoadsTurn = holdLayers ? layersWanted : launchIsCategoryLanding || launchNeeds("path", "road")
     ? Promise.resolve()
-    : placesSettledOrWaited.then(() => idleThen(500));
+    : placesSettledOrWaited.then(forestFirst).then(() => idleThen(500));
 
   // The full place sources are fetched (for the offline cache) and checked against the boot file once the browser is
   // idle after the places are in. A mismatch rebuilds the places from the sources, as before the boot file existed.
   // Part of initialMapDownloads (below): SYNC_DATA must not start before this page has fetched and handed over the landmark files.
   const bootVerifiedPromise = placesPromise
+    .then(forestFirst)
     .then(() => (bootPlaces ? idleThen(1000).then(() => bootPlacesAreCurrent(bootPlaces)) : true))
     .then((current) => {
       if (current) return null;
@@ -968,21 +991,7 @@ async function loadMapData() {
     });
   };
 
-  const pathsPromise = pathsAndRoadsTurn.then(() => fetchMapData(PATHS_URL))
-    .then(async (r) => {
-      if (!r.ok) throw new Error(`Paths data HTTP ${r.status}`);
-      const data = await r.json();
-      state.paths = clipLineItemsToMapReach((data.features || []).map(toPathFeature).filter(Boolean));
-      setLoadStep("paths", "done", state.paths.length);
-      notifyInteractiveDataChange();
-      return data;
-    })
-    .catch(() => {
-      setLoadStep("paths", "error");
-      // Search's "Still loading paths and roads" note and a walking route "being worked out" read this step: redraw them.
-      notifyInteractiveDataChange();
-      return { features: [] };
-    });
+  const pathsPromise = pathsAndRoadsTurn.then(() => loadWalkLayer("paths")).then(retryWalkLayersIfMissing);
 
   // The tiny forest silhouette the places overview fills in place of the detailed layers (scripts/generate-forest-outline.js).
   fetchMapData(FOREST_OUTLINE_URL)
@@ -1003,56 +1012,19 @@ async function loadMapData() {
     })
     .catch(() => {});
 
-  const roadsPromise = pathsAndRoadsTurn.then(() => loadJson(ROADS_URL, 90000))
-    .catch(() => delay(2000).then(() => loadJson(ROADS_URL, 120000)))
-    .then(async (data) => {
-      const roadFeatures = data.features || [];
-      state.roads = [];
-      const batchSize = 500;
-      for (let i = 0; i < roadFeatures.length; i += batchSize) {
-        const end = Math.min(i + batchSize, roadFeatures.length);
-        for (let j = i; j < end; j++) {
-          const road = toRoadFeature(roadFeatures[j]);
-          if (road) state.roads.push(road);
-        }
-        if (i + batchSize < roadFeatures.length) await new Promise((resolve) => setTimeout(resolve, 0));
-      }
-      // Cut at the reach in one pass (the outline is small and usually already in; if not, its arrival cuts them).
-      state.roads = clipLineItemsToMapReach(state.roads);
-      setLoadStep("roads", "done", state.roads.length);
-      notifyInteractiveDataChange();
-      return data;
-    })
-    .catch(() => {
-      setLoadStep("roads", "error");
-      notifyInteractiveDataChange();
-      return { features: [] };
-    });
+  const roadsPromise = pathsAndRoadsTurn.then(() => loadWalkLayer("roads")).then(retryWalkLayersIfMissing);
 
   // The heavy detail layers go once paths and roads are in (or have waited long enough), when the browser is idle.
   const detailTurn = launchIsCategoryLanding || launchNeeds("water", "area", "railway")
     ? Promise.resolve()
-    : Promise.race([Promise.all([pathsPromise, roadsPromise]), delay(20000)]).then(() => idleThen(1500));
+    : layersWanted.then(() => Promise.race([Promise.all([pathsPromise, roadsPromise]), delay(20000)])).then(() => idleThen(1500));
+  // The forest land layers are not held: the far-from-the-forest check and the map's reach are measured from them.
+  const forestLayersTurn = holdLayers ? placesSettledOrWaited.then(forestFirst).then(() => idleThen(1500)) : detailTurn;
 
-  const environmentPromise = detailTurn.then(() => fetchMapData(ENVIRONMENT_URL))
-    .then(async (r) => {
-      if (!r.ok) throw new Error(`Environment data HTTP ${r.status}`);
-      const data = await r.json();
-      state.environmentFeatures = clipFeaturesToMapReach((data.features || []).filter((feature) => feature && feature.geometry && feature.properties));
-      state.waterFeatures = extractWaterFeatures(data.features || []).filter((water) => withinMapReach(water.point));
-      setLoadStep("environment", "done", state.environmentFeatures.length);
-      notifyInteractiveDataChange();
-      if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
-      // Buildings follow the environment file rather than waiting for a draw, in idle time.
-      idleThen(3000).then(loadBuildingsIfNeeded);
-      return data;
-    })
-    .catch(() => {
-      setLoadStep("environment", "error");
-      return { features: [] };
-    });
+  environmentArrived = notifyInteractiveDataChange;
+  const environmentPromise = detailTurn.then(loadEnvironment);
 
-  const layerPromises = FEATURE_LAYERS.map((layer) => detailTurn.then(() => fetchMapData(layer.url))
+  const layerPromises = FEATURE_LAYERS.map((layer) => forestLayersTurn.then(() => fetchMapData(layer.url))
     .then(async (r) => {
       if (!r.ok) throw new Error(`${layer.label} HTTP ${r.status}`);
       return { ...layer, data: await r.json() };
@@ -1071,19 +1043,27 @@ async function loadMapData() {
       return resolved;
     }));
 
+  // What the loading strip and the background data sync wait for: not what is held back.
+  const flatLayerPromises = [pathsPromise, roadsPromise, environmentPromise];
   const backgroundPromise = Promise.all([
     placesPromise,
     treesAppliedPromise,
-    pathsPromise,
-    roadsPromise,
-    environmentPromise,
+    ...(holdLayers ? [] : flatLayerPromises),
     ...layerPromises,
   ]).then(() => {
     const layerFeatureCount = state.layers.reduce((sum, layer) => sum + (layer.data.features || []).length, 0);
     setLoadStep("forest", "done", layerFeatureCount);
     notifyInteractiveDataChange();
     ensureRoutingGraphWhenIdle();
+    // The held steps do not finish, so the strip's last step never asks for this.
+    if (holdLayers && typeof prepareNavScreensWhenIdle === "function") prepareNavScreensWhenIdle();
   });
+  if (holdLayers) {
+    layersWanted.then(() => {
+      initialMapDownloads = Promise.all([initialMapDownloads, ...flatLayerPromises]);
+      return Promise.all(flatLayerPromises).then(ensureRoutingGraphWhenIdle);
+    }).catch(() => {});
+  }
 
   // Do not wait for any network response here. The canvas can render its fallback viewport
   // immediately, and every source above updates it as soon as it arrives. Waiting for even the
@@ -1103,11 +1083,109 @@ async function loadMapData() {
   };
 }
 
+// Paths and roads, the two layers a walking route is found on. A failed download is tried once more at once, then asked for
+// again later, waiting as long as the buildings do (below).
+const missingWalkLayers = new Set();
+let walkLayersRetrying = false;
+let walkLayersFailures = 0;
+let walkLayersRetryTimer = null;
+
+async function loadWalkLayer(key) {
+  const [url, toFeature] = key === "paths" ? [PATHS_URL, toPathFeature] : [ROADS_URL, toRoadFeature];
+  try {
+    const data = await loadJsonWithin(url, 90000)
+      .catch(() => new Promise((resolve) => setTimeout(resolve, 2000)).then(() => loadJsonWithin(url, 120000)));
+    const features = data.features || [];
+    const items = [];
+    const batchSize = 500;
+    for (let i = 0; i < features.length; i += batchSize) {
+      const end = Math.min(i + batchSize, features.length);
+      for (let j = i; j < end; j++) {
+        const item = toFeature(features[j]);
+        if (item) items.push(item);
+      }
+      if (end < features.length) await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    // Cut at the reach in one pass (the outline is small and usually already in; if not, its arrival cuts them).
+    state[key] = clipLineItemsToMapReach(items);
+    if (missingWalkLayers.delete(key)) state.routingGraphStale = true; // the graph in use was built without it
+    setLoadStep(key, "done", state[key].length);
+    scheduleInteractiveDataChange();
+    return data;
+  } catch (error) {
+    missingWalkLayers.add(key);
+    setLoadStep(key, "error");
+    // Search's "Still loading paths and roads" note and a walking route "being worked out" read this step: redraw them.
+    scheduleInteractiveDataChange();
+    return { features: [] };
+  }
+}
+
+function retryWalkLayersIfMissing(data) {
+  if (!missingWalkLayers.size || walkLayersRetrying || walkLayersRetryTimer != null) return data;
+  const wait = Math.min(BUILDINGS_RETRY_FIRST_MS * 2 ** walkLayersFailures, BUILDINGS_RETRY_MAX_MS);
+  walkLayersRetryTimer = setTimeout(retryWalkLayers, wait);
+  return data;
+}
+
+function retryWalkLayers() {
+  if (walkLayersRetrying || !missingWalkLayers.size) return;
+  clearTimeout(walkLayersRetryTimer);
+  walkLayersRetryTimer = null;
+  walkLayersRetrying = true;
+  Promise.all([...missingWalkLayers].map(loadWalkLayer)).then(() => {
+    walkLayersRetrying = false;
+    walkLayersFailures = missingWalkLayers.size ? walkLayersFailures + 1 : 0;
+    retryWalkLayersIfMissing();
+    if (state.routingGraphStale) ensureRoutingGraph();
+  });
+}
+
+// Water and areas. Retried as paths and roads are: after a failure with a growing wait, and as soon as the phone is back
+// online. { features: [] } where it did not come.
+let environmentFailures = 0;
+let environmentRetryTimer = null;
+let environmentLoading = false;
+let environmentArrived = () => {}; // set by loadMapData, which redraws what reads it
+function loadEnvironment() {
+  clearTimeout(environmentRetryTimer);
+  environmentLoading = true;
+  return fetchMapData(ENVIRONMENT_URL)
+    .then(async (r) => {
+      if (!r.ok) throw new Error(`Environment data HTTP ${r.status}`);
+      const data = await r.json();
+      state.environmentFeatures = clipFeaturesToMapReach((data.features || []).filter((feature) => feature && feature.geometry && feature.properties));
+      state.waterFeatures = extractWaterFeatures(data.features || []).filter((water) => withinMapReach(water.point));
+      environmentFailures = 0;
+      setLoadStep("environment", "done", state.environmentFeatures.length);
+      environmentArrived();
+      if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
+      // Buildings follow the environment file rather than waiting for a draw, in idle time.
+      if (typeof requestIdleCallback === "function") requestIdleCallback(() => loadBuildingsIfNeeded(), { timeout: 3000 });
+      else setTimeout(loadBuildingsIfNeeded, 1000);
+      return data;
+    })
+    .catch(() => {
+      const wait = Math.min(BUILDINGS_RETRY_FIRST_MS * 2 ** environmentFailures, BUILDINGS_RETRY_MAX_MS);
+      environmentFailures += 1;
+      environmentRetryTimer = setTimeout(loadEnvironment, wait);
+      setLoadStep("environment", "error");
+      return { features: [] };
+    })
+    .finally(() => { environmentLoading = false; });
+}
+window.addEventListener("online", () => { if (environmentFailures && !environmentLoading) loadEnvironment(); });
+
+// True while the graph in use lacks paths or roads: a route it does not find may still exist.
+function routingGraphIncomplete() {
+  return missingWalkLayers.size > 0 || Boolean(state.routingGraphStale) || Boolean(state.routingGraphReady && state.routingGraphBuilding);
+}
+
 const BUILDINGS_RETRY_FIRST_MS = 30000;
 const BUILDINGS_RETRY_MAX_MS = 240000;
 
 function loadBuildingsIfNeeded() {
-  if (state.buildingsLoaded || state.buildingsLoading) return;
+  if (state.buildingsLoaded || state.buildingsLoading || flatLayersHeld()) return;
   // A failed fetch waits out a back-off (or the browser coming back online) so an offline
   // session does not refetch on every frame.
   if (performance.now() < (state.buildingsRetryAt || 0)) return;
@@ -1128,6 +1206,9 @@ function loadBuildingsIfNeeded() {
       // A route that crossed a house now reads differently, so the walk chip is refreshed with the line.
       if (typeof updateSelectedDetailFields === "function") updateSelectedDetailFields();
       requestDraw();
+      // Where each of them is, before the first route asks (js/renderer.js).
+      const { buildingFeatures } = state;
+      if (typeof requestIdleCallback === "function" && typeof buildingBoxes === "function") requestIdleCallback(() => buildingBoxes(buildingFeatures), { timeout: 5000 });
     })
     .catch(() => {
       state.buildingsLoading = false;
@@ -1139,6 +1220,9 @@ function loadBuildingsIfNeeded() {
 
 // Back online after a failed tree or place download: try again straight away.
 window.addEventListener("online", () => { if (retryMapDataNow) retryMapDataNow(); });
+
+// Back online after a failed paths or roads download: try again straight away.
+window.addEventListener("online", retryWalkLayers);
 
 // Back online after a failed buildings fetch: try again straight away.
 window.addEventListener("online", () => {
@@ -1168,13 +1252,15 @@ function ensureRoutingGraphWhenIdle() {
 // state.buildingsLoaded, so repeated calls (it's called on every drawSelectedRoute) are free
 // once building has started.
 function ensureRoutingGraph() {
-  if (state.routingGraphReady || state.routingGraphBuilding) return;
-  // The graph is built once, from whatever roads and paths are in state. Built before they have arrived it would
+  // Built once, and again when a layer that failed has arrived; the old graph serves meanwhile. A build that threw is not repeated.
+  if (state.routingGraphBuilding || (state.routingGraphReady && !(state.routingGraphStale && state.routingGraph))) return;
+  // It is built from whatever roads and paths are in state. Built before they have arrived it would
   // be empty for the rest of the session, so every route would stay a straight line. Until both are settled the
   // caller keeps drawing its straight-line fallback (the graph is not ready), and the draw their arrival asks
   // for calls this again.
   if (pathsOrRoadsLoading()) return;
   state.routingGraphBuilding = true;
+  state.routingGraphStale = false;
   buildRoutingGraphAsync(state.roads, state.paths, unprojectPoint, distanceMetres)
     .then((graph) => {
       state.routingGraph = graph;
@@ -1189,6 +1275,8 @@ function ensureRoutingGraph() {
       // Non-forced and animation-aware -- see refitSelectionAfterRoutingGraphReady in index.html.
       if (typeof refitSelectionAfterRoutingGraphReady === "function") refitSelectionAfterRoutingGraphReady();
       requestDraw();
+      // A layer arrived while this one was being built.
+      if (state.routingGraphStale) ensureRoutingGraph();
     })
     .catch(() => {
       state.routingGraph = null;

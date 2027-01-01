@@ -610,7 +610,7 @@ function showTownTreeDetails(tree, distance) {
   const sources = townTreeSources(tree, townTreeIndex() && townTreeIndex().sources);
   const facts = `${topRow}${townTreeMeasurementStoryHtml(tree)}${treeRecordRowsHtml(townTreeRecordRows(tree, sources))}<p class="source-note">Beta record. Its position does not mean the tree is publicly accessible.</p>`;
   const guide = typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : "";
-  const nearby = nearbySectionsHtml({ latitude: tree.latitude, longitude: tree.longitude, name: townTreeName(tree), subfilterKey: "trees" });
+  const nearby = nearbySectionsSoonHtml({ latitude: tree.latitude, longitude: tree.longitude, name: townTreeName(tree), subfilterKey: "trees" });
   const issue = reportIssueHtml({ type: townTreeKindLabel(tree.kind), name: townTreeName(tree), latitude: tree.latitude, longitude: tree.longitude });
   transitionInspectorBody(
     `<article class="tree-detail"><section class="tree-facts" aria-label="Tree facts">${facts}</section>${guide}<div data-live-nearby>${nearby}</div>${issue}${townTreeTechnicalHtml(tree)}${townTreeSourcesHtml(sources)}</article>`,

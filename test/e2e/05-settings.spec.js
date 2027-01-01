@@ -1544,6 +1544,17 @@ test.describe("Settings Your account", () => {
     await snapshotDelete(page, "settings-delete-account-failed.png", FAILED_TEXT);
   });
 
+  // A phone's sheet shows too little with Troubleshooting open to hold all the credits.
+  test("snapshot: settings map data credits", async ({ page }) => {
+    await openAccess(page, { community: true });
+    const credit = (text) => page.locator(".settings-description", { hasText: text });
+    await credit("Environment Agency information").evaluate((line) => line.scrollIntoView({ block: "start" }));
+    for (const text of ["Environment Agency information", "Epping Forest District Council", "Forestry Commission"]) await expect(credit(text)).toBeInViewport({ ratio: 1 });
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("settings-data-credits.png", { mask: [page.locator("#appVersionDisplay")] });
+  });
+
   test("snapshot: settings troubleshooting open", async ({ page }) => {
     await openAccess(page, { community: true });
     await page.locator("#settingsTroubleshooting summary").click();

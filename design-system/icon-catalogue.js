@@ -25,12 +25,12 @@
     {
       id: "categories", title: "Place categories and filters",
       purpose: "One picture per kind of place or story, shared by every list, filter and map pin of that kind.",
-      whereUsed: "The Nearby category rail and its chips, the Filters screen, Places and town category pages, place and nearby tiles, the panel header of a place, the map pins (js/renderer.js) and the static find pages (scripts/generate-find-pages.js). Chosen by category key in js/categories.js (appIconHtml, placeIconSlug, filterKindIconSlug).",
+      whereUsed: "The Nearby category rail and its chips, the Filters screen, Places and town category pages, place and nearby tiles, the panel header of a place, the map pins (js/renderer.js) and the static find pages (scripts/generate-find-pages.js). Chosen by category key in js/categories.js (appIconHtml, placeIconSlug, filterKindIconSlug). A place that is a painted landmark of the 3D Places map shows its own painting instead (placePainting; data/icons/places, see \"Painted places\" in spec/spec-icons.md).",
     },
     {
       id: "landmarks", title: "Map pins and landmarks",
-      purpose: "Pictures for the practical things on the map: benches, car parks, toilets, viewpoints, transport and the you-are-here marker.",
-      whereUsed: "Landmark and transport pins on the map (js/renderer.js), Nearby tiles and the panel header of a landmark, the Landmarks filter group, rail and bus stop pages, and the town page's you-are-here arrow (app.html townUserArrow). Chosen from OSM tags by js/app.js placeIconSlug and js/categories.js.",
+      purpose: "Pictures for the practical things on the map: benches, car parks, toilets, viewpoints and transport.",
+      whereUsed: "Landmark and transport pins on the map (js/renderer.js), Nearby tiles and the panel header of a landmark, the Landmarks filter group, rail and bus stop pages. Chosen from OSM tags by js/app.js placeIconSlug and js/categories.js.",
     },
     {
       id: "trees", title: "Trees and species",
@@ -91,13 +91,13 @@
     { group: "source", test: "^data/icons/src/" },
     { group: "monarchs", test: "^data/icons/monarchs/" },
     { group: "trees", test: "^data/icons/(trees/|tree\\.png$|tree-dead\\.png$|oak\\.png$)" },
-    { group: "walks", test: "^data/icons/(walk-badges/|walk-stops/|walk-stat-|walks-|walk-open-in-maps\\.png$|walk-share\\.png$|walk-start(?:-large)?\\.png$|difficulty-mountain\\.png$|did-you-know\\.png$|distance\\.png$|walking(?:-(?:small|large|detail))?\\.png$|boudica-hillforts\\.png$|pub-crawl\\.png$|royal-hunting-forest\\.png$|save-forest\\.png$|turpins-trail\\.png$)" },
+    { group: "walks", test: "^data/icons/(walk-badges/|walk-stops/|walk-stat-|walks-|walk-open-in-maps\\.png$|walk-share\\.png$|walk-start(?:-large)?\\.png$|difficulty-mountain\\.png$|did-you-know\\.png$|distance\\.png$|walking(?:-(?:small|large|far|detail))?\\.png$|boudica-hillforts\\.png$|pub-crawl\\.png$|royal-hunting-forest\\.png$|save-forest\\.png$|turpins-trail\\.png$)" },
     { group: "detail", test: "^data/icons/detail/" },
     { group: "status", test: "^data/icons/(badges/|coin/|community/warning-v1\\.png$|tick\\.png$|loading\\.png$)" },
     { group: "towns", test: "^data/icons/(town-|epping-forest-sign\\.png$)" },
     { group: "brand", test: "^data/icons/(favicon|apple-touch-icon|icon-\\d+|icon-maskable|admin-)|^assets/home/" },
     { group: "navigation", test: "^data/icons/(nearby|settings|feedback|home|filter|ui-search|ui-community|ui-settings-heritage)\\.png$" },
-    { group: "landmarks", test: "^data/icons/(landmark-|pin\\.png$|map-you-are-here\\.png$|gate\\.png$|compass\\.png$|road\\.png$|railway\\.png$|signal\\.png$|underground\\.png$|national-rail\\.png$|bus\\.png$)" },
+    { group: "landmarks", test: "^data/icons/(landmark-|pin\\.png$|gate\\.png$|compass\\.png$|road\\.png$|railway\\.png$|signal\\.png$|underground\\.png$|overground\\.png$|national-rail\\.png$|bus\\.png$)" },
     { group: "ui-glyphs", test: "^data/icons/external-link\\.png$" },
     // Explicit, not a catch-all: a new PNG that matches no rule fails test/icon-inventory.test.js until it is given a group here.
     { group: "categories", test: "^data/icons/(art|beer|blue-plaques|cafe|campsite|celebreties|church|cow|crown|education|event|film|food|ghost|historic|history|legends|literature|medicine|nature|plaques|politics|ponds|restaurant|science|shop|social-history|stories|theatre|waymarked|wwII)\\.png$" },
@@ -106,7 +106,7 @@
   // Image files outside data/icons that the inventory also covers (marketing icons are an independent surface, listed for reference).
   const extraFiles = [
     "assets/home/favicon.png", "assets/home/apple-touch-icon.png", "assets/home/logo.png",
-    "assets/home/add-tree.png", "assets/home/check-tree.png", "assets/home/flag-place.png", "assets/home/next-to-tree.png",
+    "assets/home/next-to-tree.png",
     "assets/home/register.png", "assets/home/review-place.png", "assets/home/two-people.png", "assets/home/ledger.svg", "assets/home/mail.svg",
   ];
 
@@ -158,9 +158,15 @@
     { id: "use-my-location", name: "Use my location", group: glyph, size: "24 x 24", source: "app.html", marker: '<circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/>',
       where: "The crosshair on the Use my location chip (reset-nearby-anchor) that returns Nearby from a searched place to where you are.",
       svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>' },
+    { id: "town-user-arrow", name: "Towards you (town page)", group: glyph, size: "28 x 28", source: "app.html", marker: 'id="townUserArrow"',
+      where: "The arrow at the edge of a town page's map that points towards you when you are outside the town (.town-user-arrow, #townUserArrow).",
+      svg: '<svg viewBox="0 0 28 28" width="28" height="28" fill="currentColor" aria-hidden="true"><path d="M14 2.5 24.5 24.5 14 19.5 3.5 24.5Z"/></svg>' },
     { id: "search-field", name: "Search field", group: glyph, size: "24 x 24", source: "js/map-search.js", marker: 'class="search-field-icon"',
       where: "The magnifier inside the Search screen's text field (map-search.js).",
       svg: `<svg viewBox="0 0 24 24" ${lineAttrs}><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>` },
+    { id: "panel-fold-chevron", name: "Panel fold chevron", group: glyph, size: "24 x 24", source: "app.html", marker: 'id="inspectorFold"',
+      where: "The button at the top of the panel that shows or hides it; turned over while the panel is folded.",
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>' },
     { id: "rail-chevron", name: "Rail chevron (RAIL_CHEVRON)", group: glyph, size: "24 x 24", source: "js/app.js", marker: "const RAIL_CHEVRON =",
       where: "The down chevron that folds the Nearby category chip rail, and that opens a group's types on each Map setup row.",
       svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>' },
@@ -230,6 +236,7 @@
     { id: "visit-stamp-ink-mask", name: "Visit stamp ink-impression mask (CSS texture, not an icon)", group: glyph, size: "48 x 48", source: "css/inspector.css", marker: "feTurbulence",
       where: "Ink-impression mask for the visit stamp ring, .visit-stamp-ring::before. A fixed-seed noise texture that makes the ring look pressed rather than perfect; it is a mask, so the sample here is shown as the raw noise.",
       svg: '<svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><filter id="ds-visit-stamp-noise" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.4" numOctaves="2" seed="7"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 7 0 0 0 -1.6"/></filter><rect width="48" height="48" filter="url(#ds-visit-stamp-noise)"/></svg>' },
+    // The bird alone, 44 by 40: js/christmas-robin.js draws it with clear room round it, which would only make it smaller here.
     { id: "christmas-robin", name: "Christmas robin", group: glyph, size: "44 x 40", source: "js/christmas-robin.js", marker: "const CHRISTMAS_ROBIN_SVG =",
       where: "The robin button that flies about the screen in the Christmas season (js/christmas-robin.js). Shown facing left, as on screen; the artwork keeps its own fixed colours.",
       svg: '<svg viewBox="0 0 44 40" width="44" height="40" aria-hidden="true" focusable="false"><g transform="matrix(-1 0 0 1 44 0)"><g stroke="#4a3422" stroke-width="1.6" stroke-linecap="round" fill="none"><path d="M19 33v6m-3 0h6M27 33v6m-3 0h6"/></g><g class="christmas-robin-body"><path fill="#6b4a2f" d="M14 24 2 17c-1 4 2 10 11 13z"/><path fill="#7d5636" d="M11 24c0-8 7-13 14-13 1-5 5-8 9-7 4 1 6 5 5 9 0 12-6 21-16 21-7 0-12-4-12-10z"/><path fill="#d9482f" d="M39 12c0 12-5 20-14 21-4-3-4-10 1-14 3-2 6-3 6-7 1-3 7-3 7 0z"/><path fill="#e9ddc8" d="M25 33c-6 1-11-2-12-6 5 0 9 1 12 6z"/><path class="christmas-robin-wing" fill="#5c3f28" d="M14 21c6-4 13-2 14 3-4 5-12 4-14-3z"/><path class="christmas-robin-beak" fill="#e0a526" d="m38 10 6 2-6 3z"/><circle cx="33" cy="10" r="2" fill="#1d1712"/><circle cx="33.6" cy="9.4" r=".7" fill="#fff"/></g></g></svg>' },

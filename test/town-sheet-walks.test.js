@@ -370,3 +370,14 @@ test("a walk card's map preview stays small however detailed the map behind it, 
   assert.ok(forest && forest.endsWith("Z"), "the forest ring still closes");
   assert.ok((forest.match(/L/g) || []).length < 20, "the thousand points far off the card are not drawn");
 });
+
+test("an island in a lake is left dry on a walk card's map, as on the main map", () => {
+  const walk = { id: "d", title: "D", town: "loughton", stops: [{ name: "A", lon: 0.05, lat: 51.65 }, { name: "B", lon: 0.06, lat: 51.66 }], route: [[0.05, 51.65], [0.06, 51.66]], km: 1 };
+  const square = (x, y, size) => [[x, y], [x + size, y], [x + size, y + size], [x, y + size], [x, y]];
+  const lake = square(0.05, 51.65, 0.008);
+  lake.holes = [square(0.053, 51.653, 0.002)];
+  const svg = walksLib.walkMapPreviewSvg(walk, { water: [lake] }, ([lon, lat]) => [lon, lat]);
+  const [, rule, d] = svg.match(/<path class="walk-map-water"( fill-rule="evenodd")? d="([^"]*)"/) || [];
+  assert.ok(rule, "a ring inside another is cut out of it");
+  assert.equal((d.match(/M/g) || []).length, 2, "the outline and its island");
+});

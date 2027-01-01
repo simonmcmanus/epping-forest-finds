@@ -1,0 +1,166 @@
+[
+  {
+    "id": "pub-rusty-bike",
+    "zoomSamples": [
+      {
+        "z": 1,
+        "rails": 0,
+        "gapRail": 27.17559276588343,
+        "platforms": 0.05555555555555555,
+        "platformsActual": 0
+      },
+      {
+        "z": 1.5,
+        "rails": 0,
+        "gapRail": 40.01164745077221,
+        "platforms": 0,
+        "platformsActual": 0
+      },
+      {
+        "z": 2,
+        "rails": 0,
+        "gapRail": 46.064954099999724,
+        "platforms": 0,
+        "platformsActual": 0
+      },
+      {
+        "z": 3,
+        "rails": 0,
+        "gapRail": 51.746228066225505,
+        "platforms": 0,
+        "platformsActual": 0
+      },
+      {
+        "z": 4,
+        "rails": 0,
+        "gapRail": 55.53049114821328,
+        "platforms": 0,
+        "platformsActual": 0
+      },
+      {
+        "z": 6,
+        "rails": 0,
+        "gapRail": 60.12968566736993,
+        "platforms": 0,
+        "platformsActual": 0
+      },
+      {
+        "z": 8,
+        "rails": 0,
+        "gapRail": 60.73586923892536,
+        "platforms": 0,
+        "platformsActual": 0
+      },
+      {
+        "z": 12,
+        "rails": 0,
+        "gapRail": 60.73761451920979,
+        "platforms": 0,
+        "platformsActual": 0
+      },
+      {
+        "z": 16,
+        "rails": 0,
+        "gapRail": 60.73378991895147,
+        "platforms": 0,
+        "platformsActual": 0
+      },
+      {
+        "z": 24,
+        "rails": 0,
+        "gapRail": 60.73293789772436,
+        "platforms": 0,
+        "platformsActual": 0
+      },
+      {
+        "z": 40,
+        "rails": 0,
+        "gapRail": 60.73273801742575,
+        "platforms": 0,
+        "platformsActual": 0
+      }
+    ]
+  },
+  {
+    "id": "pub-toby-carvery-e11",
+    "zoomSamples": [
+      {
+        "z": 1,
+        "rails": 0,
+        "gapRail": 3.482571806093346,
+        "platforms": 0.11284722222222222,
+        "platformsActual": 0
+      },
+      {
+        "z": 1.5,
+        "rails": 0,
+        "gapRail": 44.08424125906324,
+        "platforms": 0,
+        "platformsActual": 0
+      },
+      {
+        "z": 2,
+        "rails": 0,
+        "gapRail": 62.89841672310267,
+        "platforms": 0,
+        "platformsActual": 0
+      },
+      {
+        "z": 3,
+        "rails": 0,
+        "gapRail": 86.75926744903519,
+        "platforms": 0,
+        "platformsActual": 0
+      },
+      {
+        "z": 4,
+        "rails": 0,
+        "gapRail": 101.0250584426536,
+        "platforms": 0,
+        "platformsActual": 0
+      },
+      {
+        "z": 6,
+        "rails": 0,
+        "gapRail": 115.24579072175015,
+        "platforms": 0,
+        "platformsActual": 0
+      },
+      {
+        "z": 8,
+        "rails": 0,
+        "gapRail": 121.28181665965141,
+        "platforms": 0,
+        "platformsActual": 0
+      },
+      {
+        "z": 12,
+        "rails": 0,
+        "gapRail": 127.37146544430836,
+        "platforms": 0,
+        "platformsActual": 0
+      },
+      {
+        "z": 16,
+        "rails": 0,
+        "gapRail": 130.7974866223293,
+        "platforms": 0,
+        "platformsActual": 0
+      },
+      {
+        "z": 24,
+        "rails": 0,
+        "gapRail": 134.64062005088553,
+        "platforms": 0,
+        "platformsActual": 0
+      },
+      {
+        "z": 40,
+        "rails": 0,
+        "gapRail": 138.163236616879,
+        "platforms": 0,
+        "platformsActual": 0
+      }
+    ]
+  }
+]

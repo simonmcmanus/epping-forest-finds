@@ -290,7 +290,7 @@ function chooseAsideSpot(button, rect, dpr) {
 
 // The Christmas robin's box on the map stage (js/christmas-robin.js), or null when it is not there to be covered.
 function asideRobinBox() {
-  const robin = document.querySelector(".map-stage > .christmas-robin:not(.is-crowded):not(.is-blocked)");
+  const robin = document.querySelector(".map-stage > .christmas-robin:not(.is-blocked)");
   // One still to arrive is hidden while a dialog is up, and is back without the map moving.
   if (!robin || (!robin.classList.contains("is-arriving") && getComputedStyle(robin).visibility === "hidden")) return null;
   const { offsetLeft: left, offsetTop: top, offsetWidth, offsetHeight } = robin;
@@ -444,7 +444,7 @@ function hiddenFindMetres() {
 
 function filterNudgeText() {
   const metres = hiddenFindMetres();
-  return metres == null ? "" : `Your filters are hiding something ${formatDistance(Math.max(1, metres))} away.`;
+  return metres == null || tooFarToWalk() ? "" : `Your filters are hiding something ${formatDistance(Math.max(1, metres))} away.`;
 }
 
 // The row for near the top of the Nearby list, or "". While a finger is on the list it stays as drawn.

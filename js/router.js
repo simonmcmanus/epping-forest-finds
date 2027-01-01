@@ -469,7 +469,7 @@ function townTreeLinkHeld() {
 }
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
   document.addEventListener("click", (event) => {
-    if (!event.target.closest?.("#nearbyToggle, #inspectorBack")) return;
+    if (!event.target.closest?.("#nearbyToggle, #inspectorBack, [data-forest-nearby]")) return;
     // A walk link still waiting (to hear whether walks are on, or for the walks) is dropped by a reader who goes back to Nearby.
     const { pathname } = window.location;
     if (walkIdFromPath(pathname)) {
@@ -517,10 +517,10 @@ function setHashFromSelection(value, { force = false } = {}) {
   // Only a real route change touches the stored place: a re-render of the screen already showing must
   // not clobber what another tab stored.
   trackLastPlaceForRoute(value);
-  // The same screen gaining only its radius (a town tab just opened at its bare address) is not a new screen: it fills the
-  // entry in, so Back leaves the screen on the first press rather than landing on the same page without the radius.
-  // A forced push (a group with no address of its own) always adds its entry.
-  if (!force && window.location.pathname === pathname && window.location.hash === hash && sameUrlExceptRadius(window.location.search, searchStringForPath(pathname))) {
+  // The same path and fragment is the same screen: a different query (its radius, the chips that are on) only describes it,
+  // so it fills the entry in and Back leaves the screen on the first press. A forced push (a group with no address of its
+  // own) always adds its entry.
+  if (!force && window.location.pathname === pathname && window.location.hash === hash) {
     writeHistoryEntry("replaceState", history.state, nextUrl);
     return;
   }
@@ -529,16 +529,6 @@ function setHashFromSelection(value, { force = false } = {}) {
     { [NAV_DEPTH_KEY]: navDepth() + 1, [NEARBY_ANCHOR_KEY]: nearbyAnchorSnapshot() },
     nextUrl
   );
-}
-
-// True when two query strings differ only in their radius parameter (present in one, absent or different in the other).
-function sameUrlExceptRadius(a, b) {
-  const rest = (search) => {
-    const params = new URLSearchParams(search);
-    params.delete("radius");
-    return params.toString();
-  };
-  return rest(a) === rest(b);
 }
 
 // Rewrites the address bar to the screen now showing, in place (no history entry), also while the router is still
@@ -585,7 +575,9 @@ function refreshHistoryEntryAnchorSnapshot() {
 function replaceHashInPlace(value) {
   const { pathname, hash } = urlPartsForRouteValue(value);
   const url = `${pathname}${searchStringForPath(pathname)}${hash}`;
-  writeHistoryEntry("replaceState", history.state, url);
+  // Back to Nearby is nowhere that was set off for (a #towntree= link from outside that was dropped).
+  const { ffWalk, ...entry } = history.state || {};
+  writeHistoryEntry("replaceState", value ? history.state : entry, url);
 }
 
 // While the compatibility /nearby/filter route is open, every change to state.overviewFilters
@@ -707,7 +699,8 @@ function navigateInApp(href, direction = "forward") {
   // Following a link is arriving somewhere new: the panel starts at its top, even when the new view is patched into the one
   // that was open (a town's About into its Pubs page keeps the Nearby rail and would otherwise stay part-way down).
   // Back/forward go through the popstate path instead, which restores where the reader was.
-  resetInspectorScrollPosition();
+  // A page that is a frame away (openOnRaisedTown) does it when it comes, not to the list that is there until then.
+  if (!(typeof placesMapTurns === "function" && placesMapTurns())) resetInspectorScrollPosition();
 }
 
 // Applies the route named in the URL at load time. Unlike applyRouteFromUrl this leaves an
@@ -814,7 +807,7 @@ function handleOpenPath(raw) {
   const target = openPathTarget(raw);
   if (cancelOpenWait) cancelOpenWait();
   const go = () => {
-    goToOpenTarget(target);
+    openToWalkTo(target);
     if (target.start) startWalkWhenOpen(walkIdFromPath(target.pathname));
     else if (target.nearest) openNearestWhenListed(target);
   };
@@ -826,6 +819,21 @@ function handleOpenPath(raw) {
     return true;
   }, go);
 }
+
+// A place opened from outside the app (Siri's "Head to a place", Spotlight, the lock screen) is somewhere to be taken to:
+// the flat map with the route, never the 3D look at it (js/places-map.js).
+function openToWalkTo(target) { openSettingOff(() => goToOpenTarget(target)); }
+// Runs `open`, which may select a place for a link from outside: that history entry has set off. So has the entry of a
+// #towntree= link still waiting for its cell, so the tree is on the flat map whenever it arrives, and no other screen is.
+function openSettingOff(open) {
+  if (typeof placesMap3d !== "object") { open(); return; }
+  placesMap3d.settingOff = true;
+  try {
+    open();
+    if (placesMapOpensPlace() || townTreeLinkHeld()) writeHistoryEntry("replaceState", { ...history.state, ffWalk: true });
+  } finally { placesMap3d.settingOff = false; }
+}
+function placesMapOpensPlace() { return Boolean(state.selected) && PLACES_MAP_VISITS.has(state.selected.type); }
 
 function goToOpenTarget(target) {
   // Nearby from a town is the Nearby button: it leaves the town.
@@ -907,7 +915,7 @@ async function openNearestWhenListed(target) {
     // Two looks alike: a list still being re-sorted by the fix is not tapped.
     const key = `${row.dataset.overviewType}:${row.dataset.overviewKey}`;
     if (key !== lastKey) { lastKey = key; return false; }
-    row.click();
+    openSettingOff(() => row.click());
     return true;
   });
 }
@@ -939,14 +947,14 @@ function nearestOfTargetStep(target) {
     if (waiting && !late) return false;
     if (searching) {
       const [result] = species ? searchSpeciesResults(species) : searchMapFeatures(state.searchQuery);
-      if (result) openSearchResult(result.type, result.key);
+      if (result) openSettingOff(() => openSearchResult(result.type, result.key));
       return true;
     }
     const { latitude, longitude } = nearbyOrigin();
     const [entry] = keys
       .flatMap((key) => nearestOverviewEntriesForFilter(key, latitude, longitude, 1))
       .sort((a, b) => a.metres - b.metres);
-    if (entry) focusOverviewItem(entry.type, nearestEntryKey(entry));
+    if (entry) openSettingOff(() => focusOverviewItem(entry.type, nearestEntryKey(entry)));
     return true;
   };
 }
@@ -1000,7 +1008,7 @@ function applyRouteToScreen(raw, announceMissing) {
     return true;
   }
   if (value === ROUTE_SEARCH) {
-    openSearchScreen();
+    openSearchScreen({ keepTab: true });
     return true;
   }
   if (value === ROUTE_SETTINGS) {
@@ -1136,38 +1144,63 @@ function showRoutedSelection(route, item) {
   // selection from an anchored Nearby view makes the 3D/heading-up camera jump to the GPS fix
   // before the selection's own camera animation can take over.
   state.selectionCluster = null;
-  startCameraOriginTransition();
+  startCameraOriginTransition({ type: route.type, item });
   state.nearbyAnchor = null;
   state.selected = { type: route.type, item };
-  route.show(item);
-  // The direction arrow for the new selection: it spins while a first fix is still out.
-  updateCompassOverlay();
+  const panel = (item) => {
+    route.show(item);
+    // The direction arrow for the new selection: it spins while a first fix is still out.
+    updateCompassOverlay();
+  };
+  const camera = (item) => {
+    if (state.userLocation) {
+      // The same choice zoomToSelection makes: while heading-up navigation is on, the camera frames the
+      // place the way the heading-up follow will keep it. The flat fit used here before landed about
+      // twice as far in, so the next compass or GPS update pulled the camera back out after the move.
+      if (selectedNavigationHeadingUpActive()) {
+        animateToHeadingUpNavigationViewport(HEADING_UP_NAV_ANIMATION_MS, { assumeInspectorOpen: true, deliberate: true });
+      } else {
+        ensureUserAndSelectionVisible({ animate: true, force: true, assumeInspectorOpen: true, deliberate: true });
+      }
+    } else if (item.point) {
+      // A deep-linked selection can arrive before a location fix exists. The inspector has already
+      // been opened above, so the first fit must use the map area that remains visible beside/above
+      // that panel; fitting against the full canvas leaves the destination underneath it until a
+      // later resize or camera correction happens.
+      fitToPoints([item.point], false, { animate: true, focusVisibleArea: true, assumeInspectorOpen: true, deliberate: true });
+    }
+  };
+  // On a raised town of the 3D Places map its camera goes first (js/places-map.js).
+  if (openOnRaisedTown(panel, camera)) return;
+  panel(item);
   // Deep-linked selections behave like a map-tap selection: the inspector opens expanded
   // immediately on both mobile and desktop (spec.md "Inspector modes"). Force it open (not
   // just skip minimizing) so arriving at a new linked location while the inspector was
   // already minimized doesn't stay collapsed.
   springInspectorBack({ reframe: false });
   startCompassNavigation();
-  if (state.userLocation) {
-    // The same choice zoomToSelection makes: while heading-up navigation is on, the camera frames the
-    // place the way the heading-up follow will keep it. The flat fit used here before landed about
-    // twice as far in, so the next compass or GPS update pulled the camera back out after the move.
-    if (selectedNavigationHeadingUpActive()) {
-      animateToHeadingUpNavigationViewport(HEADING_UP_NAV_ANIMATION_MS, { assumeInspectorOpen: true, deliberate: true });
-    } else {
-      ensureUserAndSelectionVisible({ animate: true, force: true, assumeInspectorOpen: true, deliberate: true });
-    }
-  } else if (item.point) {
-    // A deep-linked selection can arrive before a location fix exists. The inspector has already
-    // been opened above, so the first fit must use the map area that remains visible beside/above
-    // that panel; fitting against the full canvas leaves the destination underneath it until a
-    // later resize or camera correction happens.
-    fitToPoints([item.point], false, { animate: true, focusVisibleArea: true, assumeInspectorOpen: true, deliberate: true });
-  }
+  camera(item);
   // Hold the selection's map state until this camera move lands, as zoomToSelection does. Without it
   // the renderer hid the Nearby pins and ring for the whole move, so a #tree= link blanked the map.
   holdSelectionMapUntilCameraSettles();
   requestDraw();
+}
+
+// What the reader has just picked, where it stands on the raised town of the 3D Places map: that map's camera starts for it at once, and
+// the panel and the 2D map underneath follow a frame later, with the way it came (`panel` slides in by that). False anywhere else.
+function openOnRaisedTown(panel, camera) {
+  if (typeof placesMapGoes !== "function") return false;
+  const direction = routeNavDirection;
+  const applying = routeApplyDepth;
+  const asRouted = (run) => (item) => {
+    const outer = [routeNavDirection, routeApplyDepth];
+    [routeNavDirection, routeApplyDepth] = [direction, applying];
+    try { run(item); } finally { [routeNavDirection, routeApplyDepth] = outer; }
+  };
+  if (!placesMapGoes(asRouted(panel), asRouted((item) => { camera(item); requestDraw(); }), () => refreshSelectedDetailForNearbyData())) return false;
+  // In the tap itself: a phone may have to ask for its compass.
+  startCompassNavigation();
+  return true;
 }
 
 // --- Router ---------------------------------------------------------------------------
@@ -1249,6 +1282,9 @@ function clusterHistorySnapshot(group) {
     keys,
     radius: state.walkingDistanceMinutes,
     preRadius: state.preClusterWalkingDistanceMinutes,
+    // For the way back (updateNearbyAnchorBar, js/nav.js).
+    ...(state.clusterTown && { town: state.clusterTown.slug }),
+    ...(state.clusterInner && { inner: true }),
   };
 }
 
@@ -1410,6 +1446,9 @@ function townTabFilterSet(tab, current) {
   return everything ? everythingFilterKeys() : points;
 }
 
+// The chip that a town's tile turns on in the tab it opens (openTownChip, js/nav.js): the tab's list is drawn once, with that chip.
+let townChipToOpen = null;
+
 function applyShowFilterFromQuery({ render = true } = {}) {
   // /places/<slug>/walks/ names the town sheet's town. A town that is new to this entry is an arrival: its default view (the
   // Walks chip) is applied once the towns are known (settleTownArrival), unless the link names its own ?show=. Re-applying
@@ -1447,7 +1486,10 @@ function applyShowFilterFromQuery({ render = true } = {}) {
     } else if (tabChanged && !state.townArrivalPending && loadedTowns()) {
       // Another tab of the town already on screen: the tab's own view (Walks lists walks alone, the others every place).
       setOverviewFilters(townTabFilterSet(walksRoute.tab, state.overviewFilters), { persist: false, render: false });
-      if (render) selectOverview();
+      const chip = townChipToOpen;
+      townChipToOpen = null;
+      if (chip) setOverviewFilters([chip], { persist: false, render });
+      else if (render) selectOverview();
       return;
     }
     if (state.townArrivalPending && loadedTowns()) {
@@ -1457,7 +1499,9 @@ function applyShowFilterFromQuery({ render = true } = {}) {
         return;
       }
     }
-  } else if ((pathname === NEARBY_PATH || pathname === ROUTE_PATHS[ROUTE_FILTERS] || pathname.replace(/\/+$/, "") === "/places") && state.townSlug) {
+  } else if ((pathname === NEARBY_PATH || pathname === ROUTE_PATHS[ROUTE_FILTERS] || pathname.replace(/\/+$/, "") === "/places") && state.townSlug
+    // A cow's page opened on a raised town keeps that town, as a place's does (js/places-map.js).
+    && !(window.location.hash.startsWith("#cow=") && typeof placesMapOnTown === "function" && placesMapOnTown())) {
     state.townSlug = null;
     state.townTab = "about";
     state.townArrivalPending = false;

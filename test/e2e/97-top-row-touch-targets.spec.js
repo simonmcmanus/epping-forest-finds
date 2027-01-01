@@ -3,7 +3,7 @@
 // (issue #1265, spec/spec-data-rendering.md "Place Details"). Every control reaches a 44px hit area without
 // growing visibly, a two-digit community count and 200% text never clip, and the walking icon sits inside its chip.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, FIXTURE_TREE, skipOnboarding, mockCowApi, gotoAndWaitForMap } = require("./helpers");
+const { setup, waitForUiToSettle, FIXTURE_TREE, skipOnboarding, mockCowApi, gotoAndWaitForMap, openPlacesList } = require("./helpers");
 const { contrastOver } = require("./contrast-audit");
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
@@ -141,6 +141,7 @@ test.describe("Other small controls", () => {
     test(`the panel header's title link on ${path} is at least 44x44 and keeps its 84px sign`, async ({ page }) => {
       await setup(page, path);
       await waitForUiToSettle(page);
+      if (path === "/places/") await openPlacesList(page);
       const link = page.locator("#inspectorTitleEmoji .inspector-title-link");
       await expect(link).toBeVisible();
       const box = await link.boundingBox();

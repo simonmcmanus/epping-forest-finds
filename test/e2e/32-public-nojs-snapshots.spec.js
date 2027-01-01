@@ -18,6 +18,7 @@ const SNAPSHOTS = [
   { name: "nearby-food", path: "/nearby/food/", ready: "#inspectorTitle" },
   { name: "nearby-pubs", path: "/nearby/pubs/", ready: "#inspectorTitle" },
   { name: "nearby-index", path: "/nearby", ready: "#inspectorTitle" },
+  { name: "town-nearby-page", path: "/places/loughton/nearby/", ready: "#inspectorTitle" },
   // The town category page (/places/<town>/<category>/): the app page with a real list for a visitor with no script.
   // The bare app shell (app.html) has no content of its own: without JavaScript it says so and points at the places list.
   { name: "app-shell", path: "/settings", ready: "#inspector a[href='/places/']" },

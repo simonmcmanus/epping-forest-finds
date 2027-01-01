@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, waitForNearbyListStable, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY, expectAbove } = require("./helpers");
+const { openNearbyTab, goNearbyOpen, setup, FIXTURE_TREE, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, waitForNearbyListStable, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY, expectAbove, dragMapFrom } = require("./helpers");
 const businessIndex = require("../../data/business-slugs.json");
 
 const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != null);
@@ -378,6 +378,9 @@ test.describe("Community tree verification", () => {
   });
 });
 
+// The walker's location is shared, so the visit history would add "Visited" flags beside the marks a test counts.
+const withoutVisitHistory = (page) => page.addInitScript(() => localStorage.setItem("ff-visit-log-enabled-v1", "0"));
+
 test.describe("Community tree verification with location shared", () => {
   test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
 
@@ -433,6 +436,8 @@ test.describe("Community tree verification with location shared", () => {
 
   test("the Community screen highlights what the user has marked on the map, and only there", async ({ page }) => {
     await page.addInitScript(() => {
+      // Only the reports below: standing here would note the trees beside the walker as visited, which are pins too (spec 145).
+      localStorage.setItem("ff-visit-log-enabled-v1", "0");
       localStorage.setItem("ff-community-local-v1", JSON.stringify({
         "tree:900001": { id: "m1", status: "VERIFIED", ts: Date.now(), lat: 51.6663, lon: 0.045 },
         "tree:900002": { id: "m2", status: "NOT_HERE", ts: Date.now(), lat: 51.6637, lon: 0.045 },
@@ -470,11 +475,12 @@ test.describe("Community tree verification with location shared", () => {
     await expect.poll(async () => isMarkGreen(await sampleVerified())).toBe(true);
 
     // ...and it is gone again once the user leaves the Community screen.
-    await page.click("#nearbyToggle");
+    await goNearbyOpen(page);
     await expect.poll(async () => isMarkGreen(await sampleVerified())).toBe(false);
   });
 
   test("tapping a single community mark on the map opens that tree's panel", async ({ page }) => {
+    await withoutVisitHistory(page);
     await page.addInitScript((record) => {
       localStorage.setItem("ff-community-local-v1", JSON.stringify({
         [`tree:${record}`]: { id: "tap1", status: "VERIFIED", ts: Date.now() },
@@ -497,6 +503,7 @@ test.describe("Community tree verification with location shared", () => {
   });
 
   async function tapLoneCommunityMark(page, local) {
+    await withoutVisitHistory(page);
     await page.addInitScript((value) => localStorage.setItem("ff-community-local-v1", JSON.stringify(value)), local);
     await page.route(OVERLAY_URL, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {}, reports: [] }) })
@@ -529,6 +536,7 @@ test.describe("Community tree verification with location shared", () => {
   });
 
   test("a mark saved in another tab appears on the Community screen without reopening it", async ({ page, context }) => {
+    await withoutVisitHistory(page);
     const log = (extra) => ({
       "tree:900001": { id: "m1", status: "VERIFIED", ts: 1, lat: 51.6663, lon: 0.045 },
       ...extra,
@@ -551,6 +559,8 @@ test.describe("Community tree verification with location shared", () => {
   });
 
   test.describe("marks are grouped by the map's own clustering", () => {
+    // The marks seeded here are the ones counted: standing here would add visited pins of the trees nearby.
+    test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem("ff-visit-log-enabled-v1", "0")));
     // Six marks within a few hundred metres of each other, relative to the framing (all three kinds), and two single marks several kilometres
     // either side, so the framing that shows all of them puts the six under one badge.
     const SIX = [[0, 0, "VERIFIED"], [1, 0, "VERIFIED"], [0, 1, "NOT_HERE"], [1, 1, "NOT_HERE"], [2, 0.5, "NEW_TREE"], [-1, 0.5, "VERIFIED"]];
@@ -621,8 +631,6 @@ test.describe("Community tree verification with location shared", () => {
       });
       const face = await groupFace(page);
       const at = await clientOf(page, face);
-      await page.mouse.move(at.x, at.y);
-      await page.mouse.down();
       // Towards the middle of the data: the Community camera opens centred on the marks, which on a wide screen can leave
       // the view already past the pan limit on one side, so a drag further out (revealing more blank map) is held by
       // design, while one towards the data moves the map. The direction is read from where the view sits.
@@ -631,8 +639,8 @@ test.describe("Community tree verification with location shared", () => {
         const centre = rawScreenToWorld(rect.x + rect.width / 2, rect.y + rect.height / 2);
         return { x: centre.x < (state.bounds.minX + state.bounds.maxX) / 2 ? -1 : 1, y: centre.y > (state.bounds.minY + state.bounds.maxY) / 2 ? 1 : -1 };
       });
-      await page.mouse.move(at.x + toward.x * 40, at.y + toward.y * 24, { steps: 6 });
-      await page.mouse.up();
+      await dragMapFrom(page, at, { x: at.x + toward.x * 40, y: at.y + toward.y * 24 }, { steps: 6 });
+      await page.mouse.move(at.x + toward.x * 40, at.y + toward.y * 24);
       await expect.poll(() => page.evaluate((b) => state.viewport.tx !== b.tx, before)).toBe(true);
       const result = await page.evaluate((b) => {
         const dx = state.viewport.tx - b.tx, dy = state.viewport.ty - b.ty;
@@ -697,7 +705,7 @@ test.describe("Community tree verification with location shared", () => {
       // Zooming a little, to 54 px apart (a few px clear of touching, inside the 6 px split margin), keeps the
       // group together (grouping memory)...
       await expect.poll(() => markerSizes(page)).toEqual([2]);
-      await page.click("#nearbyToggle");
+      await goNearbyOpen(page);
       await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
       // ...but a new visit at the same scale starts clean, and the two marks are separate.
       await frameTwoMarks(page, 54);
@@ -853,7 +861,7 @@ test.describe("Community tree verification with location shared", () => {
       test("tapping Nearby right after a group tap glides out to Nearby's own framing", async ({ page }) => {
         // The ring's wash darkens everything beyond the walking radius on Nearby; the Community screen has no ring.
         await openAtForest(page);
-        await page.click("#nearbyToggle");
+        await goNearbyOpen(page);
         await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
         await waitForUiToSettle(page);
         // Nearby's framing at this spot, for comparison (read before the sample below moves the view).
@@ -871,7 +879,7 @@ test.describe("Community tree verification with location shared", () => {
         await expect.poll(() => markerSizes(page)).toEqual([6]);
         await tapCanvasPoint(page, await groupFace(page));
         expect(await page.evaluate(() => state.viewportAnimationTo && state.viewportAnimationTo.scale)).toBeGreaterThan(0);
-        await page.click("#nearbyToggle");
+        await goNearbyOpen(page);
         await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
         await waitForUiToSettle(page);
         const landed = await page.evaluate(() => state.viewport.scale);
@@ -1363,6 +1371,7 @@ test.describe("Nudges to check a tree you are standing next to", () => {
     await page.uncheck("#communityNudgeToggle");
     await standNextToATree(page);
     await page.click("#nearbyToggle");
+    await openNearbyTab(page);
     await expect(page.locator("#inspectorBody .nearest-list .nearest-item").first()).toBeVisible();
     await page.evaluate(() => { localStorage.setItem("ff-community-nudges-off-v1", "1"); communityNudgeCheck(); });
     await expect(page.locator(".nearest-cue")).toHaveCount(0);

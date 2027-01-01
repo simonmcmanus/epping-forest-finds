@@ -938,7 +938,7 @@
         "id": "node/6611045030",
         "osmType": "node",
         "osmId": 6611045030,
-        "name": null,
+        "name": "Loughton War Memorial",
         "category": "memorial",
         "categoryLabel": "Memorial",
         "amenity": null,
@@ -956,10 +956,13 @@
         "distanceToForestBoundaryMetres": 458.1,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
-          "year": null,
-          "reason": "Unnamed; could not identify.",
-          "verifiedOn": "2026-12-13"
-        }
+          "year": 1920,
+          "basis": "Verified memorial unveiling year in the linked source.",
+          "source": "https://memorials.iwm.org.uk/memorial/22469",
+          "verifiedOn": "2026-12-29"
+        },
+        "description": "Portland stone wheel cross on a stepped hexagonal base, on King\u2019s Green. It was unveiled on 24 June 1920 and commemorates people who died in service in both world wars.",
+        "memorial": "war_memorial"
       }
     },
     {
@@ -1519,7 +1522,7 @@
         "id": "node/8295173963",
         "osmType": "node",
         "osmId": 8295173963,
-        "name": "Buckhurst Hill War Memorial",
+        "name": "St Stephen\u2019s War Memorial",
         "category": "memorial",
         "categoryLabel": "Memorial",
         "amenity": null,
@@ -1538,10 +1541,12 @@
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
           "year": 1918,
-          "basis": "The list entry says the memorial was unveiled on 9 June 1918.",
-          "source": "https://britishlistedbuildings.co.uk/101436445-buckhurst-hill-war-memorial-buckhurst-hill",
-          "verifiedOn": "2026-12-24"
-        }
+          "basis": "Verified memorial unveiling year in the linked source.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1436445",
+          "verifiedOn": "2026-12-29"
+        },
+        "description": "A stone Gothic memorial tablet with a bronze panel, cross and flanking planters, outside St Stephen\u2019s.",
+        "memorial": "war_memorial"
       }
     },
     {
@@ -3107,7 +3112,7 @@
         "entrance": null,
         "heritage": null,
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1002181",
-        "description": "The scheduled remains of Waltham Abbey’s gatehouse and Stoney Bridge, part of the abbey precinct in Waltham Abbey.",
+        "description": "The scheduled remains of Waltham Abbey\u2019s gatehouse and Stoney Bridge, part of the abbey precinct in Waltham Abbey.",
         "phone": null,
         "address": null,
         "area": "Waltham Abbey, Epping Forest district, Essex",
@@ -3287,8 +3292,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.13067,
-          51.69717
+          0.13155,
+          51.69796
         ]
       },
       "properties": {
@@ -3312,7 +3317,7 @@
         "phone": null,
         "address": null,
         "area": "Epping, Epping Forest district, Essex",
-        "distanceToForestBoundaryMetres": 953.4,
+        "distanceToForestBoundaryMetres": 880.4,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
           "year": null,
@@ -3511,7 +3516,7 @@
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1183475",
         "description": "Portland stone mausoleum of about 1797 in St Mary's churchyard, topped with a carved sarcophagus and bearing an epitaph for Martha Pelly, wife of Bank of England director William Raikes.",
         "phone": null,
-        "address": "St Mary’s Church, 207 High Road, South Woodford, London E18 2PA",
+        "address": "St Mary\u2019s Church, 207 High Road, South Woodford, London E18 2PA",
         "distanceToForestBoundaryMetres": 450.5,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
@@ -3550,7 +3555,7 @@
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1357983",
         "description": "Tall Corinthian column monument of about 1742 in St Mary's churchyard, designed by Sir Robert Taylor to commemorate his early patron Edward Godfrey.",
         "phone": null,
-        "address": "St Mary’s Church, 207 High Road, South Woodford, London E18 2PA",
+        "address": "St Mary\u2019s Church, 207 High Road, South Woodford, London E18 2PA",
         "distanceToForestBoundaryMetres": 458.3,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
@@ -3668,7 +3673,7 @@
         "entrance": null,
         "heritage": "2*",
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1251159",
-        "description": "A listed engine house and mechanics’ shop at the Royal Gunpowder Mills, built in the mid-19th century to power the site’s steam-driven mills.",
+        "description": "A listed engine house and mechanics\u2019 shop at the Royal Gunpowder Mills, built in the mid-19th century to power the site\u2019s steam-driven mills.",
         "phone": null,
         "address": null,
         "area": "Waltham Abbey, Epping Forest district, Essex",
@@ -4450,7 +4455,7 @@
         "id": "node/8554107033",
         "osmType": "node",
         "osmId": 8554107033,
-        "name": null,
+        "name": "Chingford Garden of Remembrance",
         "category": "memorial",
         "categoryLabel": "Memorial",
         "amenity": null,
@@ -4470,9 +4475,10 @@
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
           "year": null,
-          "reason": "Unnamed war memorial; no source identifies or dates it.",
-          "verifiedOn": "2026-12-26"
-        }
+          "reason": "Identified by War Memorials Online and the mapped OSM memorial; exact dedication year not established.",
+          "verifiedOn": "2026-12-29"
+        },
+        "description": "The small brick monument in the Garden of Remembrance commemorates both world wars."
       }
     },
     {
@@ -4489,7 +4495,7 @@
         "id": "node/9590887537",
         "osmType": "node",
         "osmId": 9590887537,
-        "name": null,
+        "name": "Emmanuel Church War Memorial",
         "category": "memorial",
         "categoryLabel": "Memorial",
         "amenity": null,
@@ -4508,10 +4514,12 @@
         "distanceToForestBoundaryMetres": 1445.5,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
-          "year": null,
-          "reason": "Unnamed war memorial; no source identifies or dates it.",
-          "verifiedOn": "2026-12-26"
-        }
+          "year": 1922,
+          "basis": "Verified memorial unveiling year in the linked source.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1458406",
+          "verifiedOn": "2026-12-29"
+        },
+        "description": "The stone and granite churchyard war memorial at Emmanuel Church was unveiled in 1922."
       }
     },
     {
@@ -4783,6 +4791,449 @@
           "basis": "The list entry says it is a First World War memorial of 1920.",
           "source": "https://britishlistedbuildings.co.uk/101439577-woodford-green-war-memorial-bridge-ward",
           "verifiedOn": "2026-12-27"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/450058980",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0583605,
+          51.6507793
+        ]
+      },
+      "properties": {
+        "id": "way/450058980",
+        "osmType": "way",
+        "osmId": 450058980,
+        "name": "Former King\u2019s Head (former Zizzi)",
+        "category": "historic",
+        "categoryLabel": "Historic Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "building",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "2 Church Hill",
+        "distanceToForestBoundaryMetres": 452.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "description": "Locally listed Edwardian former King\u2019s Head public house, designed by Horace White around 1908; later The Fox and Zizzi.",
+        "era": {
+          "year": null,
+          "reason": "Designed only around 1908, by the local list entry, which gives no year of building.",
+          "verifiedOn": "2026-12-30"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/bosworth-house-loughton",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0586811,
+          51.6508618
+        ]
+      },
+      "properties": {
+        "id": "manual/bosworth-house-loughton",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Bosworth House (Daniel Robinson & Sons)",
+        "category": "historic",
+        "categoryLabel": "Historic Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "building",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://drobinson.co.uk/offices-loughton/",
+        "description": "Locally listed turn-of-the-century building, formerly Bosworth Butchers. Daniel Robinson & Sons opened their Loughton funeral home here in 2011.",
+        "phone": null,
+        "address": "4 Church Hill, Loughton, IG10 1LA",
+        "distanceToForestBoundaryMetres": 45.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The local heritage list dates the building to the turn of the century, not an exact year.",
+          "source": "https://www.eppingforestdc.gov.uk/app/uploads/2019/04/loughton-parish-locally-listed-buildings.pdf#page=2",
+          "verifiedOn": "2026-12-29"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/buckhurst-hill-st-johns-war-memorial-lychgate",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0335705,
+          51.6282925
+        ]
+      },
+      "properties": {
+        "id": "manual/buckhurst-hill-st-johns-war-memorial-lychgate",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "St John\u2019s War Memorial Lychgate",
+        "category": "memorial",
+        "categoryLabel": "Memorial",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "memorial",
+        "memorial": "war_memorial",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.warmemorialsonline.org.uk/memorial/135334/",
+        "phone": null,
+        "address": null,
+        "description": "An open oak and stone lychgate with a tiled roof and memorial plaques, beside the churchyard entrance on Church Road.",
+        "distanceToForestBoundaryMetres": 16.3,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1921,
+          "basis": "Verified memorial date in linked register/list entry.",
+          "source": "https://www.warmemorialsonline.org.uk/memorial/135334/",
+          "verifiedOn": "2026-12-29"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/waltham-abbey-war-memorial",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.00927,
+          51.687054
+        ]
+      },
+      "properties": {
+        "id": "manual/waltham-abbey-war-memorial",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Waltham Abbey War Memorial",
+        "category": "memorial",
+        "categoryLabel": "Memorial",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "memorial",
+        "memorial": "war_memorial",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.warmemorialsonline.org.uk/memorial/255517/",
+        "phone": null,
+        "address": null,
+        "description": "Memorial tablets from the former War Memorial Hospital are preserved in a small park beside Cobbins Brook. Location indicates the garden; the precise wall position is unverified.",
+        "distanceToForestBoundaryMetres": 533.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "No source gives a year for the memorial; 1921 dates the War Memorial Hospital, not the memorial.",
+          "verifiedOn": "2026-12-30"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1393043075",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.10642,
+          51.69624
+        ]
+      },
+      "properties": {
+        "id": "way/1393043075",
+        "osmType": "way",
+        "osmId": 1393043075,
+        "name": "Epping Water Tower",
+        "category": "history",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "building",
+        "memorial": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1124153",
+        "phone": null,
+        "address": "35 High Street, Epping",
+        "description": "The Grade II listed Victorian Gothic water tower, built in 1872 beside The Tower School. This is a landmark, not a visitor attraction.",
+        "distanceToForestBoundaryMetres": 183.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1872,
+          "basis": "Date on the Historic England list entry",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1124153",
+          "verifiedOn": "2026-12-29"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/woodford-broadway-west",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.03328342,
+          51.60790316
+        ]
+      },
+      "properties": {
+        "id": "manual/woodford-broadway-west",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Woodford Broadway (west parade)",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "building",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.redbridge.gov.uk/media/fzsft3qd/woodford-broadway-character-appraisal.pdf",
+        "description": "This curved Edwardian shopping parade dates from the early twentieth century. Its brick upper floors, ornate plasterwork, cornices and oriel windows are part of the Woodford Broadway Conservation Area.",
+        "phone": null,
+        "address": "The Broadway, Woodford Green",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 694.6,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The Redbridge character appraisal places the parade in the early twentieth century; no year is confirmed.",
+          "verifiedOn": "2026-12-30"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/woodford-broadway-east",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.03389323,
+          51.60802685
+        ]
+      },
+      "properties": {
+        "id": "manual/woodford-broadway-east",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Woodford Broadway (east parade)",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "building",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.redbridge.gov.uk/media/fzsft3qd/woodford-broadway-character-appraisal.pdf",
+        "description": "This curved Edwardian shopping parade dates from the early twentieth century. Its brick upper floors, ornate plasterwork, cornices and oriel windows are part of the Woodford Broadway Conservation Area.",
+        "phone": null,
+        "address": "The Broadway, Woodford Green",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 733.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The Redbridge character appraisal places the parade in the early twentieth century; no year is confirmed.",
+          "verifiedOn": "2026-12-30"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/gilwell-white-house",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.00269708,
+          51.65022405
+        ]
+      },
+      "properties": {
+        "id": "manual/gilwell-white-house",
+        "osmType": "manual",
+        "osmId": 84657141,
+        "name": "The White House, Gilwell Park",
+        "category": "historic",
+        "categoryLabel": "Historic Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "building",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "Grade II",
+        "website": "https://www.scouts.org.uk/about-us/our-history/gilwell-park/",
+        "description": "Grade II listed house with a 16th- or early 17th-century core and later wings. The Scouts acquired Gilwell Park in 1919; the White House is a landmark on the Gilwell Park Heritage Trail.",
+        "phone": null,
+        "address": "Gilwell Lane, Gilwell Park, E4",
+        "distanceToForestBoundaryMetres": 142.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Historic England dates the central block to the sixteenth or early seventeenth century, not an exact year.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1124125",
+          "verifiedOn": "2026-12-30"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/essex-county-cricket-pavilion",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.011635404,
+          51.566891636
+        ]
+      },
+      "properties": {
+        "id": "manual/essex-county-cricket-pavilion",
+        "osmType": "manual",
+        "osmId": 582677534,
+        "name": "Essex County Cricket Pavilion",
+        "category": "historic",
+        "categoryLabel": "Historic Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "building",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1386803",
+        "description": "The Grade II-listed timber cricket pavilion was built in 1886 for Essex County Cricket Club to designs by Richard Creed.",
+        "phone": null,
+        "address": "Leyton High Road, London E10",
+        "openingHours": null,
+        "era": {
+          "year": 1886,
+          "basis": "Historic England lists the pavilion as built in 1886 by Richard Creed for Essex County Cricket Club.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1386803",
+          "verifiedOn": "2026-12-30"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/541373925",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0044819834,
+          51.68733795336
+        ]
+      },
+      "properties": {
+        "id": "way/541373925",
+        "osmType": "way",
+        "osmId": 541373925,
+        "name": "Waltham Abbey Town Hall",
+        "category": "historic",
+        "categoryLabel": "Historic Site",
+        "amenity": "townhall",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "building",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.walthamabbey-tc.gov.uk/",
+        "description": "The 1904 civic hall on Highbridge Street is a locally listed Queen Anne Revival red-brick and terracotta landmark. The town council is based here.",
+        "phone": null,
+        "address": "Highbridge Street, Waltham Abbey, EN9 1DE",
+        "distanceToForestBoundaryMetres": 1906.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1904,
+          "basis": "The council conservation area appraisal dates the town hall to 1904.",
+          "source": "https://www.eppingforestdc.gov.uk/app/uploads/2019/01/Waltham-abbey-character-appraisal.pdf#page=31",
+          "verifiedOn": "2026-12-30"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/leyton-orient-brisbane-road-stadium",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.01263174,
+          51.56015449
+        ]
+      },
+      "properties": {
+        "id": "manual/leyton-orient-brisbane-road-stadium",
+        "osmType": "manual",
+        "osmId": 10604113,
+        "name": "Leyton Orient – Brisbane Road Stadium",
+        "category": "historic",
+        "categoryLabel": "Historic Site",
+        "historic": "site",
+        "leisure": "stadium",
+        "address": "Brisbane Road, Leyton, London E10 5NF",
+        "website": "https://www.leytonorient.com/fans/matchday-guide/travel-information/",
+        "description": "Home of Leyton Orient Football Club since 1937. The stadium retains its historic 1956 East Stand alongside three newer public stands.",
+        "distanceToForestBoundaryMetres": 1372.3,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "phone": null,
+        "openingHours": null,
+        "aliasIds": [
+          "way/10604113"
+        ],
+        "era": {
+          "year": 1937,
+          "basis": "The Waltham Forest blue plaque says the club moved to Brisbane Road in 1937.",
+          "source": "https://openplaques.org/plaques/9674",
+          "verifiedOn": "2026-12-30"
         }
       }
     }

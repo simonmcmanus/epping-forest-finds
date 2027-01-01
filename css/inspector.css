@@ -60,6 +60,30 @@
   height: calc(20px + var(--grab-overhang));
 }
 
+/* The fold button, at the panel's top right. A phone's sheet alone folds, so it is there for the sheet's layouts alone. */
+.panel-fold { display: none; }
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px), (max-width: 760px) {
+  .panel-fold:not([hidden]) {
+    display: grid;
+    place-items: start center;
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 11;
+    width: var(--tap-target);
+    height: var(--tap-target);
+    padding: var(--space-2) 0 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .panel-fold .app-icon { width: var(--space-5); height: var(--space-5); }
+  .panel-fold[aria-expanded="false"] .app-icon { transform: rotate(180deg); }
+  .panel-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+}
+
 .inspector-drag-handle:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -3px;
@@ -640,6 +664,13 @@
   height: 1em;
   object-fit: contain;
   pointer-events: none;
+}
+
+/* A place's own painting in the box of its kind's icon (placePaintingHtml, js/categories.js): the building stands on the box's lower
+   edge, and the kind's icon is behind it until it has come. */
+.app-icon.place-painting {
+  object-position: 50% 100%;
+  background: center / contain no-repeat;
 }
 
 .nav-icon {
@@ -1490,7 +1521,7 @@ img.inline-icon {
 .visit-stamp-slot { --visit-stamp-ink: color-mix(in srgb, var(--accent) 70%, transparent); --visit-t: calc(var(--motion-slow) * 4.6); --visit-stamp-size: 56px;
   --visit-stamp-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.4' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 7 0 0 0 -1.6'/%3E%3C/filter%3E%3Crect width='48' height='48' filter='url(%23n)'/%3E%3C/svg%3E"); }
 .tree-detail > .visit-stamp-slot:not([hidden]) { margin-top: var(--space-3); }
-.visit-stamp-wrap { --visit-delay: 0s; display: flex; gap: var(--space-3); align-items: center; min-height: var(--visit-stamp-size); }
+.visit-stamp-wrap { display: flex; gap: var(--space-3); align-items: center; min-height: var(--visit-stamp-size); }
 .visit-stamp { position: relative; flex: none; width: var(--visit-stamp-size); height: var(--visit-stamp-size); }
 .visit-stamp-ring {
   position: absolute; inset: var(--space-1); display: grid; place-items: center;
@@ -1518,17 +1549,16 @@ img.inline-icon {
 .visit-stamp-copy { display: block; min-width: 0; }
 .visit-stamp-title { display: block; font-size: 0.9rem; color: var(--ink); }
 .visit-stamp-note { display: block; font-size: 0.84rem; line-height: 1.4; color: var(--muted); }
+.visit-stamp-earn[hidden] { display: none; }
 .visit-stamp-welcome { display: block; font-size: 0.84rem; color: var(--ink); }
 .visit-stamp-welcome:not(:empty) { margin-top: var(--space-1); }
 @media (prefers-reduced-motion: no-preference) {
-  .is-arriving .visit-stamp-ring { animation: visit-stamp-slam calc(var(--visit-t) * 0.75) var(--visit-delay) var(--ease-out) both; }
-  .is-arriving .visit-stamp-ripple { animation: visit-stamp-ripple calc(var(--visit-t) * 0.7) calc(var(--visit-delay) + var(--visit-t) * 0.28) ease-out both; }
-  .is-arriving .visit-stamp-old { display: block; animation: visit-stamp-roll-out calc(var(--visit-t) * 0.3) calc(var(--visit-delay) + var(--visit-t) * 0.62) var(--ease-out) both; }
-  .is-arriving .visit-stamp-new { animation: visit-stamp-roll-in calc(var(--visit-t) * 0.3) calc(var(--visit-delay) + var(--visit-t) * 0.62) var(--ease-out) both; }
-  .is-arriving .visit-stamp-welcome { animation: visit-stamp-welcome calc(var(--visit-t) * 0.4) calc(var(--visit-delay) + var(--visit-t) * 0.85) var(--ease-out) both; }
-  .is-arriving { animation: visit-stamp-thud calc(var(--motion-slow) * 1.2) calc(var(--visit-delay) + var(--motion-slow) * 1.4) ease-out; }
-  /* Waiting for the map pin: the ripple must not sit there before the stamp lands. */
-  .is-following .visit-stamp-ripple { animation-fill-mode: forwards; }
+  .is-arriving .visit-stamp-ring { animation: visit-stamp-slam calc(var(--visit-t) * 0.75) var(--ease-out) both; }
+  .is-arriving .visit-stamp-ripple { animation: visit-stamp-ripple calc(var(--visit-t) * 0.7) calc(var(--visit-t) * 0.28) ease-out forwards; }
+  .is-arriving .visit-stamp-old { display: block; animation: visit-stamp-roll-out calc(var(--visit-t) * 0.3) calc(var(--visit-t) * 0.62) var(--ease-out) both; }
+  .is-arriving .visit-stamp-new { animation: visit-stamp-roll-in calc(var(--visit-t) * 0.3) calc(var(--visit-t) * 0.62) var(--ease-out) both; }
+  .is-arriving .visit-stamp-welcome { animation: visit-stamp-welcome calc(var(--visit-t) * 0.4) calc(var(--visit-t) * 0.85) var(--ease-out) both; }
+  .is-arriving { animation: visit-stamp-thud calc(var(--motion-slow) * 1.2) calc(var(--motion-slow) * 1.4) ease-out; }
 }
 @keyframes visit-stamp-slam {
   0% { transform: rotate(-14deg) scale(1.9); opacity: 0; filter: blur(3px); }
@@ -1582,6 +1612,9 @@ img.inline-icon {
   margin: 0;
 }
 
+/* The 3D map's offline line keeps its button's place beside it, so the row never changes height as the state does. */
+.settings-offline-3d .settings-description { flex-basis: 8rem; }
+
 .inspector-body {
   padding: 0 16px 16px;
   position: relative;
@@ -1614,8 +1647,26 @@ img.inline-icon {
   cursor: pointer;
 }
 
+/* Too far to walk: the line over a list, in place of a figure on every row. */
+.walk-far-note { display: flex; align-items: center; gap: var(--space-2); }
+/* Nearby, far from the forest: the header already carries the forest sign, and the button stays above the fold of the sheet. */
+.nearby-too-far .empty-state-icon { display: none; }
+
 .walk-chip-btn:hover {
   background: rgba(var(--forest-rgb), 0.15);
+}
+
+/* The walking figure that sets off (startWalking, js/nav.js): the chip's look with a firmer edge, and a 44px hit area. */
+.walk-chip-go {
+  position: relative;
+  border-color: var(--chip-ink);
+  font-family: inherit;
+}
+
+.walk-chip-go::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--space-3)) 0;
 }
 
 .detail-map-link {
@@ -3233,6 +3284,67 @@ dd {
   color: var(--status-error);
 }
 
+.departures-list--stops, .departures-list--stops .departure-item { grid-template-columns: minmax(0, 1fr) auto; }
+.departures-list--stops .departure-item { grid-template-columns: subgrid; }
+.departure-item.is-passed .departure-direction { color: var(--muted); font-weight: 400; }
+
+/* A row that leads somewhere (a bus to its way, a stop to its place on the map) is a button across all of it, with a chevron. */
+.departure-item.has-go { display: block; padding: 0; }
+.departure-go {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--tap-target);
+  padding: var(--space-2) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.departure-go .departure-direction { flex: 1; min-width: 0; }
+.departure-go .departure-line { min-width: 48px; }
+.departure-go:hover { background: var(--hover-surface); }
+
+/* A station's card (js/station-card.js): the live board of trains and buses. */
+.station-card { margin: var(--space-4) 0; border: 1px solid var(--border-soft); border-radius: var(--tile-radius); background: var(--surface); box-shadow: var(--tile-shadow); }
+.station-card-body { padding: var(--space-4); }
+.departure-mode .app-icon { display: inline-block; width: var(--space-5); height: var(--space-5); vertical-align: middle; object-fit: contain; }
+/* A line's roundel: a ring in its colour with the bar across it. */
+.roundel { position: relative; display: inline-block; flex: none; width: var(--space-4); height: var(--space-4); margin: 0 var(--space-1); border: 4px solid var(--line-central); border-radius: 50%; box-sizing: border-box; vertical-align: -2px; }
+.roundel::after { content: ""; position: absolute; top: 50%; left: 50%; width: var(--space-5); height: var(--space-1); background: var(--roundel-bar); translate: -50% -50%; }
+.roundel--overground { border-color: var(--line-overground); }
+.station-card-title { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.station-card-title .detail-section-heading { flex: 1; min-width: 0; margin: 0; }
+.station-card-title [data-live-field][hidden] { display: none; }
+/* Beside the heading only the stamp shows, as on the homepage; its words are still read out. */
+.station-card-title [data-live-field] > div > span + span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.station-card-lead { margin: var(--space-2) 0 var(--space-3); color: var(--muted); line-height: 1.45; }
+.station-board { border: 1px solid var(--border-soft); border-radius: var(--tile-radius); overflow: hidden; }
+.station-board-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--divider-soft); }
+.station-board-name { margin: 0; min-width: 0; color: var(--ink); font-size: 0.95rem; overflow-wrap: anywhere; }
+.station-board-live { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink); font-size: 0.85rem; font-weight: 800; }
+.station-board-dot { width: var(--space-2); height: var(--space-2); border-radius: 50%; background: var(--bus-red); }
+.station-board .departures-list { padding: 0 var(--space-3); }
+.station-board > p { margin: 0; padding: var(--space-3); }
+.station-board .departure-direction { overflow-wrap: anywhere; white-space: normal; }
+.departure-mode { display: flex; justify-content: center; }
+.station-card .station-board .departure-line.departure-line--bus { border-color: var(--bus-red); background: var(--bus-red); color: var(--bus-red-ink); }
+.station-card-note { margin: var(--space-2) 0 var(--space-3); color: var(--muted); font-size: 0.78rem; }
+.station-card-map { max-width: 100%; height: auto; white-space: normal; }
+
+/* The panel for a bus, a stop or a train (js/transit.js) stands where the screen was. */
+.transit-screen { display: none; }
+.inspector.is-transit .inspector-screen { display: none; }
+.inspector.is-transit .inspector-tools { display: none; }
+.inspector.is-transit .transit-screen { display: block; }
+.transit-board { margin-top: 0; padding-top: 0; border-top: 0; }
+.transit-board .departures-note { margin: var(--space-3) 0 0; color: var(--muted); font-size: 0.88rem; }
+/* One that leads the board, above what it speaks of. */
+.transit-board .departures-note.departures-note--lead { margin: 0 0 var(--space-3); }
+
 .departures-loading,
 .departures-error,
 .departures-empty {
@@ -3878,6 +3990,10 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   min-height: 100%;
 }
 
+/* Over the 3D map the scrolled content is never taken to be solid. Chromium (149) took the box of the panel's body, which is
+   solid and scrolls, to hide the map where no panel is, and left a hole over the town: a rectangle through to the page. */
+.app:has(.places-map-stage:not([data-mode="hidden"])) .inspector-scroll { opacity: 0.999; }
+
 .search-screen {
   background: var(--surface-panel-body);
   gap: var(--space-3);
@@ -4027,11 +4143,12 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 
 /* Tree record: compact cards and clear text hierarchy. */
 .inspector-screen:has(.tree-detail:not(.town-royal)) .inspector-title-section { background: transparent; }
-.tree-detail, .tree-embedded { --tree-rule: var(--line); --tree-card: var(--surface-soft); --tree-inset: 12px; }
+.tree-detail, .tree-embedded, .place-era { --tree-rule: var(--line); --tree-card: var(--surface-soft); --tree-inset: 12px; }
 .tree-facts { margin: 0; }
 .tree-facts .row { min-width: 0; border: 0; background: transparent; }
-.tree-facts dt { color: var(--muted); font-size: 0.72rem; font-weight: 600; line-height: 1.4; letter-spacing: 0.015em; }
+.tree-facts dt, .place-era dt { color: var(--muted); font-size: 0.72rem; font-weight: 600; line-height: 1.4; letter-spacing: 0.015em; }
 .tree-facts dd { color: var(--ink); font-size: 0.95rem; line-height: 1.45; }
+.place-era dd { color: var(--ink); }
 .tree-facts dl.tree-summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 var(--space-2); }
 .tree-facts .tree-tag, .tree-facts .tree-status { display: block; padding: 0; }
 .tree-facts .tree-tag dt, .tree-facts .tree-status dt {
@@ -4312,7 +4429,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-detail .community-check .community-range svg { width: 15px; height: 15px; }
 .tree-detail > .technical-details, .tree-embedded > .technical-details { margin-top: var(--space-3); padding-top: 4px; border-top: 1px solid var(--tree-rule); }
 /* One card for the tree's story: age and girth as two columns on top, the history sentence below, and the era's portrait at the
-   right of the same card, centred against it. Without a history line it is just the two columns. */
+   right of the sentence. Without a history line it is just the two columns. */
 .tree-measurement-story { box-sizing: border-box; margin: 0 0 12px; padding: var(--tree-inset); border: 1px solid var(--tree-rule); border-radius: 10px; background: var(--tree-card); }
 .tree-measurement-story .tree-measurements { margin: 0; }
 .tree-age-info-button { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--space-5); height: var(--space-5); margin-left: var(--space-1); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--tree); vertical-align: middle; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -4336,12 +4453,16 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-measurement-story .tree-measurements .row + .row { padding-left: var(--tree-inset); border-left: 1px solid var(--tree-rule); }
 .tree-measurement-story .tree-history {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; box-sizing: border-box;
-  margin: 14px 0 0; padding: 0; border: 0; border-radius: 0; background: transparent;
+  margin: var(--space-3) 0 0; padding: 0; border: 0; border-radius: 0; background: transparent;
 }
 .tree-measurement-story .tree-history-icon { width: var(--monarch-pic); height: var(--monarch-pic); margin: -2px 0; }
-/* There is no rule between the age/girth row and the sentence, only a gap. With a portrait the badge is lifted so its head rises into that gap;
-   the row's height follows the text (or the badge's lower part), so a one-line sentence leaves no dead space. */
-.tree-measurement-story .tree-history:has(.tree-history-badge) { margin-top: calc(var(--monarch-pic) * 0.31); }
+/* There is no rule between the figures and the sentence, only a small gap. The sentence starts right under the figures,
+   however short, while the picture stays centred in the row (a lifted badge may rise into the empty space beside them). */
+.tree-measurement-story .tree-history p { align-self: start; }
+/* A place's era card (.place-era) is the same card with one "From" row. With only that row, its picture (badge or ancient-site scroll) is
+   lifted further, beside the year and the sentence, so it does not leave a tall empty strip under them. */
+.place-era .tree-history-badge, .place-era .tree-history > .tree-history-icon { margin: calc(var(--monarch-pic) * -0.6) 0 0; }
+.place-era .tree-measurements dd { padding-right: var(--monarch-pic); } /* the lifted picture's column: a large-text year wraps before it */
 :root { --monarch-pic: 80px; } /* the one size of a monarch's portrait: tree history card, town royal box and the design system */
 /* A monarch's portrait sits on a round badge: a disc and a ring drawn behind the head, with the artwork masked to the disc's inner edge plus a
    column above it, so the head and crown rise above the disc while the shoulders follow the circle. Light: a moonlit blue-grey disc; dark: a
@@ -4394,7 +4515,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   }
 }
 @media (max-width: 340px) {
-  .tree-detail, .tree-embedded { --tree-inset: 10px; }
+  .tree-detail, .tree-embedded, .place-era { --tree-inset: 10px; }
   :root { --monarch-pic: 64px; }
   .tree-measurements dd { font-size: 1.2rem; }
   .tree-measurement-unit { font-size: 0.65rem; }
@@ -5200,15 +5321,6 @@ body.nearby-missing-open { overflow: hidden; }
 @media (hover: hover) {
   :root[data-theme="dark"] .detail-map-link.nearby-link--current:hover { background: var(--tree-fill); border-color: var(--tree); }
 }
-/* A place's era badge: the tree history card's sentence and portrait, as its own row in a place card (no age/girth card above it). */
-.place-era {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); box-sizing: border-box;
-  margin: var(--space-3) 0;
-}
-.place-era > .tree-history-icon { width: var(--monarch-pic); height: var(--monarch-pic); }
-/* The badge's portrait rises above its disc (the tree card's own head-room). */
-.place-era:has(.tree-history-badge) { margin-top: calc(var(--monarch-pic) * 0.31 + var(--space-2)); }
-
 /* ---- Coin motion (js/points-hud.js; ported from the coin art pack's motion styles) ----
    The shimmer is a cross-fade to the coin's baked shimmer frame (js/points-currency.js), never a gradient or a moving
    streak. Motion is only ever a second cue: the number, the count-up and the live-region announcement carry the news.
@@ -5297,6 +5409,8 @@ body.nearby-missing-open { overflow: hidden; }
 }
 .panel-header > .inspector-title-emoji[hidden] { display: none; }
 .panel-header > .inspector-title-emoji .app-icon { width: 100%; height: 100%; aspect-ratio: 1; object-fit: contain; }
+/* Beside the title, which is centred against it, a long building is centred too. */
+.panel-header > .inspector-title-emoji .app-icon.place-painting { object-position: center; }
 /* Small header icon (Search, Community, Settings): half the sign size, centred in the same icon box so the title column does not move. */
 .panel-header > .inspector-title-emoji .app-icon.title-icon-sm { width: var(--panel-icon-sm); height: var(--panel-icon-sm); }
 /* The black Epping Forest sign vanishes on the dark panel: a thin light edge and a soft glow lift it without changing its size. */
@@ -5304,7 +5418,7 @@ body.nearby-missing-open { overflow: hidden; }
 /* The title and subtitle block is centred against the artwork. This is intentionally independent
    of whether the artwork is a full sign, a small UI glyph, a walk badge or a profile picture. */
 .panel-header > .inspector-title-copy { display: block; grid-column: 2; grid-row: 1; align-self: center; min-width: 0; }
-.panel-header #inspectorTitle { margin: 0; min-width: 0; font-family: var(--panel-heading-font); font-size: 1.45rem; font-weight: var(--panel-heading-weight); line-height: 1.1; letter-spacing: 0; text-wrap: balance; }
+.panel-header :is(#inspectorTitle, .transit-title) { margin: 0; min-width: 0; font-family: var(--panel-heading-font); font-size: 1.45rem; font-weight: var(--panel-heading-weight); line-height: 1.1; letter-spacing: 0; text-wrap: balance; }
 .panel-header .type {
   margin: var(--space-1) 0 0; min-width: 0; font-size: 0.88rem; line-height: 1.25; font-weight: 400; letter-spacing: 0; text-transform: none;
   max-height: 2.5em; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
@@ -5315,13 +5429,17 @@ body.nearby-missing-open { overflow: hidden; }
    ("Nearest pubs around you") run the full width of the header. The title alone keeps clear of the pill. */
 .panel-header:not(:has(> .town-crumb)) > :is(.inspector-header-action, .community-signout):not([hidden]) { position: absolute; top: var(--space-3); right: var(--space-4); margin: 0; z-index: 1; }
 .panel-header:has(> :is(.inspector-header-action, .community-signout):not([hidden])):not(:has(> .town-crumb)) > .inspector-title-copy { grid-column: 2 / -1; }
-.panel-header:has(> .inspector-header-action:not([hidden])):not(:has(> .town-crumb)) #inspectorTitle { padding-right: calc(var(--space-5) * 5 + var(--space-3)); }
+.panel-header:has(> .inspector-header-action:not([hidden])):not(:has(> .town-crumb)) :is(#inspectorTitle, .transit-title) { padding-right: calc(var(--space-5) * 5 + var(--space-3)); }
+/* A transit panel's heading takes the focus as it opens: it keeps off the button with a margin, so that its ring does too. */
+.panel-header:has(> .inspector-header-action) :is(#inspectorTitle, .transit-title):not(#inspectorTitle) { padding-right: 0; margin-right: calc(var(--space-5) * 5 + var(--space-3)); }
 /* Sign out's 44px box ends above the subtitle's first line, so the two never share a tap area. */
 .panel-header:not(:has(> .town-crumb)) > .community-signout:not([hidden]) { top: 0; }
 .panel-header:has(> .community-signout:not([hidden])) #inspectorTitle { padding-right: calc(var(--space-5) * 5 + var(--space-3)); }
 /* The back chip is a thin row above the title, right-aligned over the title column; the badge spans both rows, so the header
    is no taller than the badge plus padding. */
 .panel-header:has(> .town-crumb) { grid-template-rows: auto auto; row-gap: 0; }
+/* A generated page's pill, for as long as its title has not been measured (scripts/generate-find-pages.js). */
+.crumb-unmeasured .panel-header > .town-crumb { visibility: hidden; }
 .panel-header > .town-crumb { grid-column: 2 / -1; grid-row: 1; align-self: end; margin: 0 0 var(--space-1); }
 .panel-header:has(> .town-crumb) > .inspector-title-emoji { grid-row: 1 / span 2; }
 .panel-header:has(> .town-crumb) > .inspector-title-copy { grid-column: 2 / -1; grid-row: 2; }
@@ -5952,8 +6070,9 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-confirm-text { margin: 0; color: var(--muted); }
 .walk-share-url { width: 100%; box-sizing: border-box; min-height: 44px; padding: 4px 12px; border: 1px solid var(--tile-border); border-radius: 12px; font: inherit; }
 
-/* Choosing a town: the cards that float over the map's bottom edge step aside until it is done. */
-body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { display: none !important; }
+/* Choosing a town: the cards over the map step aside until it is done, all but the question about location and what answers
+   it: whoever starts at /places/ is asked there (css/loading.css says where it stands). */
+body.town-choosing #consentBanner:not([data-question="location"]), body.town-choosing #locationInviteBanner { display: none !important; }
 .town-notice { margin: 0 0 var(--space-2); padding: var(--space-3) var(--space-3); border: 1px solid var(--tile-border); border-radius: 12px; background: var(--surface-soft); }
 .town-notice p { margin: 0 0 var(--space-2); font-weight: 700; }
 .town-notice p:last-child { margin: 0; }
@@ -6036,6 +6155,11 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-tab.is-on { color: var(--ink); font-weight: 850; }
 .town-tab.is-on::before { background: var(--tab-indicator, var(--nav)); }
 :root[data-theme="dark"] .town-tab.is-on::before { background: var(--ink); }
+/* Search's tabs are buttons in the same strip (map-search.js searchTabsHtml). */
+/* The shared strip is flush to the panel edge; inside the results it sits within them. */
+#mapSearchResults > .search-tabs { margin: 0 0 var(--space-2); }
+.search-tabs .town-tab { background: none; border: 0; font-family: inherit; cursor: pointer; }
+.search-tab-count { font-weight: 650; color: var(--muted); }
 .town-tab:focus-visible { outline: 3px solid var(--nav); outline-offset: -3px; border-radius: var(--space-2); }
 .town-tab { transition: color var(--motion-base) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
 .town-tab::before { transition: background-color var(--motion-base) var(--ease-out); }
@@ -6087,6 +6211,11 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-royal-aside .tree-history-icon { width: var(--royal-pic); height: var(--royal-pic); margin: 0; object-fit: contain; object-position: 50% 50%; scale: -1 1; } /* the portraits face left; on the left of the text the monarch is mirrored to face the words. The independent `scale` property, not `transform`, so the head-rise animation (which animates `transform` on this same element) never overrides the mirror */
 .town-royal-year { font-size: 1.1em; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .town-neighbours { clear: both; margin: 0; }
+/* The next trains (js/town-trains.js) are the departures list with no line column. */
+.town-trains { clear: both; }
+.town-trains .departures-list, .town-trains .departure-item { grid-template-columns: minmax(0, 1fr) auto; }
+.town-trains .departure-item { grid-template-columns: subgrid; }
+.town-about .town-trains p { margin: var(--space-1) 0 0; font-size: 0.88rem; color: var(--muted); }
 /* The same heading whether the page's outline makes it an h2 (generated page) or an h3 (the app), so nothing moves at the handoff. */
 .town-about .town-neighbours .detail-section-heading { margin: var(--space-5) 0 var(--space-2); font-size: 0.75rem; line-height: 1.2; }
 .town-about .sources-block .detail-section-heading { margin: 0 0 var(--space-2); font-size: 0.75rem; line-height: 1.2; } /* the generic .town-about h2 rule must not enlarge the generated page's Sources heading */
@@ -6268,3 +6397,17 @@ img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height:
 /* Bare modifier (design system "Coin chip"): in a stop or checkpoint row the coin and its +1 sit on the row with no chip fill, border or padding, so the row does not read as a button inside a button. */
 .walk-chip.walk-coin-chip.walk-coin-chip--bare { background: none; border: 0; padding: 0; min-height: 0; }
 .walk-coin-state .walk-coin-tick { width: 0.9em; height: 0.9em; color: var(--ok-ink); }
+
+/* A phone's header keeps clear of the fold button in the panel's corner (.panel-fold), from the served page's first
+   frame: the button is hidden until the app wires it, and nothing in the header moves when it comes. */
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px), (max-width: 760px) {
+  .inspector:has(> .panel-fold) .panel-header:not(:has(> .town-crumb, > .inspector-header-action:not([hidden]), > .community-signout:not([hidden]))) > .inspector-title-copy > :is(h1, .transit-title) { padding-right: calc(var(--tap-target) - var(--space-4)); }
+  .inspector:has(> .panel-fold) .panel-header:not(:has(> .town-crumb)) > :is(.inspector-header-action, .community-signout):not([hidden]),
+  .inspector:has(> .panel-fold) .panel-header[data-crumb="inline"] > .town-crumb { right: var(--tap-target); }
+  .inspector:has(> .panel-fold) .panel-header:not([data-crumb="inline"]) > .town-crumb { margin-right: calc(var(--tap-target) - var(--space-4)); }
+  /* A walk's stop keeps the compass corner as well: its pill comes back across it, to stand where the walk's does. */
+  .inspector.is-walk-stop:has(> .panel-fold) .panel-header:not([data-crumb="inline"]) > .town-crumb { margin-right: calc(var(--space-4) * -1); }
+  .inspector:has(> .panel-fold:not([hidden])) .title-compass-arrow { top: calc(var(--space-5) + var(--space-1)); }
+  /* The back chip stands further in, beside the button: the handle's grab area stops short of it. */
+  .inspector:has(> .panel-fold):has(.town-crumb) > .inspector-drag-handle::after { right: calc(50% - var(--space-4)); }
+}

@@ -63,6 +63,7 @@ test.describe("Searching the map", () => {
       await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
       await page.click("#searchToggle");
       await page.fill("#mapSearchInput", "Turpin");
+      await page.click('#mapSearchResults [data-search-tab="walks"]');
       const card = page.locator("#mapSearchResults .walk-card").first();
       await expect(card).toBeVisible();
       await expect(card.locator(".walk-card-title")).toContainText("Turpin");
@@ -86,6 +87,7 @@ test.describe("Searching the map", () => {
     await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", "Turpin");
+    await page.click('#mapSearchResults [data-search-tab="walks"]');
     const card = page.locator("#mapSearchResults .walk-card").first();
     await expect(card).toBeVisible();
     await expect(card.locator(".walk-card-title")).toContainText("Turpin");
@@ -108,6 +110,23 @@ test.describe("Searching the map", () => {
     await expect(page).toHaveURL(/\/walks\//);
   });
 
+  test("Back from a walk opened from the Walks tab returns to that tab, and opening Search again starts at places", async ({ page }) => {
+    await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Turpin");
+    const walks = page.locator('#mapSearchResults [data-search-tab="walks"]');
+    await walks.click();
+    await page.locator("#mapSearchResults .walk-card").first().click();
+    await expect(page).toHaveURL(/\/walks\//);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/nearby\/search/);
+    await expect(walks).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#mapSearchResults .walk-card").first()).toBeVisible();
+    await page.click("#nearbyToggle");
+    await page.click("#searchToggle");
+    await expect(page.locator('#mapSearchResults [data-search-tab="places"]')).toHaveAttribute("aria-pressed", "true");
+  });
+
   test.describe("with a location", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
   test("a searched walk's difficulty chip is the place page's stat chip: the shared stat-chip height, same corners and type size", async ({ page }) => {
@@ -119,6 +138,7 @@ test.describe("Searching the map", () => {
     });
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", "Rowan");
+    await page.click('#mapSearchResults [data-search-tab="walks"]');
     const chip = page.locator("#mapSearchResults .walk-card .walk-card-difficulty").first();
     await expect(chip).toBeVisible();
     await expect.poll(async () => (await measure(chip)).h, { message: "the chip has been laid out" }).toBeGreaterThan(10);
@@ -196,6 +216,7 @@ test.describe("Searching the map", () => {
     await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", "Golden Hill");
+    await page.click('#mapSearchResults [data-search-tab="walks"]');
     await expect(page.locator("#mapSearchResults .walk-card").first()).toBeVisible();
     // The checkpoint coins load after the results first draw and join the open results when they land.
     await expect(page.locator("#mapSearchResults .walk-card .walk-card-coin-total").first()).toBeVisible();
@@ -214,6 +235,7 @@ test.describe("Searching the map", () => {
     await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", "Turpin");
+    await page.click('#mapSearchResults [data-search-tab="walks"]');
     await expect(page.locator("#mapSearchResults .walk-card").first()).toBeVisible();
     await expect(page).toHaveScreenshot("search-results-walks.png");
   });
@@ -771,5 +793,68 @@ test.describe("Search field visibility", () => {
     expect(m.width).toBeGreaterThan(0);
     expect(m.insideRatio).toBeGreaterThanOrEqual(3);
     expect(m.outsideRatio).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// A long search is made in pieces (renderSearchResults), with the last query's rows left up meanwhile: Enter must open the
+// typed query's first result, not the row that happens to be on screen.
+for (const [when, frames] of [["before its search has started", 0], ["while its search is under way", 1]]) {
+  test(`Enter pressed ${when} opens the typed query's first result`, async ({ page }) => {
+    await setup(page);
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Turpin");
+    await expect(page.locator("#mapSearchResults .nearest-item").first()).toContainText("Turpin");
+    await page.evaluate(async (frames) => {
+      // Every reading of the clock moves a whole slice on, so the search takes pieces however fast the machine is.
+      let now = performance.now();
+      performance.now = () => (now += 30);
+      const input = document.getElementById("mapSearchInput");
+      input.value = "Lidl";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      for (let i = 0; i < frames; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    }, frames);
+    await expect(page.locator("#inspectorTitle")).toContainText("Lidl");
+  });
+}
+
+// Far from the forest, a search for a common word matches thousands of trees and places. Ordering those by name used to rebuild
+// the names on every comparison, so each keystroke froze the page (about 0.3 s on a desktop, more on a phone).
+test.describe("Searching the map far from the forest", () => {
+  test.use({ geolocation: { latitude: 51.5074, longitude: -0.1278, accuracy: 10 }, permissions: ["geolocation"] });
+
+  test("typing a word that a walk title contains, far from the forest, does not stall the page", async ({ page }) => {
+    await setup(page);
+    await page.click("#searchToggle");
+    await page.waitForFunction(() => state.searchScreenOpen);
+    await page.evaluate(() => {
+      window.__stalls = [];
+      new PerformanceObserver((list) => { for (const entry of list.getEntries()) window.__stalls.push(entry.duration); })
+        .observe({ entryTypes: ["longtask"] });
+    });
+    await page.locator("#mapSearchInput").pressSequentially("co", { delay: 150 });
+    await expect(page.locator("#mapSearchResults .nearest-item").first()).toBeVisible();
+    const stalls = await page.evaluate(() => window.__stalls);
+    expect(Math.max(0, ...stalls), "longest stall while typing, ms").toBeLessThan(200);
+  });
+});
+
+test.describe("Search's Walks tab", () => {
+  test.beforeEach(async ({ page }) => { await setup(page); });
+
+  test("walks sit under their own tab with a count, and the places and trees stay on the default tab", async ({ page }) => {
+    await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Turpin");
+    const places = page.locator('#mapSearchResults [data-search-tab="places"]');
+    const walks = page.locator('#mapSearchResults [data-search-tab="walks"]');
+    await expect(walks).toContainText("Walks");
+    await expect(places).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#mapSearchResults .walk-card")).toHaveCount(0);
+    await walks.click();
+    await expect(walks).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#mapSearchResults .walk-card").first()).toContainText("Turpin");
+    await places.click();
+    await expect(page.locator("#mapSearchResults .walk-card")).toHaveCount(0);
   });
 });

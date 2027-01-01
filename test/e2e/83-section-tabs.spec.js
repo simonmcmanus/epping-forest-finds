@@ -46,7 +46,9 @@ test.describe("the shared section tabs", () => {
     await open(page, "/nearby");
     await strip(page).getByRole("link", { name: "Places" }).click();
     await expect(page).toHaveURL(/\/places\/?$/);
-    await expect(page.locator("#inspectorBody .town-row").first()).toBeVisible();
+    // Explore arrives folded: the tabs are there, the list is in it.
+    await expect(page.locator("#inspector")).toHaveClass(/minimized/);
+    await expect(page.locator("#inspectorBody .town-row").first()).toBeAttached();
     await expect(strip(page).locator("[aria-current='page']")).toHaveText("Places");
     await expect(page.locator("#inspectorBody .nearest-list.overview-list")).toHaveCount(0);
   });
@@ -80,12 +82,12 @@ test.describe("the shared section tabs", () => {
     expect((await page.locator("#inspectorBody > .filter-rail").first().boundingBox()).x).toBe(before.x);
   });
 
-  test("moving between Places, Nearby and Walks keeps the title and the tab strip where they are", async ({ page }) => {
-    await open(page, "/places/");
+  test("moving between Nearby and Walks keeps the title and the tab strip where they are", async ({ page }) => {
+    await open(page, "/nearby");
     const title = page.locator("#inspectorTitle");
     const place = async () => ({ title: await title.boundingBox(), strip: await strip(page).boundingBox() });
     const first = await place();
-    for (const tab of ["Nearby", "Walks", "Places", "Nearby"]) {
+    for (const tab of ["Walks", "Nearby", "Walks"]) {
       await strip(page).getByRole("link", { name: tab }).click();
       await expect(strip(page).locator("[aria-current='page']")).toHaveText(tab);
       await waitForUiToSettle(page);
@@ -163,10 +165,12 @@ test.describe("the shared section tabs", () => {
     expect(position).not.toBe("sticky");
   });
 
-  test("the homepage has no section tabs and keeps the What's on the map counts", async ({ page }) => {
+  test("the homepage has no section tabs, and has its own story of what there is to find", async ({ page }) => {
     await page.goto("/");
+    // The page has to be there for the tabs' absence to mean anything.
+    await expect(page.getByRole("heading", { level: 1, name: /Your guide to Epping\sForest/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Looking for a bit of nature?" })).toBeAttached();
     await expect(page.getByRole("navigation", { name: "Epping Forest sections" })).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "What’s on the map" })).toBeVisible();
   });
 
   for (const [name, path] of [["forest places page", "/places/"], ["Nearby page", "/nearby"], ["Walks page", "/walks"], ["town page", "/places/loughton/"]]) {

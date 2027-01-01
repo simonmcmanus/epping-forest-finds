@@ -1,7 +1,7 @@
 /**
  * Design-system ratchet. App CSS is built from the shared tokens and components showcased on
  * /design-system/ (tokens at the top of css/base.css). This scans css/*.css (not admin.css, which has its
- * own palette) for three kinds of hard-coded value and compares the counts with the committed
+ * own palette), and the homepage's story (assets/home/story.css, with its own copy of the tokens), for three kinds of hard-coded value and compares the counts with the committed
  * test/design-system-baseline.json. Counts may only go DOWN: a new violation fails the test, and a fix
  * must lower the baseline (run with UPDATE_DESIGN_BASELINE=1 to rewrite it; it refuses to raise a count).
  *
@@ -53,6 +53,7 @@ function scan() {
   for (const file of fs.readdirSync(cssDir).filter((f) => f.endsWith(".css") && f !== "admin.css").sort()) {
     result[file] = countFile(fs.readFileSync(path.join(cssDir, file), "utf8"));
   }
+  result["assets/home/story.css"] = countFile(fs.readFileSync(path.join(root, "assets/home/story.css"), "utf8"));
   return result;
 }
 

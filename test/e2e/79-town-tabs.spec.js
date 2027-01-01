@@ -4,7 +4,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { useSourcePlaces, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, transparent } = require("./helpers");
+const { useSourcePlaces, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, transparent, openPlacesList, dragMapFrom } = require("./helpers");
 
 // These specs serve their own fixtures for the place source files, so the loader reads those, not the boot file.
 test.beforeEach(async ({ page }) => { await useSourcePlaces(page); });
@@ -203,7 +203,8 @@ test.describe("town sheet header", () => {
       await context.setGeolocation({ latitude: 51.5683, longitude: 0.0095, accuracy: 10 });
       await open(page, path);
       await expect(page.locator(".town-tab.is-on")).toHaveText(tab);
-      await expect(page.locator("#inspectorTitle")).toHaveText("Epping");
+      // The Nearby tab's heading says "Places in" to a screen reader alone, and shows the town's name.
+      await expect(page.locator("#inspectorTitle")).toHaveText(tab === "Nearby" ? "Places in Epping" : "Epping");
       await expect(page.locator(".inspector-title-section")).not.toContainText(/\bof you\b/);
     });
   }
@@ -429,18 +430,24 @@ test.describe("town sheet header while Nearby is still finding places", () => {
   // page.route() does not see requests made by the service worker, so keep it out of the way: once it controls the
   // page the held places file is fetched around the route, the list fills in and the loading placeholder is gone.
   test.use({ serviceWorkers: "block" });
-  for (const [label, size] of [["desktop", { width: 1280, height: 800 }], ["mobile", { width: 390, height: 844 }]]) {
-    test(`only the town's tagline sits under the name, wholly above the loading filter rail, ${label}`, { tag: label === "desktop" ? "@desktop" : [] }, async ({ page }) => {
+  // The app's own shell at the town's address (the iPhone app, or a phone with no signal) puts a placeholder list up; the page as the web
+  // serves it has its list already, and that stays.
+  const WAYS = [["on the placeholder list", true, ".nearby-skel-list"], ["on the list that was served", false, ".nearest-list:not(.nearby-skel-list) > li"]];
+  for (const [label, size] of [["desktop", { width: 1280, height: 800 }], ["mobile", { width: 390, height: 844 }]]) for (const [way, shell, list] of WAYS) {
+    test(`only the town's tagline sits under the name, wholly above the loading filter rail, ${way}, ${label}`, { tag: label === "desktop" ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize(size);
-      // The places file is held back, so Nearby keeps its placeholder list (and the rail's skeleton) up.
+      // The places file is held back, so Nearby keeps the list it has (and the placeholder's rail) up.
       await skipOnboarding(page);
       await mockCowApi(page);
+      if (shell) await page.route("**/places/loughton/nearby/", async (route) => route.fulfill({ response: await route.fetch({ url: new URL("/app.html", route.request().url()).href }) }));
       let release;
       const held = new Promise((resolve) => { release = resolve; });
       await page.route("**/data/local-landmarks-food.geojson", async (route) => { await held; await route.continue().catch(() => {}); });
       await page.goto("/places/loughton/nearby/");
       await page.addStyleTag({ content: "#consentBanner { display: none !important; }" });
-      await expect(page.locator("#inspectorBody .nearby-skel-list")).toBeVisible({ timeout: 15000 });
+      await expect(page.locator(`#inspectorBody ${list}`).first()).toBeVisible({ timeout: 15000 });
+      await page.waitForFunction(() => typeof state === "object" && Boolean(loadedTowns()));
+      await expect(page.locator(".nearby-skel-list")).toHaveCount(shell ? 1 : 0);
       // Whatever the list is doing, the one line under the name is the tagline, and it ends inside the header, clear of the rail's top edge.
       const report = await page.evaluate(() => {
         const title = document.getElementById("inspectorTitle").getBoundingClientRect();
@@ -628,11 +635,8 @@ test.describe("a town's map the reader moves", () => {
   const dragAway = async (page) => {
     const spot = await mapSpot(page);
     expect(spot, "a bare spot on the map").toBeTruthy();
-    await page.mouse.move(spot.x, spot.y);
-    await page.mouse.down();
-    await page.mouse.move(spot.x + 40, spot.y + 15, { steps: 4 });
-    await page.mouse.move(spot.x + 120, spot.y + 40, { steps: 6 });
-    await page.mouse.up();
+    await dragMapFrom(page, { x: spot.x, y: spot.y }, { x: spot.x + 120, y: spot.y + 40 }, { steps: 10 });
+    await page.mouse.move(spot.x + 120, spot.y + 40);
   };
 
   test("the wheel zooms the town map in and back out, though the reader's location is known", { tag: "@desktop" }, async ({ page }, testInfo) => {
@@ -753,11 +757,8 @@ test.describe("the arrow towards the reader on a town map", () => {
     });
     expect(spot, "a bare spot on the map").toBeTruthy();
     // Drag the map up and to the left: the town, and the reader beyond it, move that way, so the reader is more nearly north.
-    await page.mouse.move(spot.x + 60, spot.y + 60);
-    await page.mouse.down();
-    await page.mouse.move(spot.x + 20, spot.y + 40, { steps: 4 });
-    await page.mouse.move(spot.x - 40, spot.y, { steps: 6 });
-    await page.mouse.up();
+    await dragMapFrom(page, { x: spot.x + 60, y: spot.y + 60 }, { x: spot.x - 40, y: spot.y }, { steps: 10 });
+    await page.mouse.move(spot.x - 40, spot.y);
     await expect.poll(bearing, "the arrow now points more nearly north").toBeLessThan(before - 3);
     await expect(page.locator("#townUserArrow")).toBeVisible();
   });
@@ -935,13 +936,12 @@ test.describe("the forest-wide towns map", () => {
       expect(await page.evaluate(() => mapMarkersToPaint(worldToScreen, false).length), "no place pins, thumbnails or clusters").toBe(0);
     });
   }
-  test("the sheet opens as the Epping Forest panel: the towns with their badges, no walk cards and no places list; a tap on a town goes to it", async ({ page }) => {
+  test("the panel is the Epping Forest one, folded until it is opened: the towns with their badges, no walk cards and no places list; a tap on a town goes to it", async ({ page }) => {
     await open(page, "/places/");
     await expect.poll(() => page.evaluate(() => state.townChoosing)).toBe(true);
       await expect(page.locator(TITLE)).toHaveText("Epping Forest Finds");
     const sheet = page.locator("#inspector");
-    await expect(sheet).not.toHaveClass(/minimized/);
-    await expect.poll(() => sheet.evaluate((el) => el.getBoundingClientRect().height / window.innerHeight), "open at about half the screen").toBeGreaterThan(0.3);
+    await expect(sheet).toHaveClass(/minimized/);
     const panel = page.locator("#inspectorBody [data-forest-panel]");
     await expect(panel, "the list is named for the forest, the header carries the forest title").toHaveAttribute("aria-label", "Places in Epping Forest");
     const towns = require("../../data/towns.json").towns;
@@ -962,6 +962,8 @@ test.describe("the forest-wide towns map", () => {
         return p && p.x >= 0 && p.x <= r.width - (sheetRect.width < r.width * 0.9 ? sheetRect.width : 0) && p.y >= 0 && p.y <= Math.min(r.height, sheetTop);
       });
     }), "every town is on the visible map").toBe(true);
+    await openPlacesList(page);
+    await expect.poll(() => sheet.evaluate((el) => el.getBoundingClientRect().height / window.innerHeight), "open at about half the screen").toBeGreaterThan(0.3);
     await expect(page.locator("#inspectorBody .nearest-item:not(.town-row)"), "no places list, only the town rows").toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearby-walks"), "no walk cards: the Walks tab holds the walks").toHaveCount(0);
     await panel.locator('[data-forest-town="epping"]').click();
@@ -974,6 +976,8 @@ test.describe("the forest-wide towns map", () => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.clock.setFixedTime(FIXED_NOW);
       await open(page, "/places/");
+      // A phone has Explore folded to its title and tabs until the reader opens it.
+      await openPlacesList(page);
       await expect(page.locator("#inspectorBody [data-forest-panel]")).toBeVisible();
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot(`towns-forest-panel-${scheme}.png`);
@@ -1022,11 +1026,13 @@ test.describe("town page tabs", () => {
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
   });
 
-  test("the town page animates in once: the crest swing and tab strip on first load, the walk cards on the first Walks tab, never on a later tab change", async ({ page }) => {
+  test("the town page animates in once: the crest swing and tab strip when the town is first opened, the walk cards on the first Walks tab, never on a later tab change", async ({ page }) => {
     const animationOf = (selector) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).animationName);
     await page.emulateMedia({ reducedMotion: "no-preference" }); // the suite runs with reduced motion on; this test is about the motion
     await page.addInitScript(() => { window.__played = []; document.addEventListener("animationend", (event) => window.__played.push(event.animationName), true); });
-    await open(page, "/places/loughton/");
+    await open(page, "/places/");
+    await openPlacesList(page);
+    await page.locator('#inspectorBody [data-forest-town="loughton"]').first().click();
     // The first visit of a session swings the crest, in place of the sign's fade-in.
     const headerEntrances = () => page.evaluate(() => window.__played.filter((name) => /^town-(sign-in|tabs-in|crest-swing)$/.test(name)).sort());
     await expect.poll(headerEntrances).toEqual(["town-crest-swing", "town-tabs-in"]);
@@ -1677,6 +1683,7 @@ test.describe("the town tab strip", () => {
 test.describe("the places page (/places/)", () => {
   test("the towns are chosen from the places list or the map only: there is no Pick by name control, and a list button chooses its town", async ({ page }) => {
     await open(page, "/places/");
+    await openPlacesList(page);
     await expect(page.locator("[data-forest-town]").first()).toBeVisible();
     await expect(page.getByText("Pick by name")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Pick by name" })).toHaveCount(0);
@@ -1688,6 +1695,7 @@ test.describe("the places page (/places/)", () => {
 
   test("Escape leaves the places map for Nearby", async ({ page }) => {
     await open(page, "/places/");
+    await openPlacesList(page);
     await expect(page.locator("[data-forest-town]").first()).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page).not.toHaveURL(/\/places\/$/);
@@ -1695,6 +1703,7 @@ test.describe("the places page (/places/)", () => {
 
   test("button and list-row towns draw the town badge as their crest", async ({ page }) => {
     await open(page, "/places/");
+    await openPlacesList(page);
     const row = page.locator(".town-row .nearest-icon img").first();
     await expect(row).toBeVisible();
     expect(await row.getAttribute("src")).toMatch(/town-[a-z-]+-badge\.png/);
@@ -1715,6 +1724,7 @@ test.describe("the places page (/places/)", () => {
   test("town crests burst out of their compact tile and town names use the panel heading face", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/");
+    await openPlacesList(page);
     const icon = page.locator(".town-row .nearest-icon .app-icon").first();
     await expect(icon).toBeVisible();
     const ref = await page.evaluate(() => { const t = document.createElement("a"); t.className = "nearest-item"; t.innerHTML = "<span class=nearest-icon></span>"; document.querySelector("#inspectorBody").appendChild(t); const w = t.querySelector(".nearest-icon").getBoundingClientRect().width; t.remove(); return w; });
@@ -1806,6 +1816,21 @@ test.describe("Leytonstone's frame in 2D", () => {
     expect(report.centre, "its centre is on screen").toBe(true);
     expect(report.outside, "no boundary point is off screen").toBe(0);
   });
+  for (const slug of ["leytonstone", "leyton"]) {
+    test(`snapshot: the ${slug} town page, the whole town and its boundary on the 2D map`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: "light" });
+      await page.clock.setFixedTime(FIXED_NOW);
+      await open(page, `/places/${slug}/`);
+      // The 3D offer would lie over much of a phone's map.
+      await page.addStyleTag({ content: "#consentBanner { display: none !important; }" });
+      await settleCamera(page);
+      await waitForUiToSettle(page);
+      await expect(page).toHaveURL(new RegExp(`/places/${slug}/$`));
+      expect(await page.evaluate((wanted) => loadedTownBySlug(wanted).border.length, slug)).toBeGreaterThan(3);
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(`town-page-${slug}.png`);
+    });
+  }
   test("choosing Leytonstone from the forest page shows the whole of it too", async ({ page }) => {
     await open(page, "/places/");
     await page.evaluate(() => chooseTown("leytonstone"));

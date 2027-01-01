@@ -5,7 +5,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleCamera } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, openTownFromPlaces, waitForUiToSettle, settleCamera, openPlacesList } = require("./helpers");
 
 test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
@@ -90,6 +90,7 @@ async function expectSlid(page, rec, key) {
 test.describe("screen transitions are seen to move", () => {
   test("opening a town from the forest Places page slides the whole screen once", async ({ page }) => {
     await open(page, "/places/");
+    await openPlacesList(page);
     await arm(page);
     await page.locator("[data-forest-town='loughton']").first().click();
     const rec = await collect(page);
@@ -185,6 +186,7 @@ test.describe("screen transitions are seen to move", () => {
   test("under reduced motion nothing slides or fades and the destination is shown at once", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, "/places/");
+    await openPlacesList(page);
     await arm(page);
     await page.locator("[data-forest-town='loughton']").first().click();
     const rec = await collect(page);
@@ -234,7 +236,7 @@ test.describe("town About tab entrance", () => {
       };
       requestAnimationFrame(tick);
     });
-    await gotoAndWaitForMap(page, "/places/loughton/");
+    await openTownFromPlaces(page);
     await expect(page.locator(".town-stats-list > li").first()).toBeVisible();
     await page.waitForFunction(() => window.__about.plays > 0 && !document.getAnimations().some((a) => a.playState === "running" && /^town-about-/.test(a.animationName || "")));
     const rec = await page.evaluate(() => window.__about);
@@ -289,7 +291,7 @@ test.describe("town About tab entrance", () => {
         requestAnimationFrame(back);
       }, true);
     });
-    await gotoAndWaitForMap(page, "/places/loughton/");
+    await openTownFromPlaces(page);
     await page.waitForFunction(() => window.__tileEnded);
     await page.waitForFunction(() => window.__timers.size >= 2);
     // The replayed section is a new one and its timer runs to its end.
@@ -310,7 +312,7 @@ test.describe("town About tab entrance", () => {
         new MutationObserver((records) => { for (const rec of records) for (const n of rec.removedNodes) if (n.nodeType === 1 && (n.matches("img") || n.querySelector("img"))) window.__removed += 1; }).observe(document.getElementById("inspector"), { childList: true, subtree: true });
       }, true);
     });
-    await gotoAndWaitForMap(page, "/places/loughton/");
+    await openTownFromPlaces(page);
     await page.waitForFunction(() => window.__imgs);
     for (const step of [1, 2, 3]) {
       await context.setGeolocation({ latitude: 51.6415 + 0.0007 * step, longitude: 0.0780, accuracy: 10 });
@@ -337,7 +339,7 @@ test.describe("town About tab entrance", () => {
       };
       requestAnimationFrame(tick);
     });
-    await gotoAndWaitForMap(page, "/places/loughton/");
+    await openTownFromPlaces(page);
     await page.waitForFunction(() => window.__pop.count > 0 && !document.getAnimations().some((a) => a.playState === "running" && /^town-about-/.test(a.animationName || "")));
     const rec = await page.evaluate(() => ({ names: [...window.__pop.names], delays: window.__pop.delays.size, count: window.__pop.count }));
     expect(rec.names).toEqual(["town-about-pop"]);
@@ -371,6 +373,7 @@ test.describe("town About tab entrance", () => {
   });
   async function openLoughtonFromPlaces(page) {
     await open(page, "/places/");
+    await openPlacesList(page);
     await page.locator('#inspectorBody [data-forest-town="loughton"]').first().click();
     await expect(page.locator("#inspectorBody .town-royal")).toBeAttached();
   }
@@ -837,21 +840,19 @@ test.describe("town About tab entrance", () => {
 
   test("under reduced motion the About tab shows at once with no animation", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await open(page, "/places/loughton/");
+    await openLoughtonFromPlaces(page);
     await expect(page.locator(".town-stats-list > li").first()).toBeVisible();
     expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a.effect.target.closest && a.effect.target.closest(".town-about")).length)).toBe(0);
     expect(await page.locator(".town-stats-list > li").first().evaluate((el) => +getComputedStyle(el).opacity)).toBe(1);
   });
 
-  test("with motion on the same page does animate the About tab", async ({ page }) => {
-    await skipOnboarding(page);
-    await mockCowApi(page);
+  test("with motion on the same way in does animate the About tab", async ({ page }) => {
     await page.addInitScript(() => {
       window.__sawAbout = false;
       const tick = () => { if (document.getAnimations().some((a) => /^town-about-/.test(a.animationName || ""))) window.__sawAbout = true; requestAnimationFrame(tick); };
       requestAnimationFrame(tick);
     });
-    await gotoAndWaitForMap(page, "/places/loughton/");
+    await openLoughtonFromPlaces(page);
     await page.waitForFunction(() => window.__sawAbout);
   });
 });

@@ -3,7 +3,7 @@
 // points, with the blue dot low on the visible map, and holds still until the reader really turns or walks.
 // js/nearby-ahead.js, alignHeadingUpNavigationViewport (js/app.js), buildNearbyIconLookup (js/renderer.js).
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, tapCanvasPoint, longPressCanvasPoint } = require("./helpers");
+const { goNearbyOpen, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, tapCanvasPoint, longPressCanvasPoint } = require("./helpers");
 
 // A dense part of the forest: hundreds of finds inside the default five minute walk.
 const FOREST = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
@@ -24,7 +24,9 @@ const aim = (page, heading, beta = 40) => page.evaluate(([h, b]) => {
 /** The camera and the map's heading have been still for twenty frames, and no pin is mid-fade. */
 const settled = (page) => page.waitForFunction(() => {
   const v = state.viewport;
-  const key = [v.scale, v.tx, v.ty, state.compassHeading].map((n) => Number(n).toPrecision(9)).join("|");
+  // The heading is compared to a millionth of a degree: turning to north it closes on 0, where nine significant figures
+  // go on changing long after anything on screen has stopped.
+  const key = [v.scale, v.tx, v.ty].map((n) => Number(n).toPrecision(9)).concat(Number(state.compassHeading).toFixed(6)).join("|");
   const busy = state.viewportAnimationTo != null || state.headingUpEntryAnim != null || markerGroupingPaused()
     || filterPinTransitionActive() || mapPinFadeInProgress();
   window.__still = key === window.__stillKey && !busy ? (window.__still || 0) + 1 : 0;
@@ -141,7 +143,7 @@ const midMove = (page, share, then) => page.evaluate(([part, what]) => {
       const start = state.viewportAnimationTo != null ? state.viewportAnimationStartTime : null;
       if (start == null || performance.now() - start < state.viewportAnimationDuration * part) { requestAnimationFrame(wait); return; }
       window.__midFrame = window.__frames.length;
-      if (what === "back") document.getElementById("nearbyToggle").click();
+      if (what === "back") goToNearby();
       else window.__aim = { heading: 90, beta: 40 };
       done();
     };
@@ -345,7 +347,7 @@ test("tapping a find opens it, and coming back returns to the finds ahead", asyn
   });
   await tapCanvasPoint(page, { x: lone.x, y: lone.y });
   await expect.poll(() => page.evaluate(() => state.selected && state.selected.type)).toBe(lone.type);
-  await page.click("#nearbyToggle");
+  await goNearbyOpen(page);
   await settled(page);
   expectAheadView(await look(page));
 });
@@ -377,7 +379,7 @@ test.describe("where the finds ahead stand a few metres apart", () => {
       await tapCanvasPoint(page, { x: at.x * dpr, y: at.y * dpr });
       await expect.poll(() => page.evaluate(() => Boolean(state.selected))).toBe(true);
       seen.push(await page.evaluate(() => { const i = state.selected.item; return String(i.recordNumber || i.id || i.serialNo || i.name); }));
-      await page.click("#nearbyToggle");
+      await goNearbyOpen(page);
       await settled(page);
       expect((await look(page)).names, "the same finds are ahead again").toEqual(view.names);
     }
@@ -737,7 +739,7 @@ test("the compass reporting while the map is still on its way back from a town i
   await aim(page, 0, 40);
   await page.evaluate(() => { window.__aim = null; });
   await midMove(page, 0.3, "aim");
-  await page.click("#nearbyToggle");
+  await goNearbyOpen(page);
   await midMoveReached(page);
   await page.waitForFunction(() => state.aheadView);
   await settled(page);
@@ -765,7 +767,7 @@ test("the compass reporting while the map is still tilting up closes in at once,
     };
     state.tiltBetaSensor = state.tiltBetaTarget = 62;
     startCompassSmoothing();
-    document.getElementById("nearbyToggle").click();
+    goToNearby();
     requestAnimationFrame(wait);
   });
   await page.waitForFunction(() => state.aheadView);
@@ -793,7 +795,7 @@ test("coming back from a town with the phone raised chooses the finds once and l
     };
     tick();
   });
-  await page.click("#nearbyToggle");
+  await goNearbyOpen(page);
   await page.waitForFunction(() => state.aheadView);
   await settled(page);
   const shown = await page.evaluate(() => window.__shown);
@@ -844,7 +846,7 @@ for (const [way, play] of [
       };
       requestAnimationFrame(wait);
     });
-    await page.click("#nearbyToggle");
+    await goNearbyOpen(page);
     await page.waitForFunction(() => window.__fixed);
     await page.waitForFunction(() => state.viewportAnimationTo == null && !pendingNearbyRefitOptions && !state.landingTiltFit && !tiltBetaInMotion());
     await waitForFrames(page, 10);
@@ -876,7 +878,7 @@ test("the dot keeps to its place while the reader walks on as the map finishes t
     };
     requestAnimationFrame(tick);
   });
-  await page.click("#nearbyToggle");
+  await goNearbyOpen(page);
   await page.waitForFunction(() => window.__walk.length === 25);
   const walk = await page.evaluate(() => window.__walk);
   expect(walk[0].short, "sanity: the map has not finished tilting").toBeGreaterThan(1);
@@ -1214,13 +1216,14 @@ for (const sheet of ["default", "minimised", "raised"]) {
   });
 }
 
-test("with large text on a narrow phone the pill for what is aside never covers the pointer or north buttons", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 640 });
-  await openAhead(page);
-  await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
-  await page.evaluate(() => window.dispatchEvent(new Event("resize")));
-  let judged = 0;
-  for (const heading of [90, 180, 270, 0]) {
+// One test for each heading, so that each has the whole of its time for one turn. Facing east the finds are ahead and
+// there is nothing aside to point to.
+for (const [heading, aside] of [[90, false], [180, true], [270, true], [0, true]]) {
+  test(`with large text on a narrow phone the pill for what is aside never covers the pointer or north buttons, heading ${heading}`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openAhead(page);
+    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+    await page.evaluate(() => window.dispatchEvent(new Event("resize")));
     await aim(page, heading);
     await settled(page);
     // The pill looks back for a clear spot, then fades across to it: wait until it has judged this pose and landed.
@@ -1235,9 +1238,7 @@ test("with large text on a narrow phone the pill for what is aside never covers 
         return { id: b.id, over: hint.left < r.right && r.left < hint.right && hint.top < r.bottom && r.top < hint.bottom };
       });
     });
-    if (!found) continue;
-    judged++;
-    expect(found.filter((b) => b.over), `heading ${heading}`).toEqual([]);
-  }
-  expect(judged, "the pill showed").toBeGreaterThan(0);
-});
+    expect(found !== null, "the pill showed").toBe(aside);
+    expect((found || []).filter((b) => b.over)).toEqual([]);
+  });
+}

@@ -91,9 +91,11 @@ therefore a URL, produced by a rewrite, not a folder — all five rewrite to the
 same `app.html` at the root (spec.md "Routing"). `/app` is a bare redirect to
 `/nearby` kept for old links; it is not itself a rewrite target and carries no
 content, so it needs no gate of its own.
-The root-scoped service worker must bypass all `/assets/home/` requests before
-its cache handling, so returning app users receive independently deployed
-marketing assets without an app release.
+The root-scoped service worker keeps the homepage (`/`, `/assets/home/**`) in a
+cache of its own, served cache first and refreshed behind, never in the app's
+caches, so marketing ships without an app release (`spec/spec-marketing.md` §5,
+"The homepage with no signal"). Its install asks for `/app.html` first: where the
+gate redirects it, nothing is installed.
 
 `manifest.webmanifest`'s `start_url` is `/nearby` so an installed app opens the
 map rather than the marketing homepage. `scope` stays at the root, which is

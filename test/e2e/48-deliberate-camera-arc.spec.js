@@ -2,7 +2,7 @@
 // Deliberate, user-triggered camera moves that cover real distance get the cinematic zoom-out arc;
 // small moves and continuous camera work (GPS follow, drag return) stay a plain ease.
 const { test, expect } = require("@playwright/test");
-const { setup, tapCanvasPoint, waitForUiToSettle, waitForFrames } = require("./helpers");
+const { setup, tapCanvasPoint, waitForUiToSettle, waitForFrames, dragMapFrom } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
@@ -186,10 +186,8 @@ test.describe("Deliberate camera moves", () => {
     await setup(page, "/nearby");
     await camerasAtRest(page);
     const box = await page.locator("#mapCanvas").boundingBox();
-    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.4);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.4, { steps: 6 });
-    await page.mouse.up();
+    await dragMapFrom(page, { x: box.x + box.width * 0.2, y: box.y + box.height * 0.4 }, { x: box.x + box.width * 0.8, y: box.y + box.height * 0.4 }, { steps: 6 });
+    await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.4);
     await waitForFrames(page, 2);
     await startSampling(page);
     await page.getByRole("button", { name: "Recentre map" }).click();

@@ -149,7 +149,12 @@ async function auditPageContrast(page, { scopeSelector = "", theme = "light" } =
     for (let i = 0; i < 5 && finite().length; i += 1) await Promise.all(finite().map((a) => a.finished.catch(() => {})));
   });
   // The ground behind translucent panels is the map canvas's gradient: both stops are judged, read from the live palette.
-  const grounds = await page.evaluate((t) => { const p = t === "dark" ? MAP_PALETTE_DARK : MAP_PALETTE_LIGHT; return [p.baseFrom, p.baseTo]; }, theme);
+  // A public page has no map: its own page colour is the ground there.
+  const grounds = await page.evaluate((t) => {
+    if (typeof MAP_PALETTE_LIGHT === "undefined") return [getComputedStyle(document.body).backgroundColor];
+    const p = t === "dark" ? MAP_PALETTE_DARK : MAP_PALETTE_LIGHT;
+    return [p.baseFrom, p.baseTo];
+  }, theme);
   return page.evaluate(`(${auditInPage.toString()})(${JSON.stringify({ scopeSelector, grounds })})`);
 }
 
