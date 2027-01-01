@@ -2114,9 +2114,11 @@ function setupSearchAndNavHandlers() {
   window.addEventListener("popstate", () => {
     if (settleSetupHistoryReturn()) return;
     const direction = popstateDirection();
+    const returnFromSearch = state.searchScreenOpen && direction === "back" ? history.state?.ffSearchOriginView : null;
     const slideSeq = screenSlideSeq();
     restoreNearbyAnchorFromHistory(direction);
     applyRouteFromUrl(direction);
+    if (returnFromSearch && !state.searchScreenOpen) restoreSearchOriginView(returnFromSearch);
     if (typeof placesMapWalked === "function") placesMapWalked();
     // A step that slid to another screen has just drawn it; drawing /walks again would cancel that slide.
     if (screenSlideSeq() === slideSeq && typeof redrawRestoredWalksList === "function") redrawRestoredWalksList();
@@ -3530,6 +3532,7 @@ function recentreShowsRoute() {
 }
 
 function beginFreePan() {
+  if (state.searchScreenOpen) searchMapTakenByReader();
   // A recentre's ring and pin return still waiting on its landing: this pan cancels that timer below.
   const returnPending = !state.freePan && _panSettleTimer != null;
   if (!state.freePan) {
@@ -3945,6 +3948,11 @@ function recentreMap() {
     endFreePan({ fade: true });
   } else syncLocationButton();
   if (turned != null) leaveUserHeading(turned);
+  if (state.searchScreenOpen && state.searchHighlightResults.length) {
+    searchCameraMoved = false;
+    fitCameraToSearchHighlights();
+    return;
+  }
   // Back to the reader means leaving the spot being browsed too, and that is the whole move: a camera tween started
   // beside the origin slide would throw the map past the reader for a frame. A slide starts from the spot's own
   // framing, so a view panned away from it eases from where it is instead.

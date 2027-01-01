@@ -18,6 +18,103 @@ const SEARCH_MIN_QUERY_LENGTH = 2;
 // Pause after the last results recompute before the camera fits the highlighted matches.
 const SEARCH_CAMERA_FIT_DEBOUNCE_MS = 250;
 let searchCameraFitTimer = null;
+let searchCameraMoved = false;
+let searchCameraFitKey = "";
+let searchOrigin3dView = null;
+
+// Only small, plain camera values belong in history. Never store engine objects or feature data.
+function searchMapViewSnapshot() {
+  const viewport = state.viewport;
+  const raised = typeof placesMap3d === "object" ? placesMap3d : null;
+  return {
+    viewport: { scale: viewport.scale, tx: viewport.tx, ty: viewport.ty },
+    width: state.canvasLogicalWidth, height: state.canvasLogicalHeight,
+    fitScale: state.fitScale,
+    moved: Boolean(state.freePan || (state.searchScreenOpen && searchCameraMoved)),
+    townMoved: state.townCameraMovedFor, surveyMoved: state.surveyCameraMovedFor,
+    forestMoved: Boolean(state.townsCameraMoved),
+    mode: raised?.mode || "hidden",
+    camera: raised?.map?.snapshotCamera?.() || null,
+    url: window.location.pathname + window.location.search + window.location.hash,
+  };
+}
+
+function rememberSearchOriginView() {
+  if (routerBooting || state.searchScreenOpen || !history.state) return;
+  searchOrigin3dView = null;
+  writeHistoryEntry("replaceState", { ...history.state, ffSearchOriginView: searchMapViewSnapshot() });
+}
+
+function rememberSearchResultsView() {
+  if (routerBooting || !history.state || !state.searchScreenOpen || window.location.pathname !== ROUTE_PATHS[ROUTE_SEARCH]) return;
+  writeHistoryEntry("replaceState", { ...history.state, ffSearchResultsView: searchMapViewSnapshot() });
+}
+
+function restoreSearchFlatViewport(saved) {
+  const v = saved?.viewport;
+  if (!v || ![v.scale, v.tx, v.ty].every(Number.isFinite) || v.scale <= 0 ||
+      saved.width !== state.canvasLogicalWidth || saved.height !== state.canvasLogicalHeight) return false;
+  stopViewportAnimation();
+  Object.assign(state.viewport, v);
+  if (Number.isFinite(saved.fitScale) && saved.fitScale > 0) state.fitScale = saved.fitScale;
+  if (saved.moved && freePanEligible()) beginFreePan();
+  requestDraw();
+  return true;
+}
+
+function restoreSearchOriginView(saved) {
+  if (saved.url !== window.location.pathname + window.location.search + window.location.hash) return;
+  restoreSearchFlatViewport(saved);
+  state.townCameraMovedFor = saved.townMoved;
+  state.surveyCameraMovedFor = saved.surveyMoved;
+  state.townsCameraMoved = saved.forestMoved;
+  searchOrigin3dView = saved.camera && /^forest$|^town:|^place:/.test(saved.mode) ? saved : null;
+  if (searchOrigin3dView) placesMapSchedule();
+}
+
+// Called only once the returning renderer is ready. A later navigation cancels the pending restoration.
+function restoreSearchOrigin3dCamera() {
+  const saved = searchOrigin3dView;
+  if (!saved) return;
+  if (saved.url !== window.location.pathname + window.location.search + window.location.hash || state.searchScreenOpen) {
+    searchOrigin3dView = null;
+    return;
+  }
+  const s = placesMap3d;
+  if (s.mode !== saved.mode || !s.map || s.map.lens?.moving) return;
+  if (!s.map.restoreCamera) { searchOrigin3dView = null; return; }
+  if (s.map.restoreCamera(saved.camera)) searchOrigin3dView = null;
+}
+
+// Start an empty Search from the geography the 3D camera was actually looking at,
+// not the stale flat canvas last used underneath it. A query then frames its own matches.
+function showSearchOriginOnFlat(camera) {
+  if (!camera?.centre || !Number.isFinite(camera.groundScale)) return;
+  const [lon, lat] = camera.centre;
+  if (![lon, lat].every(Number.isFinite) || camera.groundScale <= 0) return;
+  const centre = projectLonLat(lon, lat);
+  const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+  const scale = camera.groundScale * pixelRatio();
+  stopViewportAnimation();
+  Object.assign(state.viewport, {
+    scale, tx: rect.x + rect.width / 2 - centre.x * scale,
+    ty: rect.y + rect.height / 2 - centre.y * scale,
+  });
+}
+
+// An empty/one-letter prompt may show the ordinary map; a real query owns the
+// map even when it finds nothing, so unrelated Nearby pins cannot imply a hit.
+function searchUsesOwnPins() {
+  return state.searchScreenOpen && (state.searchHighlightResults.length > 0 ||
+    Boolean(state.searchSpecies) || normalizeSearchText(state.searchQuery).length >= SEARCH_MIN_QUERY_LENGTH);
+}
+
+function searchMapTakenByReader() {
+  searchCameraMoved = true;
+  clearTimeout(searchCameraFitTimer);
+  searchCameraFitTimer = null;
+}
+
 
 // Match quality, best first. Distance breaks ties, so "Forest Road" two streets away beats
 // "Forest Road" on the far side of the forest, but never beats an exact-name match.
@@ -458,6 +555,9 @@ function* searchMapFeatureSteps(query) {
 function updateSearchHighlight(results) {
   state.searchHighlightResults = results.slice(0, SEARCH_HIGHLIGHT_LIMIT);
   requestDraw();
+  const key = JSON.stringify([state.searchQuery, state.searchSpecies, ...state.searchHighlightResults.map((r) => [r.key, searchResultLatLon(r.type, r.item)])]);
+  if (searchCameraMoved || key === searchCameraFitKey) return;
+  searchCameraFitKey = key;
   clearTimeout(searchCameraFitTimer);
   searchCameraFitTimer = null;
   if (!state.searchHighlightResults.length) return;
@@ -470,7 +570,7 @@ function updateSearchHighlight(results) {
 function fitCameraToSearchHighlights() {
   // Search may have closed, or the user may have picked a result (which frames it itself), in the
   // meantime.
-  if (!state.searchScreenOpen) return;
+  if (!state.searchScreenOpen || searchCameraMoved) return;
   const points = state.searchHighlightResults
     .map((result) => searchResultPoint(result.type, result.item))
     .filter(Boolean);
@@ -487,7 +587,7 @@ function fitCameraToSearchHighlights() {
 function searchResultOffMap(result) {
   const point = searchResultPoint(result.type, result.item);
   if (!point) return false;
-  const rect = visibleCanvasRect();
+  const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
   const screen = worldToScreen(point);
   return screen.x < rect.x || screen.x > rect.x + rect.width
     || screen.y < rect.y || screen.y > rect.y + rect.height;
@@ -559,6 +659,8 @@ function setSearchSpecies(key) {
   const next = key && treeGuideByKey(key) ? key : "";
   if (state.searchSpecies === next) return;
   state.searchSpecies = next;
+  searchCameraMoved = false;
+  searchCameraFitKey = "";
   if (next) state.searchQuery = "";
   syncLiveQueryStringForScreen();
   renderSearchResults();
@@ -754,6 +856,21 @@ function paintSearchResults(query, found) {
 
 // `keepTab`: the address has brought the reader here, as Back does, so the results keep the tab they were on.
 function openSearchScreen({ keepTab = false } = {}) {
+  const arrived = keepTab && history.state?.ffSearchResultsView;
+  const fromHistory = Boolean(arrived && arrived.url === window.location.pathname + window.location.search + window.location.hash
+    && arrived.width === state.canvasLogicalWidth && arrived.height === state.canvasLogicalHeight);
+  const ownOrigin = !keepTab && !state.searchScreenOpen && !routerBooting && routeApplyDepth === 0;
+  if (ownOrigin) rememberSearchOriginView();
+  const originCamera = !keepTab && !state.searchScreenOpen && typeof placesMap3d === "object"
+    && placesMap3d.mode !== "hidden" ? placesMap3d.map?.snapshotCamera?.() : null;
+  if (state.freePan) endFreePan();
+  searchCameraMoved = fromHistory;
+  searchCameraFitKey = "";
+  clearTimeout(searchCameraFitTimer);
+  searchCameraFitTimer = null;
+  // A forest picker blocks the flat marker layer and its URL write. Close only the picker;
+  // the preceding history entry still owns the original forest and its camera.
+  if (state.townChoosing) dismissTownPicker({ refit: false, render: false, keepUrl: true });
   // A previous Search screen's queued work (including a tab's deferred focus) must not act on this one.
   clearTimeout(_searchSliceTimer);
   _searchSliceTimer = null;
@@ -773,7 +890,7 @@ function openSearchScreen({ keepTab = false } = {}) {
   // moment the user is typing into the field.
   ensureSearchIndex();
   if (!keepTab) searchResultsTab = "places";
-  setInspectorSelectionChrome({ emoji: searchIconHtml(), showBack: false, preserveNavHighlight: true });
+  setInspectorSelectionChrome({ emoji: searchIconHtml(), showBack: ownOrigin || canGoBackInApp(), preserveNavHighlight: true });
   state.searchScreenOpen = true;
   if (els.nearbyToggle) els.nearbyToggle.hidden = false;
   setNavScreenActive(els.searchToggle);
@@ -782,16 +899,19 @@ function openSearchScreen({ keepTab = false } = {}) {
   els.inspectorType.textContent = "Find anything on the map";
   // Not auto-focused: opening the screen from the nav bar should show the field and the map
   // behind it, not summon the keyboard immediately. The field is focused when the user taps it.
-  transitionInspectorBody(searchScreenHtml(), "forward", updateOverviewDirectionArrows);
+  transitionInspectorBody(searchScreenHtml(), routeScreenDirection(), updateOverviewDirectionArrows);
   // A sheet the reader had dragged smaller springs back to its default, taller footprint here. The camera
   // is not otherwise touched by opening Search, so it is refitted to the clear area above the settled sheet
   // (assumeInspectorOpen); otherwise the reader's own location ends up underneath it.
   const sheetWasResized = state.inspectorHeightPercent !== null;
   springInspectorBack();
-  if (sheetWasResized && state.userLocation) {
+  if (originCamera) showSearchOriginOnFlat(originCamera);
+  else if (!fromHistory && sheetWasResized && state.userLocation) {
     ensureOverviewTargetsVisible({ animate: true, force: true, ringOnly: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
   }
   syncHashFromSelection();
+  if (fromHistory && !restoreSearchFlatViewport(arrived)) searchCameraMoved = false;
+  if (typeof placesMapSchedule === "function") placesMapSchedule();
   requestDraw();
 }
 
@@ -804,6 +924,9 @@ function setSearchQuery(value) {
   if (next && state.searchSpecies) state.searchSpecies = ""; // typing leaves the one-species list
   if (state.searchQuery === next) return;
   state.searchQuery = next;
+  searchCameraMoved = false;
+  searchCameraFitKey = "";
+  if (state.freePan) endFreePan();
   syncLiveQueryStringForScreen();
   // A new query always supersedes the fit pending for the old one, and the next render arms a fresh fit for it
   // (updateSearchHighlight) if it has matches, so retyping inside the debounce still gives exactly one fit, for the
@@ -830,10 +953,11 @@ function openSearchResult(type, key) {
     setStatus("That result is no longer on the map.");
     return;
   }
+  rememberSearchResultsView();
   state.clusterZoomed = false;
   exitClusterExpansion();
   state.searchScreenOpen = false;
-  // Search over Places: the towns map is left, so the place has its own address and Back is to the forest.
+  // Defensive compatibility for an older open picker: the result has its own address; Back is Search.
   if (typeof townsPageMapShowing === "function" && townsPageMapShowing()) dismissTownPicker({ refit: false, render: false, keepUrl: true });
   // A real selection replaces the Nearby view entirely, so any custom browse point -- and its
   // map dot (drawNearbyAnchorMarker, js/renderer.js) -- goes back to the user's own location

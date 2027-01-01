@@ -359,6 +359,13 @@ export async function create(given) {
     /* the same for thousands of places at once: where they are on the land, and that on the screen; and how the town is seen now */
     flat: (places) => map.flat(places),
     spread: (at, out) => map.spread(at, out),
+    /* A temporary Search results map can restore the view it replaced. */
+    snapshotCamera: () => dead ? null : map.snapshotCamera(),
+    restoreCamera(saved) {
+      const restored = !dead && map.restoreCamera(saved);
+      if (restored) run();
+      return restored;
+    },
     get lens() {
       return map.lens;
     },

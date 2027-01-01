@@ -5755,7 +5755,7 @@ function walkStopNavigable(screen) {
 function tiltFlatScreenActive() {
   // A place the reader has opened (inside a town too) is a location like any other: it follows the phone's pitch, as
   // tiltActive() does. Only the screens that frame many places (a town's own page, its lists) stay flat.
-  if (state.townChoosing || walksPageShowing() || radiusOffSurvey()) return true;
+  if (state.searchScreenOpen || state.townChoosing || walksPageShowing() || radiusOffSurvey()) return true;
   // A walk leans back with the phone as Nearby does (its camera is still held on the walk: js/tilt.js tiltFitFlatPoints). With
   // reduced motion it is flat, except an unreached stop with a location, which the reader is being navigated to like any place.
   // Mirrors selectedCompassTarget's navTarget condition without creating it.
@@ -6157,6 +6157,7 @@ function categorySurveyFramePoints() {
 // free-pan state): late data must not pull the camera back. Keyed on the filter set, like
 // manualCameraOverrideFor is on the selection, so another landing hands the camera back.
 function markSurveyCameraMoved() {
+  if (state.searchScreenOpen) searchMapTakenByReader();
   if (radiusOffSurvey()) state.surveyCameraMovedFor = state.overviewFilters.join(",");
   const town = townFrameScope();
   if (town && town.town) state.townCameraMovedFor = town.town.slug;
@@ -8649,6 +8650,7 @@ function cameraOriginPoint(useFinalBrowseState = false) {
 // startNearbyOriginTransition is called before state.nearbyAnchor changes.
 // `picked`: what is about to be selected, where that is known already.
 function startCameraOriginTransition(picked = null) {
+  if (state.searchScreenOpen && typeof rememberSearchResultsView === "function") rememberSearchResultsView();
   // Keep a render-only snapshot of the set that is leaving. Hit testing still switches to the
   // destination lookup immediately, but the old pins can now fade out in order instead of
   // disappearing as one opaque slab and leaving a blank map under the camera move.

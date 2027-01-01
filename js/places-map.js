@@ -215,6 +215,8 @@ function placesMapOwn() {
 }
 
 function placesMapScreen() {
+  // Search owns a flat, interactive results map, even with 3D Always saved.
+  if (state.searchScreenOpen) return "none";
   if (!state.dataLoaded || !loadedTowns()) return "none";
   if (walkScreen()) return placesMapPlace() || "none";
   if (placesMapMine()) return !placesMapShows() ? "none" : placesMap3d.ownTown ? `town:${placesMap3d.ownTown}` : "forest";
@@ -249,10 +251,9 @@ function placesMapGroup() {
 }
 // Whether the raised town that is the screen has pins on it: any address of a town but its own page.
 function placesMapChosen() { return !/^\/places\/[a-z0-9-]+\/?$/.test(window.location.pathname); }
-// A screen over Places that has nothing of its own to show on the map. Search is one, with results too: the 3D map stays
-// behind them.
+// A screen over Places that has nothing of its own to show on the map. Search has its own flat results map.
 function placesMapBehind() {
-  return secondaryScreenActive() && state.selected?.type !== "community";
+  return secondaryScreenActive() && !state.searchScreenOpen && state.selected?.type !== "community";
 }
 // The same over a raised town, or over a place in it: that stays behind the panel as it is, with its pins. Not behind Filters, which
 // are chosen for what the map shows.
@@ -521,6 +522,7 @@ function placesMapSync({ rising = false } = {}) {
     if (!placesMapUnder()) placesMapPinTown(true);
     placesMapWhole();
     placesMapReady();
+    if (typeof restoreSearchOrigin3dCamera === "function") restoreSearchOrigin3dCamera();
     return;
   }
   // The first time, the towns of the forest spring up out of the flat land. That can begin before the last of it is there,
@@ -1376,6 +1378,7 @@ function placesMapMove(promise) {
     if (move !== s.move) return;
     s.opening = false;
     placesMapStayed();
+    if (typeof restoreSearchOrigin3dCamera === "function") restoreSearchOrigin3dCamera();
     placesMapCards();
     const couldNotLeave = s.leaving && landed === false;
     s.leaving = false;

@@ -5182,6 +5182,25 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     londons,
     flat,
     spread,
+    /* A transient Search screen can return to the same camera, even after this engine was released and remade. */
+    snapshotCamera() {
+      const ground = under0(view, high0());
+      return { x: view.x, z: view.z, dist: view.dist, yaw: view.yaw, pitch: view.pitch, free: view.free,
+        centre: lonLat(ground.x, ground.z), groundScale: ppuAt(Math.max(0.01, ground.far)) * KX * 1000 };
+    },
+    restoreCamera(saved) {
+      if (!shown || dive.on || flight || grip.busy || !saved ||
+          !['x', 'z', 'dist', 'yaw', 'pitch'].every((key) => Number.isFinite(saved[key])) || saved.dist <= 0) return false;
+      grip.clear();
+      const { x, z, yaw, pitch, free } = saved;
+      const target = { x, z, yaw, pitch, free, dist: clamp(saved.dist, nearest0, room) };
+      Object.assign(to, target);
+      Object.assign(view, target);
+      Object.assign(off, middle());
+      changed();
+      stray();
+      return true;
+    },
     /* how the raised town is seen now, whether the camera is on its way or in the reader's hand, and how it is going to be seen */
     get lens() {
       const t = pinned();

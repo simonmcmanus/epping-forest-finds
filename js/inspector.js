@@ -84,6 +84,13 @@ function handleMapClick(event) {
     zoomToCommunityCluster(cluster);
     return;
   }
+  if (cluster && state.searchScreenOpen && !pinDrawnOverCluster(screen, cluster)) {
+    searchMapTakenByReader();
+    if (pinsNeverPart(cluster)) pinSpreadOwn(cluster);
+    else zoomToCommunityCluster(cluster);
+    appHaptic("select");
+    return;
+  }
   if (cluster && !pinDrawnOverCluster(screen, cluster)) {
     let capturedOrigin = null;
     if (state.selected) {
@@ -152,6 +159,16 @@ function handleMapClick(event) {
 
 // What a tap on a pin or a line of the map does: its place opens.
 function openMapHit(hit) {
+  // A visible Search result pin and its result row must open through the same route.
+  // This also covers a member of a spread group and restores the Search camera on Back.
+  if (state.searchScreenOpen) {
+    const result = state.searchHighlightResults.find((r) => r.type === hit.type && r.item === hit.item);
+    if (result) {
+      appHaptic("select");
+      openSearchResult(result.type, result.key);
+      return;
+    }
+  }
   state.clusterZoomed = false;
   appHaptic("select");
   // The group this pick belongs to: the one just expanded, or the one the current selection came

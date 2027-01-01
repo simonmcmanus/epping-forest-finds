@@ -3807,7 +3807,8 @@ function resetMarkerGroupMemory() {
 function markerMemoryKey() {
   if (communityScreenOpen()) return "community";
   if (state.selectionTransition && state.selectionTransition.mapHeld) return "held";
-  if (state.searchScreenOpen && state.searchHighlightResults.length) return "search";
+  if (state.searchScreenOpen && (state.searchHighlightResults.length ||
+      (typeof searchUsesOwnPins === "function" && searchUsesOwnPins()))) return "search";
   if (state.clusterExpanded) return "expanded";
   if (aheadViewActive()) return "ahead";
   return "main";
@@ -4563,16 +4564,20 @@ function pinSpreadHide() {
   _pinSpread?.element?.remove();
   _pinSpread = null;
 }
-// A group on the Community screen's 3D map that no tap can part: { visit, items }. It has no list in the panel.
+// A group on Community or Search that no tap can part. It belongs to its visit/query, not a Nearby group.
 let _ownSpread = null;
 function pinSpreadOwn(group) {
   pinSpreadHide();
-  _ownSpread = { visit: state.selected, items: group.items.slice() };
+  _ownSpread = { visit: state.selected, items: group.items.slice(),
+    search: state.searchScreenOpen ? [state.searchQuery, state.searchSpecies] : null };
   requestDraw();
 }
 // Takes the group's one pin off the canvas while its members stand spread.
 function pinSpreadSync(markers, toScreen) {
-  const own = _ownSpread && _ownSpread.visit === state.selected ? _ownSpread : null;
+  const own = _ownSpread && (_ownSpread.search
+    ? state.searchScreenOpen && _ownSpread.search[0] === state.searchQuery && _ownSpread.search[1] === state.searchSpecies
+    : _ownSpread.visit === state.selected && !state.searchScreenOpen) ? _ownSpread : null;
+  if (!own && _ownSpread?.search) _ownSpread = null;
   const group = own || state.clusterExpanded;
   const open = own || isOverviewScreenActive();
   const marker = own ? markers.find((one) => one.items.length === own.items.length && one.items.every((item) => own.items.includes(item)))
@@ -7996,7 +8001,8 @@ function activeIconLookup() {
   // route/destination overlay catches up, but Nearby pins must not leak through the handoff.
   if (hasRealSelection() && state.selectionTransition.mapHeld) return SELECTED_NAVIGATION_EMPTY_ICON_LOOKUP;
   if (selectedNavigationMapModeActive()) return SELECTED_NAVIGATION_EMPTY_ICON_LOOKUP;
-  if (state.searchScreenOpen && state.searchHighlightResults.length) return buildSearchIconLookup();
+  if (state.searchScreenOpen && (state.searchHighlightResults.length ||
+      (typeof searchUsesOwnPins === "function" && searchUsesOwnPins()))) return buildSearchIconLookup();
   return buildNearbyIconLookup();
 }
 

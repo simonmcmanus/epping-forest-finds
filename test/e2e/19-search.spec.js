@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, FIXTURE_TREE, waitForFrames, openMapSetup, expandAllCategoryGroups } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, FIXTURE_TREE, waitForFrames, openMapSetup, expandAllCategoryGroups, tapCanvasPoint } = require("./helpers");
 
 // A real pub and a real street from the shipped datasets. "Forest Road" arrives from
 // OpenStreetMap as 164 separate ways, which is exactly the case the results list has to
@@ -531,6 +531,47 @@ test.describe("Searching the map", () => {
     // Clearing the query drops the highlight entirely.
     await page.click("#mapSearchClear");
     await page.waitForFunction(() => state.searchHighlightResults.length === 0);
+  });
+
+  test("a co-located Search result badge spreads its matching pins in place and Back returns to the query", async ({ page }) => {
+    await page.evaluate(() => {
+      const place = state.landmarks.find((p) => placeTitle(p) === "Railway Bell");
+      for (const label of ["A", "B"]) state.landmarks.push({
+        ...place, id: "search-cluster-fixture-" + label, findSlug: null, name: "Search Cluster Fixture " + label,
+      });
+    });
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Search Cluster Fixture");
+    await page.locator("#mapSearchInput").blur();
+    await expect(page.locator("#mapSearchResults [data-search-type=landmark]")).toHaveCount(2);
+    await page.waitForFunction(() => !state.viewportAnimationFrame && searchCameraFitTimer == null);
+    const badge = await page.evaluate(() => {
+      const projection = pinProjection();
+      const found = buildMapMarkers(activeIconLookup(), projection.toScreen, projection.tilted)
+        .find((m) => m.items.length === 2 && m.items.every((item) => item.name.startsWith("Search Cluster Fixture")));
+      if (!found) return null;
+      const box = clusterBadgeGeometry(found.screenPt.x, found.screenPt.y, found.items.length, pixelRatio());
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    });
+    expect(badge).not.toBeNull();
+    await tapCanvasPoint(page, badge);
+    await expect(page.locator("#inspectorTitle")).toHaveText("Search");
+    await expect(page.locator(".pin-spread button")).toHaveCount(2);
+    await page.getByRole("button", { name: "Search Cluster Fixture A", exact: true }).click();
+    await expect(page.locator("#inspectorTitle")).toHaveText("Search Cluster Fixture A");
+    await page.goBack();
+    await expect(page.locator("#mapSearchInput")).toHaveValue("Search Cluster Fixture");
+    await expect(page.locator("#mapSearchResults [data-search-type=landmark]")).toHaveCount(2);
+  });
+
+  test("a complete query with no results shows no unrelated pins", async ({ page }) => {
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "zzzzq");
+    await expect(page.locator("#mapSearchResults")).toContainText("Nothing on the map matches");
+    expect(await page.evaluate(() => {
+      const lookup = activeIconLookup();
+      return lookup.landmark.size + lookup.tree.size + lookup.cow.size + lookup.path.size + lookup.water.size;
+    })).toBe(0);
   });
 
   test("the map shows only the matching pin for a search, ignoring the active filters", async ({ page }) => {
