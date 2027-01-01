@@ -5,7 +5,7 @@
 import { S } from './settings.js';
 import { clamp, lerp, smooth } from './util.js';
 import { METRE } from './plan.js';
-import STATION_SITES from '../data/station-sites.json';
+import STATION_SITES from '../data/station-sites.json' with { type: 'json' };
 
 /* all of its size with the forest in view, `at` of it with a town, and less from nearer still: `by` 1 would keep it as large
    on the screen as it is, and 0 as large on the land */
