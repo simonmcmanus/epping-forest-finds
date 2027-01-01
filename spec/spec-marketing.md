@@ -1051,9 +1051,10 @@ and one under another below 900px.
    44px high below 900px.
 5. **Footer** — "Created and curated by AI with oversight from Simon McManus"
    (linking to `simonmcmanus.com`), an "AI can make mistakes, please report
-   them here" GitHub issues link, and links to `/contribute` and `/terms.html`. No separate
+   them here" GitHub issues link, and links to `/contribute` and `/terms.html`. The homepage
+   footer also links to [How Epping Forest Finds was built](https://simonmcmanus.com/posts/building-epping-forest-finds/), Simon's personal engineering case study, beside the other footer links. No separate
    dataset-attribution paragraph; source explanations remain in the FAQ. The
-   reports index (`scripts/generate-reports-index.js`) uses the same footer copy. Its closing note reads “The map is free for everyone. Want the weekly Ledger by email? Tick the box when you sign up below.” above a “Get updates →” link to `/#signup`.
+   reports index (`scripts/generate-reports-index.js`) uses the same credit copy. Its closing note reads “The map is free for everyone. Want the weekly Ledger by email? Tick the box when you sign up below.” above a “Get updates →” link to `/#signup`.
 
 ### 5.1 Page weight and assets
 
