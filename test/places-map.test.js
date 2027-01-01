@@ -181,6 +181,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     clusterFaceScale: () => 1,
     markerPaintedRects: (x, y) => [{ left: x - 20, right: x + 20, top: y - 60, bottom: y - 10 }, { left: x - 5, right: x + 5, top: y - 10, bottom: y }],
     hasRealLocation: () => false,
+    startCompassSmoothing: () => calls.push(["compassSmoothing"]),
     appHaptic: (name) => calls.push(["haptic", name]),
     chooseTown: (slug) => { calls.push(["chooseTown", slug]); context.goTo(`/places/${slug}/`); },
     navigateInApp: (link) => { calls.push(["navigate", link]); context.goTo(link); },
@@ -878,7 +879,7 @@ test("a place opened from a raised town is looked at in 3D, setting off is the f
   await app.navigate();
   app.run("placesMap3d.old = null; placesMapPinTown(true)");
   assert.equal(app.run("placesMap3d.held"), false);
-  assert.deepEqual(JSON.parse(JSON.stringify(app.moved().filter(([name]) => name === "visit"))), [inn, inn, hall, hall].map(({ id, findSlug }) => ["visit", { lon: 1, lat: 2, links: [`/find/${findSlug}/`, `/find/${findSlug}/`, `/nearby#place=id:${id}`] }]));
+  assert.deepEqual(JSON.parse(JSON.stringify(app.moved().filter(([name]) => name === "visit"))), [inn, inn, hall, hall].map(({ id, findSlug }, i) => ["visit", { lon: 1, lat: 2, ...(i % 2 ? { handoff: true } : {}), links: [`/find/${findSlug}/`, `/find/${findSlug}/`, `/nearby#place=id:${id}`] }]));
   app.context.state.selected = null;
   await app.show("/places/loughton/pubs/");
   assert.equal(app.run("nav3d.key"), "", "leaving the page turns it off");
@@ -903,10 +904,86 @@ test("navigation turned on from the flat map waits for the town with the flat ma
   assert.equal(app.run("placesMapCovering()"), false, "the 2D map stays up and is painted");
   assert.equal(app.run("placesMapSnap()"), false, "and its camera moves as ever");
   assert.equal(app.run("nav3dButtonState()"), "nav-wait");
+  // An already running flat-map camera move is not interrupted by a whole town being shown on top of it.
+  app.context.state.viewportAnimationFrame = 42;
   app.arrive();
   await app.settle();
-  assert.deepEqual(app.moved().slice(-2), [["enter", { slug: "loughton", animate: false }], ["visit", { lon: 1, lat: 2, links: ["/find/inn/", "/find/inn/", "/nearby#place=id:inn"] }]]);
+  assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(app.moved().length, 0);
+  // The 3D renderer takes the actual camera that has just landed, in CSS pixels, not its own whole-town frame.
+  app.context.state.viewport = { scale: 400, tx: 60, ty: 100 };
+  app.context.state.viewportAnimationFrame = null;
+  await app.settle();
+  assert.deepEqual(app.moved().slice(-2), [["enter", { slug: "loughton", animate: false, fromFlat: { scale: 200, tx: 30, ty: 50 } }], ["visit", { lon: 1, lat: 2, handoff: true, links: ["/find/inn/", "/find/inn/", "/nearby#place=id:inn"] }]]);
   assert.equal(app.run("nav3dButtonState()"), "nav-flat");
+});
+
+test("a heading-up navigation handoff uses the projected screen centre, and returns through the same bearing", async () => {
+  const app = await navigating({ town: "later" });
+  // The rotated map's centre is not the raw viewport's centre; the app's unprojection owns that calculation.
+  app.context.navigationMapRotationDegrees = () => -90;
+  app.context.screenToWorld = (x, y) => ({ x: y / 200, y: -x / 200 });
+  app.arrive();
+  await app.settle();
+  const entry = app.moved().find(([name]) => name === "enter")[1].fromFlat;
+  assert.deepEqual(entry, { scale: 100, tx: -200, ty: 600, yaw: -Math.PI / 2 });
+  assert.deepEqual(JSON.parse(JSON.stringify(app.host().viewport())), entry);
+  await app.land();
+  app.run("nav3dStop()");
+  await app.settle();
+  assert.equal(app.stage.dataset.mode, "leaving");
+  assert.deepEqual(app.moved().at(-1), ["hide", { toFlat: entry }]);
+  await app.land();
+  assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(app.run("nav3d.key"), "");
+});
+
+test("a deliberate Auto route from a turned town lands into the heading-up map, without changing its selection", async () => {
+  const app = harness({ always: false });
+  await app.show("/places/loughton/");
+  await app.land();
+  app.context.navigationMapRotationDegrees = () => -90;
+  app.context.goTo("/find/inn/");
+  app.context.history.state = { ffTapDirections: true, ffWalk: true };
+  const selected = app.context.state.selected = { type: "landmark", item: { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } } };
+  assert.equal(app.run("placesMapSnap()"), true, "the hidden flat camera is framed before the raised map drops");
+  await app.settle();
+  assert.equal(app.stage.dataset.mode, "falling");
+  assert.equal(app.moved().at(-1)[0], "drop");
+  assert.equal(app.moved().at(-1)[1].gentle, true);
+  assert.equal(app.run("placesMap3d.routePitchHeld"), true);
+  await app.land();
+  assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(app.run("placesMap3d.routePitchHeld"), false);
+  assert.ok(app.calls.some(([name]) => name === "compassSmoothing"));
+  assert.equal(app.context.state.selected, selected);
+  assert.equal(app.context.history.state.ffTapDirections, true);
+});
+
+test("a tilted 2D entry takes its actual local scale and pitch, while reduced motion keeps a cut", async () => {
+  for (const calm of [false, true]) {
+    const app = await navigating({ calm, town: "later" });
+    app.context.tiltActive = () => true;
+    app.context.tiltRotateXDeg = () => 30;
+    app.context.screenToWorld = (x, y) => ({ x: x / 400, y: y / 200 });
+    app.arrive();
+    await app.settle();
+    const flat = app.moved().find(([name]) => name === "enter")[1].fromFlat;
+    if (calm) assert.equal(flat, undefined);
+    else {
+      assert.ok(Math.abs(flat.scale - 200) < 1e-8);
+      assert.ok(Math.abs(flat.pitch - Math.PI / 3) < 1e-8);
+      assert.ok(Math.abs(flat.tx) < 1e-8);
+      assert.ok(Math.abs(flat.ty + 400) < 1e-8);
+    }
+    await app.land();
+    app.run("nav3dStop()");
+    await app.settle();
+    const down = app.moved().at(-1);
+    assert.equal(down[0], "hide");
+    if (calm) assert.equal(down[1].toFlat, undefined);
+    else assert.deepEqual(down[1].toFlat, flat, "the tilted route fades toward the same local camera");
+  }
 });
 
 test("a tap on the ground between the houses does not end navigation in 3D, and outside it moves Nearby as before", async () => {
@@ -956,7 +1033,8 @@ test("turning navigation off goes back to the flat map, framed before it shows",
   app.run("nav3dStop()");
   await app.settle();
   const names = app.calls.map(([name]) => name);
-  assert.ok(names.indexOf("frameFlat") >= 0 && names.indexOf("frameFlat") < names.indexOf("drop"), names.join());
+  assert.ok(names.indexOf("frameFlat") >= 0 && names.indexOf("frameFlat") < names.indexOf("hide"), names.join());
+  assert.deepEqual(app.moved().at(-1), ["hide", { toFlat: { scale: 100, tx: 10, ty: 20 } }]);
 });
 
 test("turning the switch or 3D view off turns navigation off", async () => {
@@ -2544,4 +2622,30 @@ test("opening the 3D map has the base saves stand aside, and the save is looked 
   heard.length = 0;
   await app.show("/places/loughton/");
   assert.ok(heard.includes("signal, map"), "when the screen changes");
+});
+
+// A location transition follows the same ground plane as the rising/falling land.
+// The destination's projected position must not fly out and back as the land changes height.
+test("a route trajectory preserves its ground anchor and is reversible across a large change of scale", async () => {
+  const { routeTrajectory, routeTravelTime } = await engine("dive.js");
+  const start = { x: 0, z: -8, dist: 34, yaw: 0, pitch: Math.PI / 2, free: 1 };
+  const goal = { x: 9, z: 4, dist: 1.5, yaw: 0, pitch: Math.PI / 2, free: 0 };
+  const high = 4;
+  const samples = Array.from({ length: 101 }, (_, i) => routeTrajectory(start, goal, high, 0, i / 100));
+  assert.deepEqual(samples[0].pose, start);
+  assert.deepEqual(samples.at(-1).pose, goal);
+  assert.ok(routeTravelTime(start, goal, high, 0) > 1, "a 20x move is not squeezed into the old short leap");
+  for (let i = 1; i < samples.length; i++) {
+    const a = samples[i - 1], b = samples[i];
+    assert.ok(b.far <= a.far && b.far > 0, "distance to the actual land is monotone and in front of the camera");
+    assert.ok(b.high <= a.high && b.high >= 0, "the town's height never kicks up before going down");
+    const point = sample => (goal.x - sample.pose.x) / sample.far;
+    assert.ok(point(b) <= point(a) + 1e-10 && point(b) >= -1e-10, "destination approaches smoothly without crossing the ground anchor");
+  }
+  const near = samples[1], far = samples.at(-2);
+  assert.ok(Math.abs(Math.log(near.far / samples[0].far)) < 0.002, "the move does not start at full speed");
+  assert.ok(Math.abs(Math.log(far.far / samples.at(-1).far)) < 0.002, "the move eases into its destination");
+  const reverse = Array.from({ length: 101 }, (_, i) => routeTrajectory(start, goal, high, 0, 1 - i / 100));
+  assert.deepEqual(reverse[0].pose, goal);
+  assert.deepEqual(reverse.at(-1).pose, start);
 });
