@@ -1020,8 +1020,17 @@ a.nearest-item {
   }
 }
 
-/* Keyboard focus surrounds the actual map, above either renderer. */
+/* Keyboard focus surrounds the actual map, above either renderer. The canvas follows the main nav in the Tab order;
+   the raised renderer can cover the canvas itself, so show its focus on the stage's visible edge too. */
 .map-stage:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.map-stage:has(> #mapCanvas:focus-visible)::after {
+  position: absolute;
+  content: "";
+  inset: 0;
+  z-index: 12;
+  box-shadow: inset 0 0 0 3px var(--accent);
+  pointer-events: none;
+}
 .map-zoom-controls {
   position: absolute;
   left: 14px;
@@ -1058,8 +1067,8 @@ a.nearest-item {
   }
 }
 
-/* The map canvas takes focus only from script (the recentre button handing it back, js/nav.js), so a
-   keyboard user sees where focus went. Inset: .map-stage clips anything drawn outside the canvas. */
+/* The map canvas is the keyboard map target, following the nav. A script can also hand focus back to it.
+   Inset: .map-stage clips anything drawn outside the canvas. */
 #mapCanvas:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: -3px;

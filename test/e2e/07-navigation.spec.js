@@ -220,6 +220,26 @@ test.describe("URL navigation", () => {
         await page.keyboard.press("Tab");
         await expect(page.locator(`#${id}`)).toBeFocused();
       }
+      // The map remains keyboard-operable, but never comes in front of the main nav's focus order.
+      const url = page.url();
+      await page.keyboard.press("Tab");
+      await expect(page.locator("#mapCanvas")).toBeFocused();
+      expect(await page.evaluate(() => getComputedStyle(els.mapStage, "::after").boxShadow)).not.toBe("none");
+      await page.waitForFunction(() => !state.viewportAnimationTo);
+      const scale = await page.evaluate(() => state.viewport.scale);
+      await page.keyboard.press("-");
+      await expect.poll(() => page.evaluate(() => state.viewport.scale)).toBeLessThan(scale * 0.95);
+      expect(page.url()).toBe(url);
+      await page.keyboard.press("Tab");
+      await expect(page.locator("#recentreMapButton")).toBeFocused();
+      // Visible zoom controls follow the GPS button (any compass/renderer action is skipped only when it is absent).
+      for (let i = 0; i < 3 && !await page.locator("#mapZoomIn").evaluate((el) => el === document.activeElement); i++) await page.keyboard.press("Tab");
+      await expect(page.locator("#mapZoomIn")).toBeFocused();
+      await page.waitForFunction(() => !state.viewportAnimationTo);
+      const beforeZoom = await page.evaluate(() => state.viewport.scale);
+      await page.keyboard.press("Enter");
+      await expect.poll(() => page.evaluate(() => state.viewport.scale)).toBeGreaterThan(beforeZoom * 1.05);
+      expect(page.url()).toBe(url);
     });
 
     test("the focus ring is solid, not the low-contrast translucent one", async ({ page }) => {
