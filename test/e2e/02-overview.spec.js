@@ -97,7 +97,7 @@ test.describe("Overview / Nearby screen", () => {
   test("labelled navigation stays readable and separate from the inspector panel at narrow widths", async ({ page }) => {
     await page.click("#settingsToggle");
     await expect(page.locator("#inspectorBack")).toBeVisible();
-    await expect(page.locator(".inspector-actions .nav-label")).toHaveText(["Explore", "Search", "Settings", "Community"]);
+    await expect(page.locator(".inspector-actions .nav-label")).toHaveText(["Nearby", "Explore", "Search", "Settings", "Community"]);
     await page.locator(".inspector-actions").evaluate(nav => nav.getAnimations({ subtree: true }).forEach(animation => animation.finish()));
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 844 });
@@ -119,7 +119,7 @@ test.describe("Overview / Nearby screen", () => {
             separate: (!i || buttons[i - 1].getBoundingClientRect().right <= box.left)
               && (navBox.bottom <= panel.top || navBox.top >= panel.bottom) };
         });
-      })).toEqual(Array(4).fill({ target: true, artwork: true, fits: true, separate: true }));
+      })).toEqual(Array(5).fill({ target: true, artwork: true, fits: true, separate: true }));
     }
   });
 
