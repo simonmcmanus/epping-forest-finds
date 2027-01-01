@@ -2603,7 +2603,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const [a, b] = [under0(from, h0), under0(to, h1)];
     const far = a.far * Math.pow(b.far / a.far, e);
     const w = b.far < a.far ? 1 - ((1 - e) * far) / a.far : (e * far) / b.far;
-    Object.assign(view, over0({ x: lerp(a.x, b.x, w), z: lerp(a.z, b.z, w), far }, view.yaw, view.pitch, lerp(h0, h1, e)));
+    // The ground stays under the same point as we move from screen centre to the clear part of the panel.
+    // over0's default free=1 would otherwise jump to the panel's centre on the very first frame.
+    const free = view.free;
+    Object.assign(view, over0({ x: lerp(a.x, b.x, w), z: lerp(a.z, b.z, w), far }, view.yaw, view.pitch, lerp(h0, h1, e)), { free });
   }
 
   /* ---------- the pieces that follow the camera ---------- */
@@ -3966,7 +3969,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   let paintedAt = '';
   let movedAt = '';
   const render = (whole) => {
-    seenAt = dive.clear ? `${view.x},${view.z},${view.dist}` : '';
+    seenAt = dive.clear ? `${view.x},${view.z},${view.dist},${view.yaw}` : '';
     /* In every second frame while the towns come and go. On a slow phone once they have, and then only when everything has come to rest */
     const over = land.staged && !staging;
     land.staged = staging;
@@ -4706,7 +4709,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     },
     /* One town raised by itself. From the forest, or from another town, it springs up where it was tapped as the camera
        moves in and the others drop away; from the app's map it comes up out of it, or (not `animate`) fades in */
-    enter({ slug, x, y, animate = true, keep = false, stay = false }) {
+    enter({ slug, x, y, animate = true, keep = false, stay = false, fromFlat = null }) {
       const t = townBy(slug);
       const showing = shown || fade;
       /* up among the app's own places, with what is in the middle of the view staying put: its land rises under the camera */
@@ -4771,6 +4774,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         Object.assign(off, middle());
         for (const m of t.marks) Object.assign(m, { pop: TOWN_POP, full: 1, speed: 0 });
         anim[t.i].y = S.lift;
+        if (fromFlat && !calm()) {
+          const flat = dive.above(fromFlat);
+          // The ground is raised but the camera's first view of it must be the same as the flat picture.
+          // The following visit is a single flight from this view, not from a whole-town intermediate shot.
+          Object.assign(view, over0({ x: flat.x, z: flat.z, far: flat.dist }, flat.yaw, fromFlat.pitch || flat.pitch, S.lift), { free: 0 });
+        }
         if (!animate) fade = 0;
         return landing();
       }
@@ -5068,8 +5077,16 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       changed();
     },
     /* off the screen, over the app's own next move. `link` is the page being opened: its building shrinks towards its pin */
-    hide({ link } = {}) {
+    hide({ link, toFlat = null } = {}) {
       reset();
+      if (toFlat && shown && !dive.on && !calm()) {
+        // A close route must not kick its ground towards the camera. Ease toward the flat ground camera
+        // during the existing fade, so the two maps agree about the ground, scale and bearing.
+        const flat = dive.above(toFlat);
+        Object.assign(to, over0({ x: flat.x, z: flat.z, far: flat.dist }, flat.yaw, toFlat.pitch || flat.pitch), { free: 0 });
+        fly(FADE);
+        if (flight) flight.low = true;
+      }
       const mark = dive.clear && link ? every.find((m) => m.t === dive.slug && m.link === link) : null;
       if (mark) dive.focus({ mark });
       shown = 0;
@@ -5140,7 +5157,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (shown) checkHerds();
       if (!dive.on || !(shown || fade)) return false;
       const at = dive.above(host.viewport());
-      const where = `${at.x},${at.z},${at.dist}`;
+      const where = `${at.x},${at.z},${at.dist},${at.yaw}`;
       const moved = where !== paintedAt;
       paintedAt = where;
       if (!dive.clear) return false;

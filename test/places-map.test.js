@@ -903,10 +903,82 @@ test("navigation turned on from the flat map waits for the town with the flat ma
   assert.equal(app.run("placesMapCovering()"), false, "the 2D map stays up and is painted");
   assert.equal(app.run("placesMapSnap()"), false, "and its camera moves as ever");
   assert.equal(app.run("nav3dButtonState()"), "nav-wait");
+  // An already running flat-map camera move is not interrupted by a whole town being shown on top of it.
+  app.context.state.viewportAnimationFrame = 42;
   app.arrive();
   await app.settle();
-  assert.deepEqual(app.moved().slice(-2), [["enter", { slug: "loughton", animate: false }], ["visit", { lon: 1, lat: 2, links: ["/find/inn/", "/find/inn/", "/nearby#place=id:inn"] }]]);
+  assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(app.moved().length, 0);
+  // The 3D renderer takes the actual camera that has just landed, in CSS pixels, not its own whole-town frame.
+  app.context.state.viewport = { scale: 400, tx: 60, ty: 100 };
+  app.context.state.viewportAnimationFrame = null;
+  await app.settle();
+  assert.deepEqual(app.moved().slice(-2), [["enter", { slug: "loughton", animate: false, fromFlat: { scale: 200, tx: 30, ty: 50 } }], ["visit", { lon: 1, lat: 2, links: ["/find/inn/", "/find/inn/", "/nearby#place=id:inn"] }]]);
   assert.equal(app.run("nav3dButtonState()"), "nav-flat");
+});
+
+test("a heading-up navigation handoff uses the projected screen centre, and returns through the same bearing", async () => {
+  const app = await navigating({ town: "later" });
+  // The rotated map's centre is not the raw viewport's centre; the app's unprojection owns that calculation.
+  app.context.navigationMapRotationDegrees = () => -90;
+  app.context.screenToWorld = (x, y) => ({ x: y / 200, y: -x / 200 });
+  app.arrive();
+  await app.settle();
+  const entry = app.moved().find(([name]) => name === "enter")[1].fromFlat;
+  assert.deepEqual(entry, { scale: 100, tx: -200, ty: 600, yaw: -Math.PI / 2 });
+  assert.deepEqual(JSON.parse(JSON.stringify(app.host().viewport())), entry);
+  await app.land();
+  app.run("nav3dStop()");
+  await app.settle();
+  assert.equal(app.stage.dataset.mode, "leaving");
+  assert.deepEqual(app.moved().at(-1), ["hide", { toFlat: entry }]);
+  await app.land();
+  assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(app.run("nav3d.key"), "");
+});
+
+test("a deliberate Auto route from a turned town lands into the heading-up map, without changing its selection", async () => {
+  const app = harness({ always: false });
+  await app.show("/places/loughton/");
+  await app.land();
+  app.context.navigationMapRotationDegrees = () => -90;
+  app.context.goTo("/find/inn/");
+  app.context.history.state = { ffTapDirections: true, ffWalk: true };
+  const selected = app.context.state.selected = { type: "landmark", item: { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } } };
+  assert.equal(app.run("placesMapSnap()"), true, "the hidden flat camera is framed before the raised map drops");
+  await app.settle();
+  assert.equal(app.stage.dataset.mode, "falling");
+  assert.equal(app.moved().at(-1)[0], "drop");
+  await app.land();
+  assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(app.context.state.selected, selected);
+  assert.equal(app.context.history.state.ffTapDirections, true);
+});
+
+test("a tilted 2D entry takes its actual local scale and pitch, while reduced motion keeps a cut", async () => {
+  for (const calm of [false, true]) {
+    const app = await navigating({ calm, town: "later" });
+    app.context.tiltActive = () => true;
+    app.context.tiltRotateXDeg = () => 30;
+    app.context.screenToWorld = (x, y) => ({ x: x / 400, y: y / 200 });
+    app.arrive();
+    await app.settle();
+    const flat = app.moved().find(([name]) => name === "enter")[1].fromFlat;
+    if (calm) assert.equal(flat, undefined);
+    else {
+      assert.ok(Math.abs(flat.scale - 200) < 1e-8);
+      assert.ok(Math.abs(flat.pitch - Math.PI / 3) < 1e-8);
+      assert.ok(Math.abs(flat.tx) < 1e-8);
+      assert.ok(Math.abs(flat.ty + 400) < 1e-8);
+    }
+    await app.land();
+    app.run("nav3dStop()");
+    await app.settle();
+    const down = app.moved().at(-1);
+    assert.equal(down[0], "hide");
+    if (calm) assert.equal(down[1].toFlat, undefined);
+    else assert.deepEqual(down[1].toFlat, flat, "the tilted route fades toward the same local camera");
+  }
 });
 
 test("a tap on the ground between the houses does not end navigation in 3D, and outside it moves Nearby as before", async () => {
@@ -956,7 +1028,8 @@ test("turning navigation off goes back to the flat map, framed before it shows",
   app.run("nav3dStop()");
   await app.settle();
   const names = app.calls.map(([name]) => name);
-  assert.ok(names.indexOf("frameFlat") >= 0 && names.indexOf("frameFlat") < names.indexOf("drop"), names.join());
+  assert.ok(names.indexOf("frameFlat") >= 0 && names.indexOf("frameFlat") < names.indexOf("hide"), names.join());
+  assert.deepEqual(app.moved().at(-1), ["hide", { toFlat: { scale: 100, tx: 10, ty: 20 } }]);
 });
 
 test("turning the switch or 3D view off turns navigation off", async () => {

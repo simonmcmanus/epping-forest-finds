@@ -1,6 +1,6 @@
 /* The way from the 3D map into the app's own map, and back.
    In: the town gives a last little push up and falls, and what stands on it sinks into the ground where it stood, while the
-   camera sets off at once to look straight down with north at the top, exactly over what the app's own camera shows. The
+   camera sets off at once to look straight down at the same bearing, exactly over what the app's own camera shows. The
    painted streets, woods and water lie where the app's map has them, so then the one melts into the other everywhere at
    once: the map's lines come up on the paint first, and after them its tones. From then on this canvas is clear glass over
    the app's map. The pins are not part of that picture: the app puts them on it as the paint goes (`melted`). It follows one
@@ -45,7 +45,7 @@ const latitude = (y) => (Math.atan(Math.exp((-y * Math.PI) / 180)) * 360) / Math
 export function dives({ scene, R, cam, view, size, host, calm, homeward, landed, left }) {
   const { mapCanvas } = host;
   /* where the app's camera is, as ours: looking straight down, k pixels to a map unit */
-  function above(v, yaw = 0) {
+  function above(v, yaw = v.yaw || 0) {
     const { w, h } = size();
     const k = v.scale / (KX * 1000);
     const c = xy((w / 2 - v.tx) / v.scale, latitude((h / 2 - v.ty) / v.scale));
@@ -108,7 +108,7 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
   let copied = 0;
   let small = null;
   const here = () => ({ ...host.viewport() });
-  const same = (a, b) => !!a && !!b && a.scale === b.scale && a.tx === b.tx && a.ty === b.ty;
+  const same = (a, b) => !!a && !!b && a.scale === b.scale && a.tx === b.tx && a.ty === b.ty && (a.yaw || 0) === (b.yaw || 0);
   let shape = '';
   /* no finer than this map is drawn itself: a phone's own canvas can have twice as many pixels as that */
   function copy() {
@@ -141,6 +141,7 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     const c = above(at);
     sheet.visible = Math.max(lines, tones) > 0;
     sheet.position.set(c.x, 0, c.z);
+    sheet.rotation.y = c.yaw;
     sheet.scale.set((w / c.k) * 3, 1, (h / c.k) * 3);
     u.lines.value = lines;
     u.tones.value = tones;
@@ -226,14 +227,14 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     /* the app moved its map since (a panel changed size): show that, but not while the town is falling */
     if (o.dir > 0 && o.p > DROP && !same(held, drawn) && same(drawn, here()) && performance.now() - copied > COPY_EVERY) copy();
     const { p, start } = o;
-    const yaw = Math.round(start.yaw / (2 * Math.PI)) * 2 * Math.PI;
+    const yaw = goal.yaw + Math.round((start.yaw - goal.yaw) / (2 * Math.PI)) * 2 * Math.PI;
     /* either way it sets off at once, and comes to rest softly */
     const e = o.rise ? 1 - smooth(0, 0.12, 1 - p) * (1 - Math.pow(p, LEAP)) : o.out ? 1 - ease(1 - p) : smooth(0, 0.1, p) * (1 - Math.pow(1 - p, GLIDE));
     const t = o.out ? 1 - smooth(0, o.rise ? LEANT : 0.9, 1 - p) : e;
     view.dist = start.dist * Math.pow(goal.dist / start.dist, e);
     view.x = lerp(start.x, goal.x, e);
     view.z = lerp(start.z, goal.z, e);
-    view.free = 1 - e;
+    view.free = lerp(start.free, goal.free, e);
     view.yaw = lerp(start.yaw, yaw, t);
     view.pitch = lerp(start.pitch, goal.pitch, t);
     if (!held) return;

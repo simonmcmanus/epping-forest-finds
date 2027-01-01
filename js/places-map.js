@@ -362,6 +362,40 @@ function placesMapOnTown() { return placesMapTown(placesMap3d.mode); }
 const placesMapRaised = (mode) => mode === "forest" || placesMapTown(mode);
 // The 3D map meets the 2D one looking straight down with north at the top.
 function placesMapFlat() { return !tiltActive() && !navigationMapRotationDegrees(); }
+// A route can land into a heading-up flat picture as well: its texture and camera have the same bearing.
+// The old north-up restriction is still needed for the pre-rendered stills.
+function placesMapRouteLanding() {
+  const s = placesMap3d;
+  const sameRoute = s.mode.startsWith("place:") && s.navKey && s.navKey === nav3dKeyOf();
+  const tappedRoute = typeof history === "object" && history.state?.ffTapDirections && selectedCompassTarget();
+  // The close view of the same route is not a town overview: kicking its raised land up
+  // before the cut can bring it through the camera. Match the live camera during the fade instead.
+  return !sameRoute && Boolean(tappedRoute) && !tiltActive();
+}
+// The real flat picture is not centred on the raw viewport when the compass turns it about the reader.
+// Express the centre and heading in the renderer's CSS pixels, so the two cameras see the same ground.
+// When entering from a tilted map, use its local scale and pitch at the screen centre instead.
+function placesMapHandoffViewport({ tilted = false } = {}) {
+  const dpr = pixelRatio();
+  const v = { scale: state.viewport.scale / dpr, tx: state.viewport.tx / dpr, ty: state.viewport.ty / dpr };
+  const yaw = navigationMapRotationDegrees() * Math.PI / 180;
+  if (!tilted && (!yaw || tiltActive())) return v;
+  const rect = els.canvas.width && els.canvas.height ? { width: els.canvas.width / dpr, height: els.canvas.height / dpr } : placesMapStage().getBoundingClientRect();
+  const { width, height } = rect;
+  const x = width * dpr / 2, y = height * dpr / 2;
+  const centre = screenToWorld(x, y);
+  if (!Number.isFinite(centre.x) || !Number.isFinite(centre.y)) return v;
+  if (tilted) {
+    const a = screenToWorld(x - 8 * dpr, y), b = screenToWorld(x + 8 * dpr, y);
+    const span = Math.hypot(a.x - b.x, a.y - b.y);
+    if (span > 0 && Number.isFinite(span)) v.scale = 16 / span;
+    v.pitch = Math.PI / 2 - tiltRotateXDeg() * Math.PI / 180;
+  }
+  v.tx = width / 2 - centre.x * v.scale;
+  v.ty = height / 2 - centre.y * v.scale;
+  v.yaw = yaw;
+  return v;
+}
 // What has opened is a view of the map (one of the town's own, a place, a cow, a walk), not Search, Settings and the like.
 function placesMapDetail() {
   if (secondaryScreenActive()) return false;
@@ -505,13 +539,14 @@ function placesMapSync({ rising = false } = {}) {
   if (screen.startsWith("place:") && placesMapNavigationOn() && placesMapGoingOff()) return;
   if (screen === "none") {
     // Out of 3D navigation, on the place or walk it was for: the flat map is framed and following before it shows.
+    const sameRoute = s.mode.startsWith("place:") && s.navKey && s.navKey === nav3dKeyOf();
     if (s.mode.startsWith("place:") && s.navKey === nav3dKeyOf()) nav3dSettleFlat();
     if (s.mode === "hidden" || s.mode === "falling") {
       if (s.aside && s.aside !== window.location.href) s.aside = "";
       return;
     }
     // From the forest only what was tapped on it is something to go in on.
-    if (placesMapRaised(s.mode) && placesMapDetail() && placesMapFlat() && (s.mode !== "forest" || (tap && tap.slug))) placesMapDrop(tap);
+    if (!sameRoute && placesMapRaised(s.mode) && placesMapDetail() && (placesMapFlat() || placesMapRouteLanding()) && (s.mode !== "forest" || (tap && tap.slug))) placesMapDrop(tap);
     else placesMapHide(tap);
     return;
   }
@@ -584,7 +619,14 @@ function placesMapSync({ rising = false } = {}) {
     // One opened straight from the forest: Back from it is to the forest as the reader was seeing it.
     const keep = s.mode === "forest";
     if (keep) s.aside = window.location.href;
-    if (!placesMapTown(s.mode) || placesMapSlug(s.mode) !== slug) s.map.enter({ slug, ...(keep ? { keep } : {}), ...(placesMapRaised(s.mode) ? {} : { animate: false }) });
+    if (!placesMapTown(s.mode) || placesMapSlug(s.mode) !== slug) {
+      // While a usable flat route is still moving to its own framing, let it finish that one move.
+      // Then seed the 3D visit from exactly that visible camera, rather than flashing the whole town.
+      const fromFlat = s.mode === "hidden" && s.seen && !stands && placesMapNavigationOn() && !prefersReducedMotion();
+      if (fromFlat && state.viewportAnimationFrame != null) return;
+      const entry = fromFlat ? placesMapHandoffViewport({ tilted: tiltActive() }) : null;
+      s.map.enter({ slug, ...(keep ? { keep } : {}), ...(placesMapRaised(s.mode) ? {} : { animate: false }), ...(entry ? { fromFlat: entry } : {}) });
+    }
     placesMapShow(screen);
     const cow = placesMapCow();
     placesMapMove(s.map.visit({ lon: item.longitude, lat: item.latitude, ...(cow ? { cow, links: [] } : { links: state.selected.item ? placesMapLinks(item) : [] }) }));
@@ -1329,6 +1371,9 @@ function placesMapHide(tap) {
   const s = placesMap3d;
   if (!s.map) return;
   const wasCovered = placesMapCovering();
+  // A close route has no whole-town fall. Match its camera during the normal fade,
+  // after the same-route flat framing has been settled by nav3dSettleFlat.
+  const matchRoute = wasCovered && s.mode.startsWith("place:") && s.navKey && s.navKey === nav3dKeyOf() && !prefersReducedMotion();
   if (wasCovered) { forgetFilterPins(); settleRingFades(); }
   placesMapLanded();
   s.mode = "hidden";
@@ -1344,7 +1389,8 @@ function placesMapHide(tap) {
     placesMapMark("hidden");
     if (placesMapNavigationOn()) placesMapSchedule();
   };
-  Promise.resolve(s.map.hide({ link: tap ? tap.link : undefined })).then(gone, gone);
+  const toFlat = matchRoute ? placesMapHandoffViewport({ tilted: tiltActive() }) : null;
+  Promise.resolve(s.map.hide({ link: tap ? tap.link : undefined, ...(toFlat ? { toFlat } : {}) })).then(gone, gone);
   requestDraw();
 }
 
@@ -1445,7 +1491,7 @@ function placesMapCovering() {
   if (s.leaving) return true;
   return Boolean(s.map.covering) && (placesMapRaised(s.mode) || s.under === placesMapCamera());
 }
-function placesMapCamera() { return `${state.viewport.scale},${state.viewport.tx},${state.viewport.ty}`; }
+function placesMapCamera() { return `${state.viewport.scale},${state.viewport.tx},${state.viewport.ty},${navigationMapRotationDegrees()}`; }
 // Under 3D the 2D camera lands at once where the 3D map makes the move: on its way into a town or one of its views, or
 // still framing the whole forest. On the way to any other screen it is the 2D map's own move, and the reader sees it.
 function placesMapSnap() {
@@ -1466,9 +1512,9 @@ function placesMapSnap() {
   if (screen.startsWith("place:") && !placesMapNavigationOn()) return true;
   if (s.mode === "forest") {
     return state.townChoosing || placesMapMine() || (Boolean(state.townSlug) && isOverviewScreenActive())
-      || (Boolean(s.tap && s.tap.slug) && placesMapDetail() && placesMapFlat());
+      || (Boolean(s.tap && s.tap.slug) && placesMapDetail() && (placesMapFlat() || placesMapRouteLanding()));
   }
-  return (screen.startsWith("place:") && placesMapTown(s.mode)) || placesMapUnder() || (placesMapTown(s.mode) && placesMapDetail() && placesMapFlat());
+  return (screen.startsWith("place:") && placesMapTown(s.mode)) || placesMapUnder() || (placesMapTown(s.mode) && placesMapDetail() && (placesMapFlat() || placesMapRouteLanding()));
 }
 function placesMapDrew() {
   const s = placesMap3d;
@@ -1820,10 +1866,7 @@ function placesMapHost() {
         requestDraw();
       });
     },
-    viewport: () => {
-      const dpr = pixelRatio();
-      return { scale: state.viewport.scale / dpr, tx: state.viewport.tx / dpr, ty: state.viewport.ty / dpr };
-    },
+    viewport: () => placesMapHandoffViewport(),
     dark: () => Boolean(window.ForestFindsTheme) && window.ForestFindsTheme.resolved() === "dark",
     blue: () => youBlueRgb(),
     calm: prefersReducedMotion,

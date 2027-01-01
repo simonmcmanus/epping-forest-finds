@@ -705,8 +705,14 @@ test.describe("3D navigation on the real 3D map", () => {
       expect(entries.map((entry) => entry.app), "from the flat map").toEqual(["hidden"]);
       if (compass) expect(entries[0].fade, "faded right off").toBe(0);
       expect(pairs(within).filter(([now, was]) => now.fade < was.fade), "it only fades in").toEqual([]);
-      expect(pairs(within).filter(([now, was]) => now.dist > was.dist * 1.01), "the camera only comes nearer").toEqual([]);
-      expect(await page.evaluate(() => placesMap3d.map.state.dist) / there).toBeCloseTo(1, 1);
+      const finalDistance = await page.evaluate(() => placesMap3d.map.state.dist);
+      // The old whole-town starting shot always zoomed in. The actual flat route can be closer
+      // than the 3D framing, so require the same unbroken move toward the real endpoint in either direction.
+      const firstDistance = within[0].dist;
+      const nearer = finalDistance <= firstDistance;
+      expect(pairs(within).filter(([now, was]) => nearer ? now.dist > was.dist * 1.01 : now.dist < was.dist / 1.01), "one move toward the final framing").toEqual([]);
+      expect(within.filter(frame => frame.dist < Math.min(firstDistance, finalDistance) / 1.01 || frame.dist > Math.max(firstDistance, finalDistance) * 1.01), "no overshoot or intermediate wider shot").toEqual([]);
+      expect(finalDistance / there).toBeCloseTo(1, 1);
     });
   }
 
@@ -966,4 +972,130 @@ test.describe("what 3D navigation costs, and the trees round the walker", () => 
     expect(rate, "it is drawn as they walk").toBeGreaterThan(5);
     expect(rate, "and no oftener than about thirty times a second").toBeLessThan(36);
   });
+});
+
+test.describe("Camera handoff continuity", () => {
+  // Use the actual renderer and real route, with movement enabled. Sampling three fixed landmarks says
+  // where the two pictures disagree, independently of their different illustration styles.
+  const watchGround = page => page.evaluate((points) => {
+    window.__handoffTrace = [];
+    window.__handoffStart = performance.now();
+    window.__handoffRunning = true;
+    const sample = () => {
+      if (!window.__handoffRunning) return;
+      const s = placesMap3d;
+      const stage = document.getElementById("placesMapStage");
+      const canvas = stage.querySelector("canvas");
+      const fade = canvas && canvas.style.visibility !== "hidden" && stage.dataset.mode !== "hidden" ? Number(canvas.style.opacity || "0") : 0;
+      const still = stage.querySelector(".places-map-still img.is-there");
+      const dpr = pixelRatio();
+      const flat = points.map(([lon, lat]) => { const p = worldToScreen(projectLonLat(lon, lat)); return [p.x / dpr, p.y / dpr]; });
+      const lens = s.map && s.mode !== "hidden" ? s.map.lens : null;
+      const raised = s.map && fade > 0 ? points.map(([lon, lat]) => s.map.place(lon, lat)) : null;
+      window.__handoffTrace.push({
+        t: performance.now() - window.__handoffStart, mode: stage.dataset.mode, fade, melted: s.map?.melted || 0,
+        flat, raised, yaw: lens?.yaw, scale: lens?.scale,
+        heading: navigationMapRotationDegrees(), flatScale: state.viewport.scale,
+        moving: Boolean(state.viewportAnimationFrame), cover: placesMapCovering(),
+        backCanvas: (els.canvas.width > 0 && els.canvas.height > 0 && getComputedStyle(els.canvas).visibility !== "hidden") || Boolean(still?.naturalWidth),
+      });
+      requestAnimationFrame(sample);
+    };
+    sample();
+  }, [[HERE.longitude, HERE.latitude], [PUB.longitude, PUB.latitude], [PUB.longitude - 0.0007, PUB.latitude + 0.0002]]);
+  const stopWatching = page => page.evaluate(() => { window.__handoffRunning = false; return window.__handoffTrace; });
+  const error = (f) => Math.max(...f.flat.map((p, i) => Math.hypot(p[0] - f.raised[i][0], p[1] - f.raised[i][1])));
+  const ratio = (f) => Math.hypot(f.raised[0][0] - f.raised[1][0], f.raised[0][1] - f.raised[1][1]) / Math.hypot(f.flat[0][0] - f.flat[1][0], f.flat[0][1] - f.flat[1][1]);
+  const valid = f => f.raised && f.raised.every(p => p && p.every(Number.isFinite));
+  const summary = frames => {
+    const overlap = frames.filter(f => valid(f) && f.fade > 0 && (f.fade < 1 || f.mode === "falling"));
+    const steps = frames.slice(1).flatMap((f, i) => {
+      const prev = frames[i];
+      if (!valid(prev) || !valid(f) || prev.mode !== f.mode) return [];
+      return f.raised.map((p, k) => Math.hypot(p[0] - prev.raised[k][0], p[1] - prev.raised[k][1]));
+    });
+    return {
+      frames: frames.length, maxGroundStep: Math.max(0, ...steps), blankFrames: frames.filter(f => !f.backCanvas && (!f.raised || !f.fade)).length,
+      first: overlap[0] && { t: overlap[0].t, mode: overlap[0].mode, fade: overlap[0].fade, melted: overlap[0].melted, error: error(overlap[0]), ratio: ratio(overlap[0]) },
+      last: overlap.at(-1) && { t: overlap.at(-1).t, mode: overlap.at(-1).mode, fade: overlap.at(-1).fade, melted: overlap.at(-1).melted, error: error(overlap.at(-1)), ratio: ratio(overlap.at(-1)) },
+      final: frames.at(-1) && { t: frames.at(-1).t, mode: frames.at(-1).mode, fade: frames.at(-1).fade, error: valid(frames.at(-1)) ? error(frames.at(-1)) : null, ratio: valid(frames.at(-1)) ? ratio(frames.at(-1)) : null },
+      worstFrameMs: Math.max(...frames.slice(1).map((f, i) => f.t - frames[i].t))
+    };
+  };
+  for (const compass of [false, true]) {
+    test(`navigation stays on the same ground as it changes renderer, ${compass ? "heading-up" : "north-up @desktop"}`, async ({ page }, testInfo) => {
+      test.setTimeout(240_000);
+      await page.route("**/.netlify/functions/transport-departures?**", route => route.fulfill({ json: { departures: [] } }));
+      await open(page, "/places/loughton/pubs/", { engine: "real", drawn: Boolean(process.env.FF_HANDOFF_DRAWN), view: "auto" });
+      await page.waitForFunction(() => canGuideToPlaces());
+      await expect(stage(page)).toHaveAttribute("data-mode", "town", { timeout: 90_000 });
+      await page.waitForFunction(() => placesMap3d.map?.state.fade === 1 && !placesMap3d.map.state.moving, null, { timeout: 90_000 });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await waitForUiToSettle(page);
+      if (compass) {
+        await face(page, 90);
+        await page.evaluate(() => {
+          window.__handoffCompass = setInterval(() => {
+            state.compassLastEventAt = performance.now();
+            state.compassHeadingTarget = 90;
+            startCompassSmoothing();
+          }, 500);
+        });
+      }
+      if (process.env.FF_HANDOFF_DRAWN) await page.screenshot({ path: testInfo.outputPath("town-before.png") });
+      await watchGround(page);
+      await page.locator('#inspectorBody [data-overview-type="landmark"]').filter({ hasText: PUB.name }).first().click();
+      await routed(page);
+      await isFlat(page);
+      if (compass) await expect.poll(() => bearingUp(page)).toBe(90);
+      const townOut = await stopWatching(page);
+      await waitForUiToSettle(page);
+      await page.waitForFunction(() => state.viewportAnimationFrame == null && state.headingUpEntryAnim == null);
+      await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
+      await expect(offer(page)).toBeVisible();
+      const before = await page.evaluate(() => ({ depth: navDepth(), key: nav3dKeyOf(), target: selectedCompassTarget().point, fix: state.userLocation.point }));
+      if (process.env.FF_HANDOFF_DRAWN) await page.screenshot({ path: testInfo.outputPath("before-flat.png") });
+      await watchGround(page);
+      await offer(page).click();
+      await navigating3d(page);
+      await rested(page);
+      const into = await stopWatching(page);
+      await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
+      if (process.env.FF_HANDOFF_DRAWN) await page.screenshot({ path: testInfo.outputPath("settled-3d.png") });
+      await watchGround(page);
+      await flat(page).click();
+      await isFlat(page);
+      await waitForUiToSettle(page);
+      const out = await stopWatching(page);
+      await expect(offer(page)).toBeVisible();
+      await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
+      expect(await page.evaluate(() => ({ depth: navDepth(), key: nav3dKeyOf(), target: selectedCompassTarget().point, fix: state.userLocation.point }))).toEqual(before);
+      if (process.env.FF_HANDOFF_DRAWN) await page.screenshot({ path: testInfo.outputPath("after-flat.png") });
+      await watchGround(page);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/places\/loughton\/pubs\/$/);
+      await expect(stage(page)).toHaveAttribute("data-mode", "town", { timeout: 90_000 });
+      await page.waitForFunction(() => placesMap3d.map?.state.fade === 1 && !placesMap3d.map.state.moving, null, { timeout: 90_000 });
+      const townBack = await stopWatching(page);
+      expect(await page.evaluate(() => nav3d.key)).toBe("");
+      if (process.env.FF_HANDOFF_DRAWN) await page.screenshot({ path: testInfo.outputPath("town-back.png") });
+      const result = { townOut: summary(townOut), into: summary(into), out: summary(out), townBack: summary(townBack) };
+      if (process.env.FF_HANDOFF_DRAWN) {
+        require("node:fs").writeFileSync(testInfo.outputPath("handoff-samples.json"), JSON.stringify({ townOut, into, out, townBack }));
+        console.log("HANDOFF", testInfo.project.name, compass ? "headed" : "north", JSON.stringify(result));
+      }
+      expect(Object.values(result).map(r => r.blankFrames), "the previous map remains visible through every handoff").toEqual([0, 0, 0, 0]);
+      // At the first visible 3D frame, the same three ground points are still on the same scale and near their
+      // flat positions, not far away in a view of the whole town. The last visible frame on return meets the flat map.
+      expect(result.into.first, "the moving entry is observable").toBeTruthy();
+      expect(result.into.first.error, "no intermediate whole-town framing").toBeLessThan(40);
+      expect(result.into.first.ratio).toBeGreaterThan(0.8);
+      expect(result.into.first.ratio).toBeLessThan(1.2);
+      expect(result.out.last, "the departing renderer is observable").toBeTruthy();
+      expect(result.out.last.error, "return aligns with the visible flat route").toBeLessThan(35);
+      expect(result.out.last.ratio).toBeGreaterThan(0.8);
+      expect(result.out.last.ratio).toBeLessThan(1.2);
+      expect(result.out.maxGroundStep, "the close route must not kick up through the camera").toBeLessThan(page.viewportSize().width * 0.35);
+    });
+  }
 });
