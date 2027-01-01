@@ -786,7 +786,8 @@ test.describe("3D navigation on the real 3D map", () => {
     await expect.poll(async () => around(await yaw(page) + Math.PI)).toBeLessThan(0.05);
     // Even when already facing due north, the compass is available to lock north without stopping the route.
     await face(page, 0);
-    await expect.poll(async () => around(await yaw(page))).toBeLessThan(0.05);
+    await expect.poll(() => page.evaluate(() => Math.abs(shortestCompassDelta(placesMap3d.map.bearing, 0)))).toBeLessThan(0.2);
+    await expect.poll(() => page.evaluate(() => placesMap3d.map.canFollowHeading)).toBe(true);
     await expect(page.getByRole("button", { name: "Face north", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Face north" }).click();
     await face(page, 180);

@@ -337,6 +337,7 @@ export async function create(given) {
     home: at('home'),
     get bearing() { return dead ? null : map.bearing; },
     get northLocked() { return !dead && map.northLocked; },
+    get canFollowHeading() { return !dead && map.canFollowHeading; },
     faceNorth() {
       const goes = !dead && map.faceNorth();
       if (goes) touched();
