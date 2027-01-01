@@ -35,7 +35,7 @@ test("every picture the 3D Places map loads is served, and none is left over", (
   const distant = new Set([...context.api.FACED].map((id) => `shaped/${id}.webp`));
   const pictures = fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => {
     if (file === "shaped" || file.startsWith("shaped/")) return distant.has(file);
-    return !["close", "ground", "edge"].includes(file) && !/^(still|towns|waking)|(^|\/)local(\/|$)|^shapes($|[\\/])|^platforms(\/|$)|^(buildings|offline)\.json$/.test(file);
+    return !["close", "ground", "edge", "far"].includes(file) && !/^(still|towns|waking)|(^|\/)local(\/|$)|^shapes($|[\\/])|^platforms(\/|$)|^(buildings|offline)\.json$/.test(file);
   });
   assert.deepEqual([...context.api.PICTURES].sort(), pictures.sort());
   // The shapes with faces in the bundle stand over the whole forest, so their sheets are present.
@@ -606,5 +606,30 @@ test("All Saints churches keep 3D during close browsing and a clicked place keep
     assert.ok(mainShapeWanted(m, null, false, m, false), id);
     assert.ok(!mainShapeWanted(m, null, true, m, true), "Nearby still dives");
     assert.ok(!mainShapeWanted(m, null, false, null, false), "far-off overview remains a painting");
+  }
+});
+
+test("each far derivative keeps the normal and close originals, matches their aspect and is actually smaller", () => {
+  const root = path.join(ROOT, "data/places-map");
+  const sha = (bytes) => require("node:crypto").createHash("sha256").update(bytes).digest("hex");
+  const records = require("../places-map/data/far-pictures.json");
+  const names = fs.readdirSync(path.join(root, "far")).filter((name) => name.endsWith(".webp"));
+  assert.deepEqual(names.sort(), Object.keys(records).sort());
+  // Source edits should never leave outdated distant artwork on the map.
+  for (const name of names) {
+    assert.deepEqual(records[name], {
+      normal: sha(fs.readFileSync(path.join(root, name))),
+      close: sha(fs.readFileSync(path.join(root, "close", name))),
+      far: sha(fs.readFileSync(path.join(root, "far", name))),
+    }, `${name}: run python3 scripts/build-far-pictures.py and npm run build:places-map`);
+  }
+  for (const name of fs.readdirSync(path.join(root, "far")).filter((name) => name.endsWith(".webp"))) {
+    const far = fs.readFileSync(path.join(root, "far", name));
+    const normal = fs.readFileSync(path.join(root, name));
+    assert.ok(fs.existsSync(path.join(root, "close", name)), name);
+    const a = webpSize(far); const b = webpSize(normal);
+    assert.ok(a.height <= 256 && a.height < b.height, name);
+    assert.ok(Math.abs(a.width / a.height - b.width / b.height) <= 1 / a.height, name);
+    assert.ok(far.length < normal.length, name);
   }
 });

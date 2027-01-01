@@ -812,9 +812,30 @@ const seeAllRound = async (page) => {
 // The phone's sensor, saying over and over how it is held, as a phone's does. `window.__beta` null: it says nothing.
 async function holdPhone(page, beta) {
   await page.evaluate((value) => {
+    // Observe the real spring passed to the renderer, without changing its readings or motion.
+    // Equal camera samples can otherwise report "settled" before a delayed sensor event arrives.
+    const map = placesMap3d.map;
+    if (window.__watchedSway !== map) {
+      const sway = map.sway;
+      map.sway = function (follow) {
+        return sway.call(this, (...args) => {
+          const reading = follow(...args);
+          window.__swayReading = reading;
+          return reading;
+        });
+      };
+      window.__watchedSway = map;
+      window.__swayReading = null;
+    }
     window.__beta = value;
-    window.__sensor ||= setInterval(() => window.__beta !== null && window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: null, beta: window.__beta, gamma: 0 })), 50);
+    const send = () => window.__beta !== null && window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: null, beta: window.__beta, gamma: 0 }));
+    window.__sensor ||= setInterval(send, 50);
+    send();
   }, beta);
+  if (beta !== null) await page.waitForFunction((value) => {
+    const reading = window.__swayReading;
+    return state.tiltBetaSensor === value && reading?.[1] === tiltLiftShare(value) && reading[2] === false;
+  }, beta, { timeout: 20_000 });
 }
 // How much of its depth the land keeps (1 is straight down on it), once the view has stopped going after the phone.
 async function looksDown(page) {
@@ -1489,25 +1510,37 @@ test.describe("The 3D Places map, real engine", () => {
     await expect.poll(() => page.evaluate(() => Boolean(window.__shadowed))).toBe(true);
   });
 
-  test("Loughton station stands as its shape over the whole forest without any town's shapes being asked for", async ({ page }) => {
+  test("Loughton station never exceeds its surveyed shape throughout the forest, town and closer zooms @desktop", async ({ page }) => {
+    test.setTimeout(120_000);
     const asked = [];
     page.on("request", (request) => { if (request.url().includes("/places-map/shapes/")) asked.push(new URL(request.url()).pathname); });
-    await openReal(page, "/places/");
-    await expect.poll(() => page.evaluate(() => Boolean(placesMap3d.map.spots().find((spot) => spot.id === "station-loughton")?.shape))).toBe(true);
+    const limit = [32.25, 44.25, 10.5];
+    const measure = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "station-loughton")?.metres);
+    const check = async (exact = false) => {
+      await expect.poll(measure).not.toBeUndefined();
+      (await measure()).forEach((m, i) => {
+        expect(m).toBeGreaterThan(0);
+        expect(m).toBeLessThanOrEqual(limit[i] + .02);
+        if (exact) expect(Math.abs(m - limit[i])).toBeLessThan(.02);
+      });
+    };
+    await openReal(page, "/places/", { drawn: true });
     expect(asked).toEqual([]);
-    const width = () => page.evaluate(() => {
-      const box = placesMap3d.map.spots().find((spot) => spot.id === "station-loughton").shape.box;
-      return box[2] - box[0];
-    });
-    const distant = await width();
+    await check();
+    await goTo(page, "/places/loughton/");
+    await settled(page, "/places/loughton/");
+    await check(true);
+    for (let i = 0; i < 4; i++) {
+      await page.evaluate(() => placesMap3d.map.nearer([[0.05515, 51.6416]]));
+      await expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving)).toBe(false);
+      await check(true);
+    }
     const owner = require("../../data/places-map/buildings.json");
     await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: {
-      ...owner, buildings: owner.buildings.map((row) => row.id === "station-loughton" ? { ...row, overviewScale: 1 } : row),
+      ...owner, buildings: owner.buildings.map((row) => row.id === "station-loughton" ? { ...row, overviewScale: 5, scale: 5 } : row),
     } }));
-    await openReal(page, "/places/");
-    await expect.poll(() => page.evaluate(() => Boolean(placesMap3d.map.spots().find((spot) => spot.id === "station-loughton")?.shape))).toBe(true);
-    expect(distant / await width()).toBeGreaterThan(0.4);
-    expect(distant / await width()).toBeLessThan(0.65);
+    await openReal(page, "/places/", { drawn: true });
+    await check();
   });
 
   test("on a place's own page its building keeps the size it has among the others, and the camera comes nearer, so that it does not spread over the road", async ({ page }) => {
@@ -3442,7 +3475,7 @@ test.describe("The 3D Places map's opening", () => {
   test("a landmark whose picture comes late springs up by itself when it is there", async ({ page }) => {
     let arrive;
     const held = new Promise((done) => { arrive = done; });
-    await page.route("**/data/places-map/church-epping.webp*", async (route) => { await held; await route.continue(); });
+    await page.route(/\/data\/places-map\/(?:far\/)?church-epping\.webp/, async (route) => { await held; await route.continue(); });
     const { errors, arrive: engine } = await openHeld(page, "/places/");
     engine();
     const church = async () => (await frame(page)).marks["church-epping"].pop;
@@ -12757,4 +12790,26 @@ test("Bancroft's School reads as red brick from above, not as a dark square @des
       return brick / Math.max(1, dark);
     }, shot.toString("base64"));
   }, { timeout: 30000 }).toBeGreaterThan(2);
+});
+
+test.describe("Distant landmark painting delivery", () => {
+  test("the whole forest requests the lower picture first without also asking for its original", async ({ page }) => {
+    const asked = [];
+    page.on("request", (r) => { if (/\/data\/places-map\/(?:far\/)?church-epping\.webp/.test(r.url())) asked.push(new URL(r.url()).pathname); });
+    await openReal(page, "/places/");
+    await expect.poll(() => asked.some((url) => url.endsWith("/far/church-epping.webp"))).toBe(true);
+    expect(asked.every((url) => url.includes("/far/"))).toBe(true);
+    const church = () => page.evaluate(() => { const mark = placesMap3d.map.spots().find((m) => m.id === "church-epping"); return mark?.seen ? mark.pop : 0; });
+    await expect.poll(church).toBeGreaterThan(0.95);
+  });
+
+  test("a missing lower picture falls back to the unchanged original instead of leaving a hole", async ({ page }) => {
+    const asked = [];
+    page.on("request", (r) => { if (/\/data\/places-map\/(?:far\/)?church-epping\.webp/.test(r.url())) asked.push(new URL(r.url()).pathname); });
+    await page.route("**/data/places-map/far/church-epping.webp*", (route) => route.abort());
+    await openReal(page, "/places/");
+    await expect.poll(() => asked.some((url) => url.endsWith("/places-map/church-epping.webp"))).toBe(true);
+    const church = () => page.evaluate(() => { const mark = placesMap3d.map.spots().find((m) => m.id === "church-epping"); return mark?.seen ? mark.pop : 0; });
+    await expect.poll(church).toBeGreaterThan(0.95);
+  });
 });

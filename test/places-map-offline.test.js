@@ -438,7 +438,12 @@ test("the base set on the list: the engine's usual pictures, every town and one 
   const { base, files } = committed();
   const all = base.all.map((file) => file.replace("data/places-map/", ""));
   const towns = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((t) => `towns/${t.slug}.bin`);
-  assert.deepEqual([...towns, "buildings.json", "trees.webp", "cows.webp", "bushes.webp", "london.webp", "edge/cliff.webp", "close/fronts.webp", "church-loughton.webp", "pub-kings-oak.webp", "lopping-hall.webp"].filter((file) => !all.includes(file)), []);
+  assert.deepEqual([...towns, "buildings.json", "trees.webp", "cows.webp", "bushes.webp", "london.webp", "edge/cliff.webp", "close/fronts.webp", "far/church-loughton.webp", "far/pub-kings-oak.webp", "lopping-hall.webp"].filter((file) => !all.includes(file)), []);
+  for (const far of all.filter((name) => name.startsWith("far/"))) {
+    const normal = far.slice(4);
+    assert.ok(!all.includes(normal), "base must not save both sizes");
+    assert.ok(files[`data/places-map/${normal}`] > files[`data/places-map/${far}`], "complete set retains larger original");
+  }
   /* The station and distant gatehouse stand over the forest; the others come with their towns. */
   assert.ok(all.includes("shaped/station-loughton.webp"));
   assert.ok(all.includes("shaped/historic-bancrofts-school.webp"));

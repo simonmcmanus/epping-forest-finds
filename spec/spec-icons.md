@@ -466,7 +466,7 @@ After adding or regenerating any image, run
 `test/image-budget.test.js` fails until it has been run for an image over budget
 or one that replaces art with a kept original. The 3D Places map's WebP pictures
 (`data/places-map/`) have budgets of their own there (`places3d`,
-`places3dClose` for the large ones in `data/places-map/close/` and
+`places3dFar` for 256px distant landmark derivatives built from the unchanged close paintings (only when smaller; run `python3 scripts/build-far-pictures.py` after changing a root painting, then rebuild the map), `places3dClose` for the large ones in `data/places-map/close/` and
 `places3dLocal` and `places3dLocalClose` for a raised town's pubs and churches,
 `places3dStill` and `places3dStillTown` for the still pictures in `data/places-map/still/`, in
 `scripts/image-budgets.json`: height, bytes each and bytes together). The small ones that are icons (`placePaintings`) are under "Painted places". The still
