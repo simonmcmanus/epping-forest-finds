@@ -4139,20 +4139,20 @@ function easeHeldHeadingForFit() {
   if (state.userHeading != null && Math.abs(shortestCompassDelta(mapHeadingNow(), 0)) > 0.5) easeUserHeadingNorth(false);
 }
 
-// The north button: eases to north-up where the map is, and leaves compass heading off.
+// Face north in the same framing, or restore live phone-heading orientation where the current view can follow it.
 function faceNorth() {
   if (typeof placesMapCovering === "function" && placesMapCovering()) {
     placesMap3d.map?.faceNorth?.();
     syncNorthButton();
     return;
   }
-  if (state.userHeading != null && Math.abs(shortestCompassDelta(mapHeadingNow(), 0)) <= 0.5 && Number.isFinite(state.compassHeading)) {
+  if (headingUpAvailable() && state.userHeading != null && Math.abs(shortestCompassDelta(mapHeadingNow(), 0)) <= 0.5) {
     dropUserHeading();
   } else easeUserHeadingNorth(true);
   syncLocationButton();
 }
 
-// The north button shows whenever the map is not north-up, its arrow pointing north.
+// The N needle describes map azimuth. Show it when the map is rotated or can genuinely follow phone heading, even at 0°.
 function syncNorthButton() {
   const button = els.northButton;
   if (!button) return;
@@ -4160,10 +4160,10 @@ function syncNorthButton() {
   const map = raised ? placesMap3d.map : null;
   const rotation = raised ? map?.bearing : headingUpActive() && state.headingUpEntryAnim == null
     ? currentNavigationMapRotationDegrees() : navigationMapRotationDegrees();
-  const followHeading = raised ? map?.northLocked && Number.isFinite(state.compassHeading)
-    : state.userHeading != null && Number.isFinite(state.compassHeading) && Math.abs(shortestCompassDelta(0, state.userHeading)) <= 0.5;
-  const off = Number.isFinite(rotation) && (Math.abs(shortestCompassDelta(0, normalizeDegrees(rotation))) > 0.5 || followHeading);
-  const name = followHeading && Math.abs(shortestCompassDelta(0, normalizeDegrees(rotation))) <= 0.5 ? "Follow compass heading" : "Face north";
+  const available = raised ? Boolean(map?.canFollowHeading) : headingUpAvailable();
+  const locked = raised ? Boolean(map?.northLocked) : state.userHeading != null && Math.abs(shortestCompassDelta(0, state.userHeading)) <= 0.5;
+  const off = mapControlSurfaceActive() && Number.isFinite(rotation) && (Math.abs(shortestCompassDelta(0, normalizeDegrees(rotation))) > 0.5 || available);
+  const name = available && locked ? "Follow phone heading" : "Face north";
   if (button.title !== name) {
     button.title = name;
     button.setAttribute("aria-label", name);

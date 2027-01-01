@@ -112,8 +112,15 @@
 
       <button type="button" id="mapModeButton" class="map-mode-button" aria-label="Show 3D map" title="Show 3D map" hidden>3D</button>
 
-      <!-- Shown while the map is not north-up (js/nav.js syncNorthButton): its arrow points north. -->
-      <button type="button" id="northButton" class="recentre-map-button north-button" aria-label="Face north" title="Face north" hidden><span class="north-arrow" aria-hidden="true">&uarr;</span></button>
+      <!-- A map compass, not the reader's heading or course: north is the red N tip. On a heading-following map it remains available at north. -->
+      <button type="button" id="northButton" class="recentre-map-button north-button" aria-label="Face north" title="Face north" hidden>
+        <svg class="north-arrow" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <circle class="north-dial" cx="16" cy="16" r="14" fill="none"/>
+          <path class="north-tip" d="M16 8 L22 17 L16 15 L10 17 Z"/>
+          <path class="south-tip" d="M16 25 L10 16 L16 18 L22 16 Z"/>
+          <text class="north-letter" x="16" y="8" text-anchor="middle">N</text>
+        </svg>
+      </button>
 
       <div class="map-zoom-controls" id="mapZoomControls" role="group" aria-label="Map zoom" hidden>
         <button type="button" id="mapZoomIn" aria-label="Zoom in" title="Zoom in">+</button>

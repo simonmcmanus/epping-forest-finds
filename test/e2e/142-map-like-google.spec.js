@@ -163,13 +163,57 @@ test("the north button faces north, keeps the place, and leaves compass heading 
   const before = await userOnScreen(page);
   await north(page).click();
   await expect.poll(() => bearingUp(page)).toBe(0);
-  await expect(north(page)).toBeHidden();
+  await expect(page.getByRole("button", { name: "Follow phone heading", exact: true })).toBeVisible();
   const after = await userOnScreen(page);
   expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(6);
   await page.evaluate(() => { showCompassCalibrationPrompt(); });
   await expect(page.locator("#compassCalibrationBanner")).toBeHidden();
   await pointer(page).click();
   await expect.poll(() => bearingUp(page)).toBe(90);
+});
+
+test("the compass remains usable facing north, locks orientation independently of GPS and can follow the phone again", async ({ page }) => {
+  await openNearby(page, { headingUp: true });
+  await page.evaluate(() => { state.compassHeading = state.compassHeadingTarget = 0; state.compassLastEventAt = performance.now(); requestDraw(); });
+  await expect.poll(() => bearingUp(page)).toBe(0);
+  await expect(north(page)).toBeVisible();
+  await expect(page.locator("#northButton .north-letter")).toHaveText("N");
+  const before = await userOnScreen(page);
+  const url = page.url();
+  await north(page).click();
+  const follow = page.getByRole("button", { name: "Follow phone heading", exact: true });
+  await expect(follow).toBeVisible();
+  await page.evaluate(() => { state.compassHeading = state.compassHeadingTarget = 90; state.compassLastEventAt = performance.now(); requestDraw(); });
+  await waitForFrames(page, 6);
+  expect(await bearingUp(page)).toBe(0);
+  expect(await page.evaluate(() => state.userHeading)).toBe(0);
+  expect(page.url()).toBe(url);
+  expect(Math.hypot((await userOnScreen(page)).x - before.x, (await userOnScreen(page)).y - before.y)).toBeLessThan(6);
+  await follow.click();
+  await expect.poll(() => bearingUp(page)).toBe(90);
+  await expect(north(page)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => {
+    const m = new DOMMatrix(getComputedStyle(els.northButton.firstElementChild).transform);
+    return Math.round(Math.atan2(m.b, m.a) * 180 / Math.PI);
+  })).toBe(-90);
+  await expect(pointer(page)).toHaveAttribute("aria-pressed", "true");
+  expect(page.url()).toBe(url);
+});
+
+test("a static flat town's north compass disappears at north and never offers an unavailable phone heading", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("ff-3d-off-v1", "1"));
+  await openNearby(page, { headingUp: true });
+  await page.evaluate(() => navigateInApp("/places/loughton/"));
+  await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
+  await settled(page);
+  await expect(page.locator("#northButton")).toBeHidden();
+  await fingers(page, { turn: -102 });
+  await expect(north(page)).toBeVisible();
+  await north(page).click();
+  await expect.poll(() => bearingUp(page)).toBe(0);
+  await expect(page.locator("#northButton")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Follow phone heading" })).toHaveCount(0);
+  await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
 });
 
 test("the pointer button leaves a long-pressed spot and returns to you and your compass heading", async ({ page }) => {

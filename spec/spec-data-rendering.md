@@ -2473,7 +2473,7 @@ The separate renderer button (`#mapModeButton`) has a 44px target and does not a
 | 3D scene or route | "2D" ("Back to the flat map") | Switches that view to the flat renderer |
 | Navigating, 3D cannot be shown here | "2D" ("Stop 3D navigation") | Turns 3D navigation off |
 
-The compass uses the actual camera bearing of the renderer on screen; Face north leaves a following route following and does not reset the area. Zoom in and out use the map's own camera bounds. Focusing the map allows arrow-key panning and plus/minus zooming; input in the panel must not be captured. All floating buttons have minimum 44px targets. The temporary "Saved for offline" notice leaves the controls' touch targets clear.
+The compact compass marks north with a red N tip and opposite muted needle and always rotates by the actual map azimuth, not the reader's location or course. Face north leaves a following route following and does not reset the area. On a view able to follow phone heading it remains available exactly at north; with north manually locked its action is Follow phone heading. It does not offer heading-follow on a static town, forest, survey, or other ineligible view, and hides at north there. Zoom in and out use the map's own camera bounds. Focusing the map allows arrow-key panning and plus/minus zooming; input in the panel must not be captured. All floating buttons have minimum 44px targets. The temporary "Saved for offline" notice leaves the controls' touch targets clear.
 
 Retracing an explicitly named Nearby category path or query lens (`?show=` or `?filters=false`) restores the address's filter set, including browser and in-app Back from a place. It does not overwrite the reader's saved filters; leaving for bare Nearby restores those.
 

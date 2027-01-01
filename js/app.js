@@ -8488,14 +8488,17 @@ const HEADING_UP_ANCHOR_ACROSS = { value: "headingUpAcrossFractionSmoothed", tar
 
 // Off the map a selected place is only focused (centred, north-up): no directions are
 // offered there (canGuideToPlaces) and the map does not turn with the compass.
-function selectedNavigationHeadingUpActive() {
+function selectedNavigationHeadingUpAvailable() {
   return Boolean(
-    state.userHeading == null
-    && state.userLocation
+    state.userLocation
     && !visitorOffMap()
     && selectedCompassTarget()
     && Number.isFinite(state.compassHeading)
   );
+}
+
+function selectedNavigationHeadingUpActive() {
+  return state.userHeading == null && selectedNavigationHeadingUpAvailable();
 }
 
 // The point heading-up navigation pivots on and measures bearings from: the real fix, or the High
@@ -8504,10 +8507,9 @@ function navigationOriginPoint() {
   return visitorOffMap() ? highBeachStandIn().point : state.userLocation.point;
 }
 
-function nearbyHeadingUpActive() {
+function nearbyHeadingUpAvailable() {
   return Boolean(
-    state.userHeading == null
-    && state.userLocation
+    state.userLocation
     && !nearbyTooFar()
     && !cameraHeldOffReader()
     && !selectedCompassTarget()
@@ -8518,6 +8520,16 @@ function nearbyHeadingUpActive() {
     && !townFrameScope()
     && Number.isFinite(state.compassHeading)
   );
+}
+
+function nearbyHeadingUpActive() {
+  return state.userHeading == null && nearbyHeadingUpAvailable();
+}
+
+// Could this view actually follow phone heading when the reader gives up the manual north lock?
+// A panned map intentionally keeps its own heading until recentered, and town/forest/survey views are framed north-up.
+function headingUpAvailable() {
+  return !state.freePan && !visitorOffMap() && (selectedNavigationHeadingUpAvailable() || nearbyHeadingUpAvailable());
 }
 
 function headingUpActive() {

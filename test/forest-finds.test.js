@@ -770,6 +770,7 @@ globalThis.__forestFindsTest = {
   updateHeadingUpCanvasRotationTransform,
   startCompassSmoothing,
   nearbyHeadingUpActive,
+  headingUpAvailable,
   headingUpActive,
   selectedNavigationHeadingUpActive,
   nearbyNavigationAnchorActive,
@@ -4668,6 +4669,43 @@ test("headingUpActive returns true for selected navigation heading-up", () => {
   app.state.selected = { type: "tree", item: { id: "t1", ...makePoint(app, 0.001, 0) } };
   app.state.compassHeading = 45;
   assert.equal(app.headingUpActive(), true);
+});
+
+test("north lock offers phone heading only where that view can really use it", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  useSmallForest(app);
+  withRealFix(app, 51.6675, 0.0375);
+  app.state.compassHeading = 0; // finite north is still a real heading
+  app.state.userHeading = 0;
+  assert.equal(app.headingUpActive(), false, "the current map is manually north-up");
+  assert.equal(app.headingUpAvailable(), true, "the nearby map can unlock orientation even at north");
+  app.state.freePan = true;
+  assert.equal(app.headingUpAvailable(), false, "a held pan does not follow the phone");
+  app.state.freePan = false;
+  app.state.compassHeading = null;
+  assert.equal(app.headingUpAvailable(), false, "no sensor heading");
+  app.state.compassHeading = 90;
+  app.state.townChoosing = true;
+  assert.equal(app.headingUpAvailable(), false, "the whole forest is north-up");
+  app.state.townChoosing = false;
+  app.location.pathname = "/nearby/plaques/";
+  app.state.overviewFilters = ["plaques"];
+  app.state.overviewFiltersEphemeral = true;
+  app.refreshAddress();
+  assert.equal(app.headingUpAvailable(), false, "a forest-wide category survey does not turn with the phone");
+  app.location.pathname = "/nearby/";
+  app.state.overviewFilters = [];
+  app.state.overviewFiltersEphemeral = false;
+  app.refreshAddress();
+  withRealFix(app, 51.5, -0.1);
+  assert.equal(app.headingUpAvailable(), false, "the visitor is off the map");
+  withRealFix(app, 51.6675, 0.0375);
+  app.setLoadedTowns({ towns: TOWN_FIXTURE_TOWNS() });
+  app.state.townSlug = "loughton";
+  app.location.pathname = "/places/loughton/";
+  assert.ok(app.townFrameScope(), "a real town frame");
+  assert.equal(app.headingUpAvailable(), false, "a town is north-up, not a live phone heading view");
 });
 
 test("nearbyNavigationAnchorActive returns false without user location", () => {

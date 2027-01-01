@@ -702,15 +702,27 @@ a.nearest-item {
 .map-mode-button[aria-busy="true"] .walk-chip-spinner { font-size: 1rem; }
 .map-mode-button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
-/* The north button is the same round control, stacked with the pointer button. */
+/* A conventional azimuth compass, visually distinct from the GPS crosshair and route arrows, in the same slot on every map. */
 .north-button {
   bottom: calc(24px + 44px + var(--space-2) + var(--safe-bottom));
 }
 
 .north-arrow {
   display: block;
-  font-size: 22px;
-  line-height: 1;
+  width: 32px;
+  height: 32px;
+  overflow: visible;
+}
+
+.north-dial { stroke: currentColor; stroke-width: 1; opacity: 0.42; }
+.north-tip { fill: #b9483d; }
+:root[data-theme="dark"] .north-tip { fill: #ef796a; }
+.south-tip { fill: currentColor; opacity: 0.50; }
+.north-letter {
+  fill: currentColor;
+  font-family: system-ui, sans-serif;
+  font-size: 8px;
+  font-weight: 750;
 }
 
 .recentre-map-icon {

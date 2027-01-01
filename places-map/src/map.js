@@ -4902,6 +4902,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     // Map controls read this small camera state rather than the diagnostic state getter.
     get bearing() { return view.yaw * 180 / Math.PI; },
     get northLocked() { return !!(told && visit?.northUp && !visit.free); },
+    get canFollowHeading() { return !!(told && visit && !visit.free && Number.isFinite(told.heading)); },
     faceNorth() {
       if (!live() || !settledIn() || grip.busy) return false;
       takeOver();

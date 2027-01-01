@@ -174,11 +174,17 @@ test("map controls stay individually tappable and keyboard navigation works on a
   };
   await control("#recentreMapButton");
   await control("#northButton");
+  await expect(page.locator("#northButton .north-letter")).toHaveText("N");
+  await expect.poll(() => page.evaluate(() => {
+    const m = new DOMMatrix(getComputedStyle(els.northButton.firstElementChild).transform);
+    return Math.abs(shortestCompassDelta(Math.atan2(m.b, m.a) * 180 / Math.PI, placesMap3d.map.bearing));
+  })).toBeLessThan(0.6);
   await control("#mapModeButton");
   await control("#mapZoomIn");
   await control("#mapZoomOut");
   await page.locator("#northButton").click();
   await expect.poll(() => page.evaluate(() => Math.abs((placesMap3d.map.bearing + 180) % 360 - 180))).toBeLessThan(0.6);
+  await expect(page.locator("#northButton")).toBeHidden();
   const distance = await page.evaluate(() => placesMap3d.map.state.dist);
   await page.locator("#mapZoomIn").click();
   await expect.poll(() => page.evaluate(() => placesMap3d.map.state.dist)).toBeLessThan(distance * 0.95);
@@ -778,11 +784,16 @@ test.describe("3D navigation on the real 3D map", () => {
     await expect.poll(async () => around(await yaw(page) + Math.PI / 2)).toBeLessThan(0.05);
     await face(page, 180);
     await expect.poll(async () => around(await yaw(page) + Math.PI)).toBeLessThan(0.05);
-    // The compass controls orientation alone; locking north must not stop the active route.
+    // Even when already facing due north, the compass is available to lock north without stopping the route.
+    await face(page, 0);
+    await expect.poll(async () => around(await yaw(page))).toBeLessThan(0.05);
+    await expect(page.getByRole("button", { name: "Face north", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Face north" }).click();
+    await face(page, 180);
+    await expect.poll(() => page.evaluate(() => Math.abs(shortestCompassDelta(state.compassHeading, 180)))).toBeLessThan(1);
     await expect.poll(async () => around(await yaw(page))).toBeLessThan(0.05);
     expect(await page.evaluate(() => [placesMap3d.map.northLocked, placesMap3d.map.state.led, Boolean(nav3d.key)])).toEqual([true, true, true]);
-    await page.getByRole("button", { name: "Follow compass heading" }).click();
+    await page.getByRole("button", { name: "Follow phone heading" }).click();
     await expect.poll(async () => around(await yaw(page) + Math.PI)).toBeLessThan(0.05);
     expect(await page.evaluate(() => placesMap3d.map.state.led)).toBe(true);
     const before = await you(page);
