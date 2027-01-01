@@ -1783,6 +1783,8 @@ function placesMapHost() {
     stage: placesMapStage(),
     mapCanvas: els.canvas,
     assetBase: PLACES_MAP_PICTURES,
+    // The full-quality static loading still renderer opts out of the network-sized overview tier.
+    farPictures: !window.__placesMap3dFullPictures,
     ahead: placesMapTake,
     spare: (name) => placesMapSpare(PLACES_MAP_PICTURES + name),
     order: placesMapTownOrder,
