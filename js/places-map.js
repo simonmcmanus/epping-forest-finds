@@ -1479,6 +1479,22 @@ function placesMapPaint() {
   s.under = placesMapCamera();
   if (s.map) s.map.mapDrawn();
 }
+// The forest is about this much wider than it is high; and it is too small to make out when less than this many pixels wide.
+const PLACES_MAP_FOREST_SHAPE = 0.67;
+const PLACES_MAP_FOREST_LEAST = 60;
+// `insets` with the card counted at the end of the map that leaves the forest the most room: above it or below it, whichever
+// end the card is nearer. On a short phone it stands about the middle. Where neither leaves room to make the forest out, as
+// on a phone on its side, the forest may stand beside the card.
+function placesMapClearOf(card, stage, insets) {
+  const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = card;
+  const cut = (side, by) => ({ ...insets, [side]: Math.max(insets[side], by) });
+  const room = (at) => Math.min(stage.width - at.left - at.right, (stage.height - at.top - at.bottom) * PLACES_MAP_FOREST_SHAPE);
+  const roomiest = (ways) => ways.reduce((best, way) => (room(way) > room(best) ? way : best));
+  const across = roomiest([cut("bottom", stage.bottom - offsetTop), cut("top", offsetTop + offsetHeight - stage.top)]);
+  if (room(across) >= PLACES_MAP_FOREST_LEAST) return across;
+  return roomiest([across, cut("right", stage.right - offsetLeft), cut("left", offsetLeft + offsetWidth - stage.left)]);
+}
+
 // Not while a finger is down, the camera is moving or a screen is sliding in: the engine makes nothing then.
 function placesMapBusy() {
   return placesMap3d.fingers.size > 0 || state.viewportAnimationFrame != null
@@ -1510,9 +1526,7 @@ function placesMapMeasure(screen = placesMapScreen()) {
   // The forest stands clear of the question about location, from before it shows: it does not move when the card comes.
   const card = s.mode === "forest" && els.consentBanner && !els.consentBanner.hidden && els.consentBanner.dataset.question ? els.consentBanner : null;
   if (card) {
-    const { offsetTop, offsetHeight } = card;
-    if (offsetTop + offsetHeight / 2 < stage.height / 2) insets.top = Math.max(insets.top, offsetTop + offsetHeight - stage.top);
-    else insets.bottom = Math.max(insets.bottom, stage.bottom - offsetTop);
+    Object.assign(insets, placesMapClearOf(card, stage, insets));
   }
   let foot = insets.bottom;
   // A phone's sheet that is pulled up past where it rests slides over the land, which stays as it is with the sheet at rest. Pulled right
