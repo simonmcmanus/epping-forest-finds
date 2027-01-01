@@ -249,6 +249,22 @@ test('missing, mixed revision/tree, corrupt, duplicated and unlisted shard files
   assert.deepEqual(fs.readFileSync(path.join(f.work, SHOT)), png('new baseline'));
 });
 
+test('the first container Git command trusts only the exact checkout, then verifies its revision', t => {
+  const f = fixture(t);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'snapshot-container-home-'));
+  t.after(() => fs.rmSync(home, {recursive: true, force: true}));
+  // Git's ownership test flag reproduces the hosted container's different UID without chown.
+  const extra = {HOME: home, XDG_CONFIG_HOME: home, GIT_TEST_ASSUME_DIFFERENT_OWNER: '1', GITHUB_WORKSPACE: f.shard};
+  const env = {...f.stepEnv, ...extra};
+  const untrusted = spawnSync('git', ['rev-parse', 'HEAD'], {cwd: f.shard, env, encoding: 'utf8'});
+  assert.notEqual(untrusted.status, 0);
+  assert.match(untrusted.stderr, /dubious ownership/);
+  f.ok('Verify pinned checkout', f.shard, extra);
+  assert.equal(execFileSync('git', ['config', '--global', '--get-all', 'safe.directory'], {cwd: f.shard, env, encoding: 'utf8'}).trim(), f.shard);
+  f.fail('Verify pinned checkout', /Wrong snapshot checkout/, f.shard, {...extra, PINNED_SHA: 'wrong'});
+  f.fail('Verify pinned checkout', /Wrong snapshot checkout/, f.shard, {...extra, PINNED_TREE: 'wrong'});
+});
+
 test('render itself refuses mismatched pinned checkout, even before artifact collection', t => {
   const f = fixture(t);
   f.fail('Verify pinned checkout', /./, f.shard, {PINNED_SHA: 'wrong'});
@@ -278,6 +294,9 @@ test('workflow resolves one ref, uses only pinned SHA checkouts and keeps render
   const yaml = fs.readFileSync(WORKFLOW, 'utf8');
   assert.equal((yaml.match(/ref: \$\{\{ needs\.resolve\.outputs\.sha \}\}/g) || []).length, 2);
   assert.match(yaml, /render:\n    needs: resolve/);
+  const verify = runScript('Verify pinned checkout');
+  const trust = verify.indexOf('git config --global --add safe.directory "$GITHUB_WORKSPACE"');
+  assert.ok(trust >= 0 && trust < verify.indexOf('git rev-parse HEAD'), 'trust the exact workspace before its first Git command');
   assert.match(yaml, /update:\n    name: Commit snapshot baselines\n    needs: \[resolve, render\]/);
   assert.match(yaml, /Collect the rewritten baselines\n        if: \$\{\{ !cancelled\(\) \}\}/);
   assert.match(yaml, /Upload the rewritten baselines\n        if: \$\{\{ !cancelled\(\) \}\}/);
