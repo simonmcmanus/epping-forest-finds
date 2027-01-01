@@ -894,7 +894,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const shaped = Promise.allSettled(tale.on ? W.marks.filter((m) => standsOverForest(m) && shapeSheet(m)).map((m) => art.load([shapeSheet(m)]).finally(changed)) : []);
     const rising = fromSouth(W);
     /* on the homepage nothing is shown before all of them are there */
-    art.queue(rising.flatMap((t) => W.marks.filter((m) => m.town === t).map((m) => m.id)), tale.on ? W.marks.length : undefined);
+    const overview = !tale.on && host.farPictures && size().w * size().dpr <= 2560 && size().h * size().dpr <= 2200;
+    art.queue(rising.flatMap((t) => W.marks.filter((m) => m.town === t).map((m) => m.id)), tale.on ? W.marks.length : undefined, overview);
     await base();
     for (const t of rising) await stand(t);
     await kit.rails.lay(null);
@@ -3311,6 +3312,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const [all1, town1] = [ppu / far, ppu / Math.max(framed, ppuOf(rests))];
     const rest = view.dist / to.dist;
     const near = { mark: [all1, all1 * rest], local: [town1, town1 * rest] };
+    const plannedGrain = host.farPictures ? grainOf() : 0;
     /* it has not come here from there, but simply is here */
     const leapt = !nearWas || Math.abs(Math.log(all1 / nearWas)) > 0.3;
     nearWas = all1;
@@ -3494,6 +3496,18 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       // true station entrance is not pulled across or laid in the railway.
       const deck = STATION_SITES[m.id]?.grade === 'over-track' && !dive.on ? Math.max(0, kit.rails.bus(...m.q) || 0) : 0;
       const shaped = !!m.solid && pose(m, (m.fountain || !dive.on) && art.ready(shapeSheet(m)), tale.on ? detailAt(ppu / far) : ppu, m.full * (m.roadward || 0), deck);
+      if (!shaped && plannedGrain && SIZES[`far/${m.pic}`] && art.distant(m.pic) && m.pop > 0.003) {
+        const height = m.H * m.size * Math.max(m.pop, 1) * plannedGrain;
+        const normalLimit = SIZES[m.pic][1] * 1.1;
+        const { w, h } = size();
+        const at = pr(m.q[0], markHeight(m) + m.H * m.size / 2, m.q[1]);
+        const reach = height / size().dpr;
+        if (height > SIZES[`far/${m.pic}`][1] * 0.65 && at[0] > -reach && at[0] < w + reach && at[1] > -reach && at[1] < h + reach) {
+          // If a very large close picture is already needed, leave that to the existing
+          // enlarge pass instead of paying for both larger sizes.
+          if (height < normalLimit) art.normal(m.pic).then((yes) => yes && changed()).catch(ignore);
+        }
+      }
       /* about its painting, where they have not been put yet (its shape puts them about itself) */
       if (m.bushes && !shaped) {
         const y = -m.H * m.size * 0.012 * (1 - e);

@@ -1,0 +1,107 @@
+{
+  "abbey-gateway.webp": {
+    "normal": "4e14d4d1d6ce2691dddea7584a0f6b6c50e69bd63834ccfaed7c8e9f2108a978",
+    "close": "036923ee7c08b03be00b8167617fe288bb226f33e11b210bd42bb044f53c4329",
+    "far": "dcf16ba8de98377177a592863b40e0345a8c173f4dc7f5651e2c6bc201dd4055"
+  },
+  "ancient-house.webp": {
+    "normal": "bead2c2e1ff33b1661675e35b2b9ec835f5b236ea4c1d61b4aef974d57f5142f",
+    "close": "3a5515f1eb9b5211f756f48d5c533a028832a7dcfd11d9c2e4bb4cf3bbcd4438",
+    "far": "53e150d5cb8483c1db8b347eab0ff37a51be04d8e481b4e5c1b8cc10db1fe725"
+  },
+  "church-all-saints.webp": {
+    "normal": "9880c53720b7eeff50ed0b3e85b59161a46f075a9ccfd3df9552f8b944ab17da",
+    "close": "c04bbcf4c5d5ac67e5f0112720f51d459b5c622aaf893279b6352d956ef74231",
+    "far": "e8f1ef6ddc11c2f756a664da277e9cce4bd373a9a39fe98bc9ddce5d6fc07e94"
+  },
+  "church-buckhurst-hill.webp": {
+    "normal": "7b10c18ce553bb2e201e0dd8f6aedf37d368a1751c1940e68c2c588fa23bafa9",
+    "close": "1cc14afcf32e01d6fb85f97bf487a385fca04f189313c12233cda92418fcd0aa",
+    "far": "d48eb011b2bb344935b3e8ba333283553963a794635273b396508f179e4371d3"
+  },
+  "church-chingford.webp": {
+    "normal": "e866a10253b0c222c9e9ef53e366f939bbfcbe08cf1d336afd6364b0ca4d9842",
+    "close": "8a9ce9c655b340db94ef1806801da4965200063ec20f6a36d93db9847894287c",
+    "far": "7f07d68fecaceaf3a55645649e6036ccee8b712fdbf8b6f47fc52a4b97c4b76a"
+  },
+  "church-epping.webp": {
+    "normal": "b4a136ca644352720a6d3400f09b0db42d4709c441b018a659b3112995447604",
+    "close": "3a682044a617a0ec9a19db074e84d8ef95047b55a22639c72d37430c96b7f614",
+    "far": "630a086d4dd69c1a99bb26ec7ab5a9dee4eaf7c2f4f18b014ec20550ed217859"
+  },
+  "church-high-beach.webp": {
+    "normal": "9e300200c163c3c29acd87f8b49a531ea1e59bcbe93566364ed9763fde0aff15",
+    "close": "1a985788d2b8c0346fd634d5b6217cccacb240e7f95f9732c7b1f7296c0b2fc5",
+    "far": "9463c0f1d13ce2df1dec5082bca9f3895820c48ced88dbac68ca0b145f325f46"
+  },
+  "church-leyton.webp": {
+    "normal": "f048bf891442bec1a5bc51a3c9bdbadd29c120efb0dcc065709290af56f51a53",
+    "close": "c580e8a4d9ef49468cee4139501a2aeef630ef9c44a8ed7bddfa51c8ca8af180",
+    "far": "dcad3e3cd24884a652bf27d7173b80b023536738bfc351de47cdde010b66281c"
+  },
+  "church-leytonstone.webp": {
+    "normal": "6b192d454c9d084c764c0ba2dcbfae8ea5a94ebf52d52bb43a8223138207f276",
+    "close": "a7781862be31a1d38c9f31cdceb9dafcca073b2983fe3bd643d03762a27d542f",
+    "far": "c15485ba717392f1379594dc5a35aa6ef5f587059d381b022518f2c29751e669"
+  },
+  "church-loughton.webp": {
+    "normal": "2544567660dcf6d20cfb0521a743006393c9035552e097e3014aeb9762e2bad0",
+    "close": "fd0885c8f1744dc54987257031e4821ca1f058a6fba5677e1e858fc8639cff01",
+    "far": "43436f42034693d6ec2796db2f42b3cf0d37a349651f24930661586306dc8e0d"
+  },
+  "church-theydon-bois.webp": {
+    "normal": "741888de972c64d99cbcae1d91690ff16f876bb9224f493334947b4194a94850",
+    "close": "3d1ade8f110c6c31c9ad2d731f9f19f68d674a01d9e58177e7e4a29d6b8a10e1",
+    "far": "1f7f272b56bae33f7de46e12f611bef1fe449703bf462d4e82dace7547a0ba9a"
+  },
+  "church-waltham-abbey.webp": {
+    "normal": "4e268fcdc7b450a0fe467d06d3b0cd620f2b4ddc45575d0dd06c547f8a4136f5",
+    "close": "07d5a04d0bc1e6b9ae83ad47d7ec71c63559df3eca4136f7e4befaee4b8f716d",
+    "far": "c0cb7da227381c19482badc8661f43ab45806cff71fecdfbf260a1e5564c0fa9"
+  },
+  "church-walthamstow.webp": {
+    "normal": "727699d761cb3d79935ef8ac0c75c84d0b18ac1ba2ebf53f62098dc029d1233a",
+    "close": "e31e6cd43f7a80bd471d5a63c133bd07677dc799419333066f25006dddbaea41",
+    "far": "21bee5eb78d5b2dc08c43a01c5d2302f14c425c2340b9bb7c169fc51f23ed863"
+  },
+  "church-wanstead.webp": {
+    "normal": "857c38639d138e362f037bc2988f0dd1a11911184dfb2c3af2787c3cfec2c7b2",
+    "close": "2ccf57979568228527ffb87bf44ef5bdea2c8d7210d64cd7157372c4ebb962c4",
+    "far": "f86d877b3f888a67ab9aaced63e36b111c9247e6ef62617a60218f3632bde054"
+  },
+  "church-woodford.webp": {
+    "normal": "d53f1d2682c4b56ff2bda7d5980ae5c6699d7c2b52118fd5e2d208f34a731afa",
+    "close": "61627285a8e85366daa0eaffe57d394457717dd657602833a99b8d599335fc6c",
+    "far": "2c520d6ddf52607e8480a9dd9d1c1a216fefababba17023a2e0b514241c4983f"
+  },
+  "churchill.webp": {
+    "normal": "5425b9b9a08ae4da738bdc10ecebd2c336fa973c1ea1dba914f309c7ed9abd63",
+    "close": "d9c194cbe48d08e2a6927ad2b06ba156c9500c55e6e2c32b6fccc006d6ae4d00",
+    "far": "d4b5ffd0cbebc5474baa267d135a585851152584adc1a82cf7a11463b9cf4c93"
+  },
+  "gunpowder-mills.webp": {
+    "normal": "faa29398dc9d370ffcaa5d74f1fcf0a4073be3d8d1c7027e3bf94a041166dd87",
+    "close": "fd70b904b577c326b9c27e6342dcb168f036b7b8d958308288f85278149d699e",
+    "far": "d51f52546c76bb27bd30d5ab2eb09cfbc4e605d3cabaff1ffc817f6245e0872b"
+  },
+  "hunting-lodge.webp": {
+    "normal": "3cab7fd6f26381c0fb2429e7c7323788cc9fea7c098b82072977513846d0a8e9",
+    "close": "7f86d4659efbe2e982af257115bc212e8fe5c3576e93fcb0c38c094fec546a5a",
+    "far": "955231a68bad0037a3d0a061d9b4533ff33fa491a144529006e58b2a47098960"
+  },
+  "obelisk.webp": {
+    "normal": "d2836141bc6cb1c4c871391ff6d6988dbfc2dbb14e55ba7906b27d522db1a3b0",
+    "close": "f0d31cac6746d7a58b969c4b2c3e4f9ffc66db972cad2bcf12b0c007c13b1f23",
+    "far": "12e256339ac6a8ba7fa6ff3af5bcbf8888c03e8dd27aac6ce54f3974e0a7c06f"
+  },
+  "pub-kings-oak.webp": {
+    "normal": "93f4e32d7ec9c5209eb179d6f9f8264897864b9f0eaced6e820a552c8fbf6442",
+    "close": "de01b85974b594a7c6843e31bf0e26aed9fec45dfba4e8ea86de603e0ffb1668",
+    "far": "278e2c344db0abb012178d5c89eee56646e073a8cfe9c4a4270a2afeccc698f0"
+  },
+  "station-loughton.webp": {
+    "normal": "f62b76b6da47c2b59fe1786e4d0beb064bc65bb16019e7c95bb0c87ce87b778c",
+    "close": "88f306b7b57bde76b779e2ef0dde7daf30e1df3aa31447ab3509be391de79134",
+    "far": "45ceedab18103e222fc6bf1f00d90d718f80442b9060a9c7f88dad4d485fe63a"
+  }
+}

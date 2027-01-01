@@ -76,3 +76,50 @@ test("on a phone every town begins at the top of the map, and no painted buildin
     }
   }
 });
+
+test("forest queues the far paintings even when a town asks for one before the queue reaches it, and upgrades in place", async () => {
+  const { pictures } = await import("../places-map/src/pictures.js");
+  const real = { fetch: globalThis.fetch, createImageBitmap: globalThis.createImageBitmap };
+  const urls = [], uploads = [];
+  globalThis.fetch = async (url) => { urls.push(url); return { ok: true, blob: async () => url }; };
+  globalThis.createImageBitmap = async (url) => ({ width: 1, height: 1, url });
+  try {
+    const art = pictures({ R: { initTexture: (t) => uploads.push(t.image.url) }, base: "/", far: (id) => `/far/${id}.webp`, aniso: 1, turn: async () => {} });
+    art.queue(["a", "b"], 1, true);
+    await art.load(["b"]);
+    const model = art.texture("b");
+    assert.ok(urls.includes("/far/b.webp"));
+    assert.ok(!urls.includes("/b.webp"));
+    assert.ok(art.distant("b"));
+    assert.equal(await art.normal("b"), true);
+    assert.equal(art.texture("b"), model);
+    assert.equal(model.image.url, "/b.webp");
+    assert.ok(!art.distant("b"));
+    assert.equal(await art.larger("b"), true);
+    assert.equal(model.image.url, "/close/b.webp");
+    assert.deepEqual(uploads.filter((u) => u.endsWith("/b.webp")), ["/far/b.webp", "/b.webp", "/close/b.webp"]);
+  } finally { Object.assign(globalThis, real); }
+});
+
+test("direct town uses standard painting first; base-only offline and obsolete caches both keep a painting", async () => {
+  const { pictures } = await import("../places-map/src/pictures.js");
+  const real = { fetch: globalThis.fetch, createImageBitmap: globalThis.createImageBitmap };
+  const urls = [], missing = new Set();
+  globalThis.fetch = async (url) => { urls.push(url); return { ok: !missing.has(url), blob: async () => url }; };
+  globalThis.createImageBitmap = async (url) => ({ width: 1, height: 1, url });
+  try {
+    const art = pictures({ R: { initTexture() {} }, base: "/", far: (id) => `/far/${id}.webp`, aniso: 1, turn: async () => {} });
+    await art.load(["town"]);
+    assert.deepEqual(urls, ["/town.webp"]);
+    missing.add("/offline.webp");
+    await art.load(["offline"]);
+    assert.ok(art.distant("offline"));
+    assert.equal(await art.normal("offline"), false);
+    assert.equal(art.texture("offline").image.url, "/far/offline.webp");
+    missing.add("/far/old.webp");
+    art.queue(["old"], 1, true);
+    await art.load(["old"]);
+    assert.equal(art.texture("old").image.url, "/old.webp");
+    assert.ok(!art.distant("old"));
+  } finally { Object.assign(globalThis, real); }
+});

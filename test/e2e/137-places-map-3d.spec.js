@@ -3440,7 +3440,7 @@ test.describe("The 3D Places map's opening", () => {
   test("a landmark whose picture comes late springs up by itself when it is there", async ({ page }) => {
     let arrive;
     const held = new Promise((done) => { arrive = done; });
-    await page.route("**/data/places-map/church-epping.webp*", async (route) => { await held; await route.continue(); });
+    await page.route(/\/data\/places-map\/(?:far\/)?church-epping\.webp/, async (route) => { await held; await route.continue(); });
     const { errors, arrive: engine } = await openHeld(page, "/places/");
     engine();
     const church = async () => (await frame(page)).marks["church-epping"].pop;
@@ -12744,4 +12744,26 @@ test("Bancroft's School reads as red brick from above, not as a dark square @des
       return brick / Math.max(1, dark);
     }, shot.toString("base64"));
   }, { timeout: 30000 }).toBeGreaterThan(2);
+});
+
+test.describe("Distant landmark painting delivery", () => {
+  test("the whole forest requests the lower picture first without also asking for its original", async ({ page }) => {
+    const asked = [];
+    page.on("request", (r) => { if (/\/data\/places-map\/(?:far\/)?church-epping\.webp/.test(r.url())) asked.push(new URL(r.url()).pathname); });
+    await openReal(page, "/places/");
+    await expect.poll(() => asked.some((url) => url.endsWith("/far/church-epping.webp"))).toBe(true);
+    expect(asked.every((url) => url.includes("/far/"))).toBe(true);
+    const church = () => page.evaluate(() => { const mark = placesMap3d.map.spots().find((m) => m.id === "church-epping"); return mark?.seen ? mark.pop : 0; });
+    await expect.poll(church).toBeGreaterThan(0.95);
+  });
+
+  test("a missing lower picture falls back to the unchanged original instead of leaving a hole", async ({ page }) => {
+    const asked = [];
+    page.on("request", (r) => { if (/\/data\/places-map\/(?:far\/)?church-epping\.webp/.test(r.url())) asked.push(new URL(r.url()).pathname); });
+    await page.route("**/data/places-map/far/church-epping.webp*", (route) => route.abort());
+    await openReal(page, "/places/");
+    await expect.poll(() => asked.some((url) => url.endsWith("/places-map/church-epping.webp"))).toBe(true);
+    const church = () => page.evaluate(() => { const mark = placesMap3d.map.spots().find((m) => m.id === "church-epping"); return mark?.seen ? mark.pop : 0; });
+    await expect.poll(church).toBeGreaterThan(0.95);
+  });
 });
