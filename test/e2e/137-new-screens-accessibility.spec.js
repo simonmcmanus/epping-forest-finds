@@ -247,17 +247,12 @@ test.describe("large text on a small phone", () => {
     await setup(page, "/nearby");
     await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
     await waitForUiToSettle(page);
-    const tabs = await page.locator(".town-tab").evaluateAll((els) => els.filter((el) => el.getClientRects().length).map((el) => {
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      return { lines: new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size, overflow: el.scrollWidth - el.clientWidth };
-    }));
-    expect(tabs.length).toBeGreaterThanOrEqual(3);
-    for (const tab of tabs) expect(tab).toEqual({ lines: 1, overflow: 0 });
+    await expect(page.locator("#inspectorBody .town-tabs")).toHaveCount(0);
     const labels = await page.locator(".inspector-actions .nav-label").evaluateAll((els) => els.filter((el) => el.getClientRects().length).map((el) => {
       const r = el.getBoundingClientRect();
       return { left: r.left, right: r.right };
     }).sort((a, b) => a.left - b.left));
+    expect(labels.length).toBe(5);
     for (let i = 1; i < labels.length; i++) expect(labels[i].left).toBeGreaterThanOrEqual(labels[i - 1].right - 0.5);
     const rows = await page.locator("#inspectorBody .nearest-item").evaluateAll((els) => els.slice(0, 5).map((el) => {
       const arrow = el.querySelector(".nearest-arrow:not([hidden])");
@@ -265,6 +260,19 @@ test.describe("large text on a small phone", () => {
     }).filter((n) => n !== null));
     expect(rows.length).toBeGreaterThan(0);
     for (const past of rows) expect(past).toBeLessThanOrEqual(0);
+    // Town sections still have three tabs; test their layout at the same enlarged font size.
+    await page.goto("/places/loughton/");
+    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+    await expect(page.locator("#inspectorBody .town-tabs .town-tab")).toHaveCount(3);
+    await waitForUiToSettle(page);
+    const tabs = await page.locator("#inspectorBody .town-tabs .town-tab").evaluateAll((els) => els.filter((el) => el.getClientRects().length).map((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return { lines: new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size, overflow: el.scrollWidth - el.clientWidth };
+    }));
+    expect(tabs.length).toBe(3);
+    for (const tab of tabs) expect(tab).toEqual({ lines: 1, overflow: 0 });
+
   });
 });
 

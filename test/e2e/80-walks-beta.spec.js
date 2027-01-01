@@ -275,7 +275,7 @@ test.describe("walks beta guard", () => {
       await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
       await expect(page.getByRole("navigation", { name: "Filter nearby places" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: /^(Hide|Show) categories/ })).toHaveCount(0);
-      await page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Nearby" }).click();
+      await page.locator("#nearbyToggle").click();
       await expect(page).toHaveURL(/\/nearby/);
       await expect(page.getByRole("navigation", { name: "Filter nearby places" })).toBeVisible();
       await expect(page.getByRole("button", { name: /^(Hide|Show) categories/ })).toBeVisible();

@@ -14,7 +14,8 @@ async function openWalk(page) {
   await skipOnboarding(page);
   await mockCowApi(page);
   await gotoAndWaitForMap(page, "/nearby");
-  await page.getByRole("link", { name: "Walks", exact: true }).first().click();
+  await page.locator("#exploreToggle").click();
+  await page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Walks", exact: true }).first().click();
   await page.waitForFunction(() => loadedWalks());
   await waitForUiToSettle(page);
   await page.locator(".walk-card[data-walk-id='save-the-forest']").first().click();

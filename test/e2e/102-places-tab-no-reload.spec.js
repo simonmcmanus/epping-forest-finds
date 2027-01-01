@@ -21,9 +21,9 @@ for (const [label, townsRoute] of [
   ["cannot be read", (route) => route.abort()],
   ["never arrive", () => new Promise(() => {})],
 ]) {
-  test(`the Places tab opens the places page without reloading the document while the towns ${label}`, async ({ page }) => {
+  test(`the Explore tab opens the places page without reloading the document while the towns ${label}`, async ({ page }) => {
     await openNearbyWithTowns(page, townsRoute);
-    const tab = page.locator("a[data-town-tab=places]");
+    const tab = page.locator("#exploreToggle");
     await expect(tab).toBeVisible();
     await page.evaluate(() => { window.__sameDocument = true; });
     await tab.click();
@@ -35,9 +35,9 @@ for (const [label, townsRoute] of [
   });
 }
 
-test("a modified click on the Places tab is left to the browser while the towns are unavailable", async ({ page, context }) => {
+test("a modified click on the Explore tab is left to the browser while the towns are unavailable", async ({ page, context }) => {
   await openNearbyWithTowns(page, (route) => route.abort());
-  const tab = page.locator("a[data-town-tab=places]");
+  const tab = page.locator("#exploreToggle");
   await expect(tab).toBeVisible();
   await page.evaluate(() => { window.__sameDocument = true; });
   const opened = context.waitForEvent("page");

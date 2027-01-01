@@ -153,7 +153,8 @@ const elementAt = (page, point) => page.evaluate(({ x, y }) => {
   return el.closest("#placesMapStage") ? "3d" : el.id;
 }, point);
 const tapMap = (page) => page.mouse.click(onTheMap(page).x, onTheMap(page).y);
-const tab = (page, name) => page.getByRole("tab", { name }).or(page.getByRole("link", { name, exact: true })).first();
+// The town section tabs are distinct from the global navigation; e.g. both have a Nearby link.
+const tab = (page, name) => page.locator("#inspectorBody .town-tabs").getByRole("link", { name, exact: true });
 // The list of places, up from a phone's peek if that is where it is.
 async function placesList(page) {
   if (await page.locator("#inspector.minimized").count()) await page.locator("#inspectorDragHandle").click();
@@ -485,7 +486,7 @@ test.describe("The 3D Places map's live trains", () => {
 test.describe("The 3D Places map's sheet on a phone", () => {
   const sheet = (page) => page.evaluate(() => {
     const { height } = els.inspector.getBoundingClientRect();
-    return Math.round((height / els.inspector.offsetParent.getBoundingClientRect().height) * 100);
+    return Math.round((height / window.innerHeight) * 100);
   });
   const PEEK = 20;
   const HALF = 50;
@@ -524,7 +525,7 @@ test.describe("The 3D Places map's sheet on a phone", () => {
       if (prepare) await page.addInitScript(prepare);
       await open(page, "/places/", options);
       await expect(page.locator("[data-forest-panel]")).toBeHidden();
-      await expect(page.locator(".town-tabs").getByRole("link", { name: "Nearby" })).toBeInViewport({ ratio: 1 });
+      await expect(page.locator("#nearbyToggle")).toBeInViewport({ ratio: 1 });
       expect(await sheet(page)).toBeLessThan(PEEK);
     });
   }
@@ -612,7 +613,7 @@ const foldButton = (page) => page.getByRole("button", { name: "Show or hide the 
 test.describe("Explore and the panel's fold button on a phone", () => {
   const exploreFrom = async (page, when, get) => {
     await get();
-    await page.locator("#nearbyToggle").click();
+    await page.locator("#exploreToggle").click();
     await expectFolded(page, when);
     await expect(page.locator("#inspectorTitle"), when).toHaveText("Epping Forest Finds");
   };
@@ -651,9 +652,10 @@ test.describe("Explore and the panel's fold button on a phone", () => {
     test(`choosing a section tab on the folded panel opens it, with the ${map} map`, async ({ page }) => {
       await open(page, "/places/", options);
       for (const name of ["Nearby", "Walks"]) {
-        await page.locator("#nearbyToggle").click();
+        await page.locator("#exploreToggle").click();
         await expectFolded(page, name);
-        await page.locator("#inspectorBody .town-tabs").getByRole("link", { name }).click();
+        if (name === "Nearby") await page.locator("#nearbyToggle").click();
+        else await page.locator("#inspectorBody .town-tabs").getByRole("link", { name }).click();
         await expect(page.locator("#inspector")).not.toHaveClass(/minimized/);
       }
     });
@@ -703,7 +705,7 @@ test.describe("Explore and the panel's fold button on a phone", () => {
     test.skip(isMobile, "a panel beside the map");
     await open(page, "/places/");
     await search(page)();
-    await page.locator("#nearbyToggle").click();
+    await page.locator("#exploreToggle").click();
     await expectForest(page);
     await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     await expect(page.locator("#inspector")).not.toHaveClass(/minimized/);
@@ -2687,7 +2689,7 @@ test.describe("The 3D Places map in the reader's hands", () => {
     expect((await look(page)).dist).toBeLessThan(whole.dist * 0.8);
     await page.mouse.click(near.at[0], (near.at[1] + near.top[1]) / 2);
     await film(page, atPlace("loughton"), 200);
-    await page.locator("#nearbyToggle").click();
+    await page.locator("#exploreToggle").click();
     await film(page, onForest, 200);
     expect((await look(page)).dist).toBeCloseTo(whole.dist, 0);
     await expect(pill(page)).toBeHidden();
@@ -7866,7 +7868,7 @@ test.describe("A town's page when the app takes it over", () => {
     expect(first.tabs.says).toBe("AboutNearby");
     expect(first["open tab"].says).toBe("About");
     expect(first.numbers.says).toMatch(/^[1-9][\d,]* notable trees[1-9]\d* pubs/);
-    expect(first.bar.says).toBe("Explore Search Settings Feedback");
+    expect(first.bar.says).toBe("Nearby Explore Search Settings Feedback");
   });
 
   test("a member of the beta has Community in the bar and the Walks tab from the first frame, too @desktop", async ({ page }) => {
@@ -7875,7 +7877,7 @@ test.describe("A town's page when the app takes it over", () => {
     await waitForFrames(page, 20);
     const { first, changed } = await seen();
     expect(first.tabs.says).toBe("AboutNearbyWalks");
-    expect(first.bar.says).toBe("Explore Search Settings Community");
+    expect(first.bar.says).toBe("Nearby Explore Search Settings Community");
     // Among the numbers a member has that of the walks too, and it comes with the walks.
     expect(changed.filter((at) => at.name !== "numbers")).toEqual([]);
     await expect(page.getByRole("link", { name: "Walks", exact: true })).toHaveAttribute("href", "/places/loughton/walks/");
@@ -9035,7 +9037,7 @@ test.describe("A town chosen in the homepage's forest", () => {
 
 test.describe("The Explore tab with the 3D map", () => {
   test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
-  const explore = (page) => page.locator("#nearbyToggle");
+  const explore = (page) => page.locator("#exploreToggle");
   const tapExplore = async (page) => {
     await expect(explore(page)).toHaveAttribute("href", "/places/");
     await explore(page).click();
@@ -9068,13 +9070,13 @@ test.describe("The Explore tab with the 3D map", () => {
     await expect(page.locator("#inspectorTitle")).toHaveText(title);
   });
 
-  test("from Nearby it goes to the forest, and the Nearby tab on the panel is the way back @desktop", async ({ page }) => {
+  test("from Nearby it goes to the forest, and the global Nearby tab is the way back @desktop", async ({ page }) => {
     await open(page, "/nearby");
     await tapExplore(page);
     await placesList(page);
-    await tab(page, "Nearby").click();
+    await page.locator("#nearbyToggle").click();
     await expect(page).toHaveURL(/\/nearby$/);
-    await expect(explore(page)).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
     await page.goBack();
     await expectForest(page);
     await page.goBack();
@@ -9117,21 +9119,27 @@ test.describe("The Explore tab with the 3D map", () => {
     await expectForest(page);
   });
 
-  test("turning 3D view off in Settings makes it Nearby again @desktop", async ({ page }) => {
+  test("turning 3D view off in Settings keeps Explore distinct from Nearby @desktop", async ({ page }) => {
     await open(page, "/places/loughton/");
     await expect(explore(page)).toHaveAttribute("href", "/places/");
     await page.locator("#settingsToggle").click();
     await page.locator("#settingsMap3dToggle").setChecked(false, { force: true });
-    await expect(explore(page)).toHaveAttribute("href", "/nearby");
+    await expect(explore(page)).toHaveAttribute("href", "/places/");
     await explore(page).click();
+    await expect(page).toHaveURL(/\/places\/$/);
+    await page.locator("#nearbyToggle").click();
     await expect(page).toHaveURL(/\/nearby$/);
+    await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
   });
 
-  test("where the device cannot draw it, it is Nearby as before @desktop", async ({ page }) => {
+  test("where the device cannot draw 3D, Explore still opens Places and Nearby is separate @desktop", async ({ page }) => {
     await open(page, "/places/loughton/", { force: false });
-    await expect(explore(page)).toHaveAttribute("href", "/nearby");
+    await expect(explore(page)).toHaveAttribute("href", "/places/");
     await explore(page).click();
+    await expect(page).toHaveURL(/\/places\/$/);
+    await page.locator("#nearbyToggle").click();
     await expect(page).toHaveURL(/\/nearby$/);
+    await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
   });
 });
 
