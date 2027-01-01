@@ -244,6 +244,7 @@ struct WidgetFooter: View {
 /// The nearby list's header: its title, with the filters link on the same line.
 struct NearbyListHeading: View {
     var title = "Nearby"
+    var filterHeight: CGFloat = 44
 
     var body: some View {
         HStack(spacing: Space.s1) {
@@ -252,7 +253,7 @@ struct NearbyListHeading: View {
                 .foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
-            FiltersLink(height: 44)
+            FiltersLink(height: filterHeight)
         }
     }
 }

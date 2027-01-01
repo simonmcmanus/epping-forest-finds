@@ -175,23 +175,33 @@ struct MediumView: View {
             }
         }
         .padding(.horizontal, Space.s4)
-        .padding(.vertical, Space.s3)
+        .padding(.vertical, Space.s2)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    /// A side column gives the level coin room without reducing the number of Nearby rows vertically.
-    private func withLevel<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        HStack(alignment: .center, spacing: Space.s2) {
-            content().frame(maxWidth: .infinity, alignment: .topLeading)
-            if let wallet = wallet { WalletLevel(wallet: wallet, levelSize: 52, named: true) }
+    /// The large widget's header: place and level on one line. Medium has less height, not
+    /// a separate full-height wallet column, so the Nearby list can use the whole width.
+    private func header(filters: Bool) -> some View {
+        HStack(spacing: Space.s1) {
+            HeaderView(header: medium.header, compact: true)
+            if let wallet = wallet { WalletLevel(wallet: wallet, levelSize: 48) }
+            if filters { FiltersLink(height: 32) }
         }
     }
 
     private func guided(_ guide: AroundYouModel.Guide, row: AroundYouModel.Row?) -> some View {
         VStack(spacing: Space.s1) {
-            withLevel { GuideView(guide: guide, compact: true, timeInFooter: true) }
+            HStack(spacing: Space.s2) {
+                GuideView(guide: guide, compact: true, timeInFooter: true)
+                if let wallet = wallet { WalletLevel(wallet: wallet, levelSize: 48, named: true) }
+            }
             if let row = row {
                 Hairline()
+                Text("ALSO NEAR")
+                    .font(Fonts.small.weight(.semibold))
+                    .foregroundStyle(Theme.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
                 LineRow(row: row)
             }
             Spacer(minLength: 0)
@@ -201,51 +211,28 @@ struct MediumView: View {
 
     private func layout(row: AroundYouModel.Row?) -> some View {
         VStack(spacing: Space.s1) {
-            withLevel {
-                VStack(spacing: Space.s1) {
-                    HStack(spacing: Space.s1) {
-                        HeaderView(header: medium.header, compact: true)
-                        FiltersLink(height: 44)
-                    }
-                    if let row = row {
-                        Hairline()
-                        RowView(row: row)
-                    }
-                }
+            header(filters: true)
+            if let row = row {
+                Hairline()
+                RowView(row: row)
             }
             Spacer(minLength: 0)
             WidgetFooter(updated: medium.header.asOf, wallet: wallet)
         }
     }
 
-    /// The town or arrival picture and name, followed by the same Nearby heading and filters
-    /// as the large widget. The update time shares the footer with the coin count.
+    /// Match the large widget's header, full-width Nearby list and shared footer, fitting
+    /// fewer rows and a shorter filter control when the available height calls for it.
     private func list(time: String, rows: Int) -> some View {
         VStack(spacing: Space.s1) {
-            withLevel {
-                VStack(spacing: Space.s1) {
-                    Link(destination: link(medium.header.url)) {
-                        HStack(alignment: .center, spacing: Space.s1) {
-                            if medium.label != nil {
-                                Picture(path: medium.header.icon).frame(width: 24, height: 24)
-                            }
-                            Text(medium.header.title)
-                                .font(Fonts.heading(16))
-                                .foregroundStyle(Theme.ink)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                            Spacer(minLength: 0)
-                            if let label = medium.label { Text(label).font(Fonts.small).foregroundStyle(Theme.muted).lineLimit(1) }
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                    Hairline()
-                    NearbyListHeading(title: "Nearby")
-                    LineRows(rows: Array(medium.rows.prefix(rows)), gap: Space.s1)
-                }
+            header(filters: rows == 0 || medium.rows.isEmpty)
+            if rows > 0 && !medium.rows.isEmpty {
+                Hairline()
+                NearbyListHeading(title: "Nearby", filterHeight: 28)
+                LineRows(rows: Array(medium.rows.prefix(rows)), gap: Space.s1)
             }
             Spacer(minLength: 0)
-            WidgetFooter(updated: "Last updated \(time)", wallet: wallet)
+            WidgetFooter(updated: medium.header.asOf ?? "Last updated \(time)", wallet: wallet)
         }
     }
 }
@@ -269,12 +256,17 @@ struct SmallView: View {
                     artwork
                         .overlay(alignment: .bottomTrailing) {
                             if let wallet = wallet {
-                                Text("\(wallet.coins)")
-                                    .font(Fonts.strong)
-                                    .foregroundStyle(Theme.forestInk)
-                                    .padding(.horizontal, Space.s2)
-                                    .padding(.vertical, 2)
-                                    .background(Theme.panel, in: Capsule())
+                                VStack(spacing: 1) {
+                                    Text("\(wallet.coins)")
+                                        .font(Fonts.strong)
+                                        .foregroundStyle(Theme.forestInk)
+                                    Picture(path: "icons/coin.png")
+                                        .frame(width: 14, height: 14)
+                                        .accessibilityHidden(true)
+                                }
+                                .padding(.horizontal, Space.s2)
+                                .padding(.vertical, 2)
+                                .background(Theme.panel, in: Capsule())
                             }
                         }
                 }

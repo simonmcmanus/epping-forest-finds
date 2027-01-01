@@ -250,7 +250,11 @@ test("home-screen widget separates rank artwork, balance, location and filters",
   assert.match(small, /Text\(hero\.title\)/);
   assert.doesNotMatch(small, /VisitStamp\(/);
   assert.match(small, /Link\(destination: link\(AroundYou\.url\("\/community"\)\)\)/);
-  assert.match(medium, /NearbyListHeading\(title: "Nearby"\)/);
+  assert.match(medium, /NearbyListHeading\(title: "Nearby", filterHeight: 28\)/);
+  assert.match(medium, /HeaderView\(header: medium\.header, compact: true\)/);
+  assert.match(medium, /header\(filters: rows == 0 \|\| medium\.rows\.isEmpty\)[\s\S]*?NearbyListHeading[\s\S]*?LineRows/);
+  assert.doesNotMatch(medium, /withLevel/);
+  assert.match(small, /VStack\(spacing: 1\) \{\s*Text\("\\\(wallet\.coins\)"\)[\s\S]*?Picture\(path: "icons\/coin\.png"\)\s*\.frame\(width: 14, height: 14\)\s*\.accessibilityHidden\(true\)/);
   for (const view of [medium, large]) {
     assert.match(view, /WalletLevel\(/);
     assert.match(view, /WidgetFooter\(updated:/);
