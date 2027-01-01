@@ -1037,8 +1037,8 @@ test.describe("Camera handoff continuity", () => {
       worstFrameMs: Math.max(...frames.slice(1).map((f, i) => f.t - frames[i].t))
     };
   };
-  for (const compass of [false, true]) {
-    test(`navigation stays on the same ground as it changes renderer, ${compass ? "heading-up" : "north-up @desktop"}`, async ({ page }, testInfo) => {
+  for (const { compass, delayed } of [{ compass: false, delayed: false }, { compass: true, delayed: false }, { compass: false, delayed: true }]) {
+    test(`navigation stays on the same ground as it changes renderer, ${compass ? "heading-up" : delayed ? "north-up with a delayed first frame @desktop" : "north-up @desktop"}`, async ({ page }, testInfo) => {
       test.setTimeout(240_000);
       await page.route("**/.netlify/functions/transport-departures?**", route => route.fulfill({ json: { departures: [] } }));
       await open(page, "/places/loughton/pubs/", { engine: "real", drawn: Boolean(process.env.FF_HANDOFF_DRAWN), view: "auto" });
@@ -1070,11 +1070,30 @@ test.describe("Camera handoff continuity", () => {
       await expect(offer(page)).toBeVisible();
       const before = await page.evaluate(() => ({ depth: navDepth(), key: nav3dKeyOf(), target: selectedCompassTarget().point, fix: state.userLocation.point }));
       if (process.env.FF_HANDOFF_DRAWN) await page.screenshot({ path: testInfo.outputPath("before-flat.png") });
+      if (delayed) await page.evaluate(() => {
+        // Busy main-thread work between the actual flat-camera seed and the
+        // renderer's next frame is what reproduced the hosted regression.
+        const map = placesMap3d.map;
+        const enter = map.enter;
+        map.enter = function(options) {
+          const result = enter.call(this, options);
+          if (options.fromFlat) {
+            const until = performance.now() + 220;
+            while (performance.now() < until) {}
+            window.__handoffDelayApplied = true;
+          }
+          return result;
+        };
+      });
       await watchGround(page);
       await offer(page).click();
       await navigating3d(page);
       await rested(page);
       const into = await stopWatching(page);
+      if (delayed) {
+        expect(await page.evaluate(() => window.__handoffDelayApplied)).toBe(true);
+        expect(summary(into).worstFrameMs).toBeGreaterThan(120);
+      }
       await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
       if (process.env.FF_HANDOFF_DRAWN) await page.screenshot({ path: testInfo.outputPath("settled-3d.png") });
       await watchGround(page);
@@ -1095,7 +1114,7 @@ test.describe("Camera handoff continuity", () => {
       expect(await page.evaluate(() => nav3d.key)).toBe("");
       if (process.env.FF_HANDOFF_DRAWN) await page.screenshot({ path: testInfo.outputPath("town-back.png") });
       const result = { townOut: summary(townOut), into: summary(into), out: summary(out), townBack: summary(townBack) };
-      if (process.env.FF_HANDOFF_DRAWN) {
+      if (process.env.FF_HANDOFF_TRACE || process.env.FF_HANDOFF_DRAWN) {
         require("node:fs").writeFileSync(testInfo.outputPath("handoff-samples.json"), JSON.stringify({ townOut, into, out, townBack }));
         console.log("HANDOFF", testInfo.project.name, compass ? "headed" : "north", JSON.stringify(result));
       }

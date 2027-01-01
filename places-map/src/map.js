@@ -3775,7 +3775,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     if (growth) grow(real);
     lead(real);
     tilt(real);
-    if (flight) flying(dt);
+    // Do not spend any of the route flight before the camera-matched handoff has
+    // actually been presented. On a busy device the first tick can be 120ms.
+    if (flight && !flight.firstFrame) flying(dt);
     if (!visit?.held) Object.assign(was, view);
     if (flight || dive.on || opening) grip.wait();
     else if (grip.step(real)) {
@@ -3884,6 +3886,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       kit.you.step(dt, beat, { px, raised: Math.max(alone, smooth(1.15, 1.9, ppuNow() / far)), shown: here * (dive.on ? 1 - dive.gone : 1), still, town: youOn, built: every });
     }
     render(whole);
+    // The fade is already underway; this is only the first visible camera frame,
+    // not a timer or an additional pause. Hidden ticks cannot consume it.
+    if (shown && fade > 0 && flight?.firstFrame) flight.firstFrame = false;
     if (host.onMoved) {
       const t = pinned();
       const where = `${eye},${size().w},${size().h},${t ? heightOf(t) : 0},${tilted}`;
@@ -4908,9 +4913,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     /* Down to one place in the raised town, in one move from wherever the reader has got to, or along the ground from the last one. `links`:
        its addresses, by which a landmark of the town is known. `enter` goes back to all of the town. When the way
        there comes from outside the town (`host.guide().wide`) the other towns come up round it on the way */
-    visit({ lon, lat, links = [], cow = null }) {
+    visit({ lon, lat, links = [], cow = null, handoff = false }) {
       if ((!up && !visit) || !shown) return Promise.resolve(false);
-      if (dive.on) return next(() => api.visit({ lon, lat, links, cow }));
+      if (dive.on) return next(() => api.visit({ lon, lat, links, cow, handoff }));
       const town = up || visit.town;
       const m = builtFor(town, links);
       const from = visit;
@@ -4924,6 +4929,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       /* one whose way there is not as the last one's was: out of the town or into it */
       if (way && !!way.wide === !!up) {
         widen(way.wide);
+        if (handoff && flight) flight.firstFrame = true;
         readied(m);
         return landing();
       }
@@ -4932,7 +4938,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const [a, b] = [under0(view), under0(to)];
       const screens = (Math.hypot(a.x - b.x, a.z - b.z) * ppuAt(b.far)) / area().w;
       fly(from ? Math.min(ALONG[2], ALONG[0] + ALONG[1] * screens) : VISIT);
-      if (flight) flight.low = true;
+      if (flight) Object.assign(flight, { low: true, firstFrame: handoff });
       readied(m);
       return landing();
     },
@@ -5182,9 +5188,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (!screen) {
         /* a move that was on its way to the old framing sets off again for this one from where it has got to */
         if (flight && Math.abs(to.dist - dist) + Math.abs(to.x - x) > 0.5) {
-          const { low, high, kept, secs, t } = flight;
+          const { low, high, kept, secs, t, firstFrame } = flight;
           fly(Math.max(INTO / 2, secs - t));
-          if (flight) Object.assign(flight, { low, kept, high: high && [lerp(...high, ease(t / secs)), high[1]] });
+          if (flight) Object.assign(flight, { low, kept, firstFrame, high: high && [lerp(...high, ease(t / secs)), high[1]] });
         }
         return;
       }

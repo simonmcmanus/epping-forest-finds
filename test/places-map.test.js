@@ -878,7 +878,7 @@ test("a place opened from a raised town is looked at in 3D, setting off is the f
   await app.navigate();
   app.run("placesMap3d.old = null; placesMapPinTown(true)");
   assert.equal(app.run("placesMap3d.held"), false);
-  assert.deepEqual(JSON.parse(JSON.stringify(app.moved().filter(([name]) => name === "visit"))), [inn, inn, hall, hall].map(({ id, findSlug }) => ["visit", { lon: 1, lat: 2, links: [`/find/${findSlug}/`, `/find/${findSlug}/`, `/nearby#place=id:${id}`] }]));
+  assert.deepEqual(JSON.parse(JSON.stringify(app.moved().filter(([name]) => name === "visit"))), [inn, inn, hall, hall].map(({ id, findSlug }, i) => ["visit", { lon: 1, lat: 2, ...(i % 2 ? { handoff: true } : {}), links: [`/find/${findSlug}/`, `/find/${findSlug}/`, `/nearby#place=id:${id}`] }]));
   app.context.state.selected = null;
   await app.show("/places/loughton/pubs/");
   assert.equal(app.run("nav3d.key"), "", "leaving the page turns it off");
@@ -913,7 +913,7 @@ test("navigation turned on from the flat map waits for the town with the flat ma
   app.context.state.viewport = { scale: 400, tx: 60, ty: 100 };
   app.context.state.viewportAnimationFrame = null;
   await app.settle();
-  assert.deepEqual(app.moved().slice(-2), [["enter", { slug: "loughton", animate: false, fromFlat: { scale: 200, tx: 30, ty: 50 } }], ["visit", { lon: 1, lat: 2, links: ["/find/inn/", "/find/inn/", "/nearby#place=id:inn"] }]]);
+  assert.deepEqual(app.moved().slice(-2), [["enter", { slug: "loughton", animate: false, fromFlat: { scale: 200, tx: 30, ty: 50 } }], ["visit", { lon: 1, lat: 2, handoff: true, links: ["/find/inn/", "/find/inn/", "/nearby#place=id:inn"] }]]);
   assert.equal(app.run("nav3dButtonState()"), "nav-flat");
 });
 

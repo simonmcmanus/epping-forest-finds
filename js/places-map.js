@@ -619,17 +619,18 @@ function placesMapSync({ rising = false } = {}) {
     // One opened straight from the forest: Back from it is to the forest as the reader was seeing it.
     const keep = s.mode === "forest";
     if (keep) s.aside = window.location.href;
+    let entry = null;
     if (!placesMapTown(s.mode) || placesMapSlug(s.mode) !== slug) {
       // While a usable flat route is still moving to its own framing, let it finish that one move.
       // Then seed the 3D visit from exactly that visible camera, rather than flashing the whole town.
       const fromFlat = s.mode === "hidden" && s.seen && !stands && placesMapNavigationOn() && !prefersReducedMotion();
       if (fromFlat && state.viewportAnimationFrame != null) return;
-      const entry = fromFlat ? placesMapHandoffViewport({ tilted: tiltActive() }) : null;
+      entry = fromFlat ? placesMapHandoffViewport({ tilted: tiltActive() }) : null;
       s.map.enter({ slug, ...(keep ? { keep } : {}), ...(placesMapRaised(s.mode) ? {} : { animate: false }), ...(entry ? { fromFlat: entry } : {}) });
     }
     placesMapShow(screen);
     const cow = placesMapCow();
-    placesMapMove(s.map.visit({ lon: item.longitude, lat: item.latitude, ...(cow ? { cow, links: [] } : { links: state.selected.item ? placesMapLinks(item) : [] }) }));
+    placesMapMove(s.map.visit({ lon: item.longitude, lat: item.latitude, ...(entry ? { handoff: true } : {}), ...(cow ? { cow, links: [] } : { links: state.selected.item ? placesMapLinks(item) : [] }) }));
     if (stands) placesMapStillUnder();
     return;
   }
