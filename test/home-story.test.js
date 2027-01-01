@@ -505,3 +505,20 @@ test("the homepage asks once, for the beta waiting list, in the words the endpoi
   assert.ok(html.includes(`<p class="form-small" id="signupConsent">${BETA_CONSENT_WORDING}</p>`));
   assert.match(read("terms.html"), /“Join the waiting list” button/);
 });
+
+const { milesOff } = require("../assets/home/story.js");
+// All original six browser values and the boundaries of each rounding scale.
+// The same production formatter is tested, not a second implementation.
+test("homepage distance uses the correct words and rounding at every scale", () => {
+  for (const [metres, words] of [
+    [900, "less than a mile"], [1700, "about 1 mile"], [19400, "about 12 miles"],
+    [70000, "about 45 miles"], [547000, "about 340 miles"], [5570000, "about 3,500 miles"],
+  ]) assert.equal(milesOff(metres), words, String(metres));
+  for (const [miles, words] of [
+    [0.99, "less than a mile"], [1, "about 1 mile"], [1.49, "about 1 mile"],
+    [1.51, "about 2 miles"], [19.49, "about 19 miles"], [20.1, "about 20 miles"],
+    [22.51, "about 25 miles"], [97.49, "about 95 miles"], [100.1, "about 100 miles"],
+    [105.1, "about 110 miles"], [995.1, "about 1,000 miles"], [1000.1, "about 1,000 miles"],
+    [1051, "about 1,100 miles"],
+  ]) assert.equal(milesOff(miles * 1609.344), words, String(miles));
+});
