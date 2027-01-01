@@ -1,0 +1,64 @@
+name: Render Loughton station stills (artifact only)
+on:
+  push:
+    branches: ["codex/render-loughton-life-size-temp"]
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.61.1-noble
+    timeout-minutes: 45
+    env:
+      SOURCE_SHA: c396cd9c44f863e206343536d5090c5345e8634f
+      CI: "true"
+    steps:
+      - name: Download exact station source
+        run: |
+          curl --fail --location --retry 2 "https://codeload.github.com/simonmcmanus/epping-forest-finds/tar.gz/$SOURCE_SHA" -o source.tar.gz
+          mkdir source
+          tar -xzf source.tar.gz -C source --strip-components=1
+      - name: Build and render affected stills
+        working-directory: source
+        run: |
+          npm ci
+          npm run build:places-map
+          node scripts/generate-find-pages.js
+          npm run picture:places-map -- stale
+          npm run build:places-map
+          npm run sync:counts
+          mkdir -p ../rendered
+      - name: Verify regenerated stills and bundle consistency
+        working-directory: source
+        run: |
+          node --test test/places-map-stills.test.js test/places-map-station-sites.test.js test/places-map-bundle.test.js
+      - name: Package only official generated station outputs
+        working-directory: source
+        run: |
+          mkdir -p ../rendered
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, json, shutil
+          paths = [
+              *[f'data/places-map/still/forest-{shape}-{theme}.webp' for shape in ('phone','wide','tall') for theme in ('light','dark')],
+              *[f'data/places-map/still/town-loughton-{shape}-{theme}.webp' for shape in ('phone','wide') for theme in ('light','dark')],
+              'places-map/data/still-stamps.json', 'js/places-map.js', 'js/places-town-still.js', 'data/places-map/offline.json',
+              'assets/home/story/stills.json', 'js/places-map-3d.js', 'assets/home/forest-3d.js'
+          ]
+          out = Path('../rendered')
+          rows = {}
+          for name in paths:
+              p=Path(name)
+              data=p.read_bytes()
+              target=out/p
+              target.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copyfile(p,target)
+              rows[name]={'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()}
+          (out/'manifest.json').write_text(json.dumps(rows,indent=2))
+          (out/'source.txt').write_text('c396cd9c44f863e206343536d5090c5345e8634f\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rendered-loughton-station
+          path: rendered/
+          retention-days: 3
