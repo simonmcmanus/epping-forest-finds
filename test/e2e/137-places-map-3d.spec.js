@@ -879,6 +879,54 @@ const clearPart = () => {
   const { left, top, right, bottom } = placesMap3d.insets;
   return [left, top, width - right, height - bottom];
 };
+// A real finger drag towards the actual shared border (or the near point towards a station-only neighbour), accounting for
+// the camera's yaw and pitch. Do not use a test-only camera move: this must be achievable from a phone's map at rest.
+const panToTownEdge = async (page, slug, { tries = 4, requireHint = true } = {}) => {
+  const touch = await page.context().newCDPSession(page);
+  const offered = () => page.locator(".places-next-town.is-there").evaluateAll((nodes) => nodes.map((n) => n.dataset.town));
+  const from = await page.evaluate(() => placesMap3d.map.state.up);
+  const url = page.url();
+  const before = await page.evaluate(() => placesMap3d.map.state.at);
+  for (let i = 0; i < tries; i++) {
+    const found = await page.evaluate(({ slug, from }) => {
+      const a = loadedTownBySlug(from), b = loadedTownBySlug(slug);
+      const keys = new Set(b.border.map((p) => p.join(",")));
+      const shared = a.border.filter((p) => keys.has(p.join(",")));
+      const goal = shared.length ? [0, 1].map((k) => shared.reduce((sum, p) => sum + p[k], 0) / shared.length) : [b.centre.lon, b.centre.lat];
+      const points = shared.length ? shared : a.border;
+      const d = (p) => Math.hypot((p[0] - goal[0]) * 0.62, p[1] - goal[1]);
+      const edge = points.reduce((best, p) => d(p) < d(best) ? p : best);
+      const stage = placesMapStage().getBoundingClientRect();
+      const panel = els.inspector?.getBoundingClientRect();
+      const { left, top, right, bottom } = placesMap3d.insets;
+      const x = (left + stage.width - right) / 2;
+      const y = (top + Math.min(stage.height - bottom, panel?.top - stage.y || stage.height)) / 2;
+      const w = stage.width - right - left, h = 2 * (y - top);
+      const at = placesMap3d.map.place(...edge);
+      if (!at) return null;
+      const dx = at[0] - x, dy = at[1] - y, long = Math.hypot(dx, dy);
+      if (!(long > 5) || w < 120 || h < 70) return null;
+      const [ux, uy] = [dx / long, dy / long];
+      const reach = Math.min(ux ? w * 0.37 / Math.abs(ux) : Infinity, uy ? h * 0.37 / Math.abs(uy) : Infinity);
+      return { x: stage.x + x + ux * reach * 0.65, y: stage.y + y + uy * reach * 0.65, dx: -ux * reach * 1.65, dy: -uy * reach * 1.65 };
+    }, { slug, from });
+    if (!found) break;
+    const move = (type, part) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: found.x + found.dx * part, y: found.y + found.dy * part, id: 0 }] });
+    await move("touchStart", 0);
+    for (let j = 1; j <= 12; j++) { await move("touchMove", j / 12); await waitForFrames(page, 1); }
+    await move("touchEnd", 1);
+    await page.waitForFunction(() => !placesMap3d.map.state.moving, null, { timeout: 30_000 });
+    await expect(page).toHaveURL(url);
+    expect(await page.evaluate(() => placesMap3d.map.state.up)).toBe(from);
+    const shown = await offered();
+    expect(shown.every((s) => s === slug), "only the direction the finger explored is offered").toBe(true);
+    if (shown.length) break;
+  }
+  const after = await page.evaluate(() => placesMap3d.map.state.at);
+  expect(Math.hypot(after[0] - before[0], after[1] - before[1]), "the overview has actually stayed panned").toBeGreaterThan(0.1);
+  if (requireHint) await expect.poll(offered).toEqual([slug]);
+  await touch.detach();
+};
 const within = ([x, y], ring) => ring.reduce((odd, [ax, ay], i) => {
   const [bx, by] = ring[(i + ring.length - 1) % ring.length];
   return (ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !odd : odd;
@@ -5485,8 +5533,9 @@ for (const theme of ["light", "dark"]) {
       await expect(page).toHaveScreenshot(`places-3d-town${suffix}.png`);
     });
 
-    test(`snapshot: a raised town with the way on to the next town, under the mouse or the keyboard, ${theme}`, async ({ page }) => {
+    test(`snapshot: a raised town with the way on to the next town, under the mouse or the keyboard, ${theme}`, async ({ page, isMobile }) => {
       await openStill(page, "/places/loughton/");
+      if (isMobile) await panToTownEdge(page, "theydon-bois");
       const next = page.locator(".places-next-town.is-there").first();
       await next.focus();
       await page.keyboard.press("Shift+Tab");
@@ -12553,7 +12602,8 @@ test.describe("The 3D Places map's way on to the next town", () => {
     return { boxes, land: placesMap3d.map.state.land[0] };
   });
 
-  test("off a raised town stand the names of its neighbours, on no land and no panel, and pressing one goes there in one move, with Back to where the reader was @desktop", async ({ page }) => {
+  test("off a raised town stand the names of its neighbours, on no land and no panel, and pressing one goes there in one move, with Back to where the reader was @desktop", async ({ page, isMobile }) => {
+    test.skip(isMobile, "the wide-screen neighbour layout; mobile edge navigation is exercised separately");
     await openReal(page, "/places/loughton/");
     await expect(markers(page).first()).toBeVisible();
     const { boxes, land } = await laid(page);
@@ -12599,6 +12649,7 @@ test.describe("The 3D Places map's way on to the next town", () => {
     // On a phone a town with its pins leaves no room beside its land until the reader has moved about.
     const tab = isMobile ? "" : "nearby/";
     await openReal(page, `/places/loughton/${tab}`);
+    if (isMobile) await panToTownEdge(page, "theydon-bois");
     const first = markers(page).first();
     await expect(first).toBeVisible();
     const slug = await first.getAttribute("data-town");
@@ -12620,6 +12671,7 @@ test.describe("The 3D Places map's way on to the next town", () => {
   };
 
   test("from close to the names go, and back out they come again @desktop", async ({ page, isMobile }) => {
+    test.skip(isMobile, "the wide-screen zoom threshold");
     await openReal(page, "/places/loughton/");
     await expect(markers(page).first()).toBeVisible();
     await zoom(page, { isMobile, delta: -900 });
@@ -12628,7 +12680,8 @@ test.describe("The 3D Places map's way on to the next town", () => {
     await expect.poll(async () => (await offered(page)).length).toBe(4);
   });
 
-  test("a wheel over a neighbour's name, on a map at rest, brings the map nearer under it, and it comes to rest again @desktop", async ({ page }) => {
+  test("a wheel over a neighbour's name, on a map at rest, brings the map nearer under it, and it comes to rest again @desktop", async ({ page, isMobile }) => {
+    test.skip(isMobile, "the mouse");
     await openReal(page, "/places/loughton/");
     // The mouse is on the name before the map is at rest: what wheels after that is the only thing that happens.
     await markers(page).first().hover();
@@ -12655,7 +12708,8 @@ test.describe("The 3D Places map's way on to the next town", () => {
     await waitForUiToSettle(page);
   };
 
-  test("no neighbour's name lies on a group of pins, or within a finger's room of its face @desktop", async ({ page }) => {
+  test("no neighbour's name lies on a group of pins, or within a finger's room of its face @desktop", async ({ page, isMobile }) => {
+    test.skip(isMobile, "the wide-screen layout; mobile pin priority is exercised separately");
     await treesRaised(page);
     const under = () => page.evaluate((groups) => groups.filter(({ face: [x, y] }) => [[0, 0], [24, 0], [-24, 0], [0, 24], [0, -24]].some(([dx, dy]) => document.elementFromPoint(x + dx, y + dy)?.closest(".places-next-town"))).map((pin) => pin.count), all);
     let all;
@@ -12665,7 +12719,8 @@ test.describe("The 3D Places map's way on to the next town", () => {
     }).toEqual([]);
   });
 
-  test("in a town full of pins each neighbour's name is over them, and takes the tap", async ({ page, isMobile }) => {
+  test("on a wide map each neighbour's name in a town full of pins takes the tap @desktop", async ({ page, isMobile }) => {
+    test.skip(isMobile, "on a phone the pins take priority instead");
     await openReal(page, "/places/loughton/nearby/");
     await expect.poll(async () => (await pinsOf(page)).length).toBeGreaterThan(8);
     await expect(markers(page).first()).toBeVisible();
@@ -12691,6 +12746,7 @@ test.describe("The 3D Places map's way on to the next town", () => {
   });
 
   test("a neighbour's name stays where it is while the reader moves the map about @desktop", async ({ page, isMobile }) => {
+    test.skip(isMobile, "the wide-screen seat-holding policy");
     await treesRaised(page);
     const where = () => markers(page).evaluateAll((all) => Object.fromEntries(all.map((el) => [el.dataset.town, el.style.transform])));
     const touch = isMobile ? await page.context().newCDPSession(page) : null;
@@ -12733,9 +12789,9 @@ test.describe("The 3D Places map's way on to the next town", () => {
   const astray = (page) => page.evaluate(`(() => {
     const [left, top, right, bottom] = (${clearPart})();
     const stage = placesMapStage().getBoundingClientRect();
-    const all = [...document.querySelectorAll(".places-next-town")];
+    const all = [...document.querySelectorAll(".places-next-town.is-there")];
     const boxes = all.map((el) => el.getBoundingClientRect());
-    if (!all.length) return ["none"];
+    if (all.length > 1) return ["more than one mobile edge hint"];
     return all.filter((el, i) => {
       const r = boxes[i];
       return !el.classList.contains("is-there") || r.height < 44 || r.left - stage.x < left - 1 || r.top - stage.y < top - 1
@@ -12745,7 +12801,7 @@ test.describe("The 3D Places map's way on to the next town", () => {
     }).map((el) => el.dataset.town);
   })()`);
 
-  test("on a phone, opened with pubs, no button is over the middle of the map, and Back to the town brings them all", async ({ page, isMobile }) => {
+  test("on a phone, opened with pubs, Back to the town leaves a clear map too", async ({ page, isMobile }) => {
     test.skip(!isMobile, "the phone's layout");
     await openReal(page, "/places/loughton/nearby/?show=pubs");
     const middle = () => page.evaluate(`(() => {
@@ -12763,11 +12819,11 @@ test.describe("The 3D Places map's way on to the next town", () => {
     await expect(back).toBeVisible();
     await expect.poll(() => offered(page)).toEqual([]);
     await back.click();
-    await expect.poll(() => offered(page), { timeout: 20000 }).toEqual(["buckhurst-hill", "chingford", "high-beach", "theydon-bois"]);
+    await expect.poll(() => offered(page), { timeout: 20000 }).toEqual([]);
     expect(await middle()).toEqual([]);
   });
 
-  test("on a phone every neighbour of every town has its button on the screen, also after the map is dragged", async ({ page, isMobile }) => {
+  test("on a phone every town starts uncluttered and can be explored without changing its page", async ({ page, isMobile }) => {
     test.skip(!isMobile, "the phone's layout");
     test.setTimeout(420000);
     await openReal(page, "/places/loughton/");
@@ -12776,7 +12832,8 @@ test.describe("The 3D Places map's way on to the next town", () => {
     for (const slug of towns) {
       if (slug !== "loughton") await page.evaluate((path) => navigateInApp(path), `/places/${slug}/`);
       await settled(page, `/places/${slug}/`);
-      await expect(page.locator(".places-next-town").first()).toBeAttached();
+      await expect.poll(() => page.evaluate(() => placesMap3d.map.state.up)).toBe(slug);
+      await expect.soft.poll(() => offered(page), { message: slug }).toEqual([]);
       await expect.soft.poll(() => astray(page), { message: slug }).toEqual([]);
       const box = await stage(page).boundingBox();
       await page.mouse.move(box.x + box.width / 2, box.y + 110);
@@ -12787,6 +12844,59 @@ test.describe("The 3D Places map's way on to the next town", () => {
       wrong[slug] = await astray(page);
     }
     expect(wrong).toEqual(Object.fromEntries(towns.map((slug) => [slug, []])));
+  });
+
+  test("on a phone the direction of a real finger pan reveals just its neighbour; Back to town clears it, and a deliberate tap goes there", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "the phone's layout");
+    test.setTimeout(150000);
+    await openReal(page, "/places/loughton/");
+    await expect.poll(() => offered(page)).toEqual([]);
+    // Zoom on the clear centre (not a spatial pan) and return, neither of which should offer a town.
+    await zoom(page, { isMobile, delta: -200 });
+    await expect.poll(() => offered(page)).toEqual([]);
+    await page.getByRole("button", { name: "Back to Loughton" }).click();
+    await settled(page, "/places/loughton/");
+    await panToTownEdge(page, "theydon-bois");
+    expect(await astray(page)).toEqual([]);
+    await page.getByRole("button", { name: "Back to Loughton" }).click();
+    await settled(page, "/places/loughton/");
+    await expect.poll(() => offered(page)).toEqual([]);
+    await panToTownEdge(page, "buckhurst-hill");
+    expect(await astray(page)).toEqual([]);
+    await markers(page).first().tap();
+    await expect(page).toHaveURL(/\/places\/buckhurst-hill\/$/);
+    await settled(page, "/places/buckhurst-hill/");
+    await expect.poll(() => offered(page)).toEqual([]);
+    await page.goBack();
+    await expectTownPage(page, "loughton");
+    await expect.poll(() => offered(page)).toEqual([]);
+  });
+
+  test("on a phone with Nature selected, actual pins have tap priority before and after an edge pan", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "the phone's layout");
+    test.setTimeout(120000);
+    await openReal(page, "/places/loughton/");
+    await page.locator('#inspectorBody a[data-town-chip="trees"]').evaluate((link) => link.click());
+    await expect.poll(async () => (await pinsOf(page)).filter((pin) => pin.count > 1).length).toBeGreaterThan(0);
+    await page.waitForFunction(() => !placesMap3d.map.state.moving && !state.viewportAnimationTo);
+    await expect.poll(() => offered(page)).toEqual([]);
+    const blocked = () => page.evaluate(() => {
+      const over = els.overlayCanvas;
+      const old = over.style.pointerEvents;
+      over.style.pointerEvents = "auto";
+      const boxes = placesMapPinBoxes();
+      const result = boxes.flatMap(({ x, y, w, h }) => {
+        const [cx, cy] = [x + w / 2, y + h / 2];
+        return [[0, 0], [24, 0], [-24, 0], [0, 24], [0, -24]].some(([dx, dy]) => document.elementFromPoint(cx + dx, cy + dy)?.closest(".places-next-town")) ? [[cx, cy]] : [];
+      });
+      over.style.pointerEvents = old;
+      return result;
+    });
+    expect(await blocked()).toEqual([]);
+    await panToTownEdge(page, "theydon-bois", { requireHint: false });
+    await expect.poll(() => (pinsOf(page)).then((all) => all.filter((pin) => pin.seen).length)).toBeGreaterThan(0);
+    expect(await blocked()).toEqual([]);
+    expect(await astray(page)).toEqual([]);
   });
 });
 

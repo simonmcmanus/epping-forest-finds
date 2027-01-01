@@ -712,6 +712,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* on to the next town from the raised one (next.js), made with the names */
   let nextOn = null;
   let nextSeen = '';
+  let nextPan = false;
   let pinsNow = '';
   /* the clear part of the map for them: above the sheet where that is pulled up over the land too */
   function nextClear() {
@@ -720,6 +721,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     if (up2 > 0) a.h = Math.max(0, a.h - up2);
     return a;
   }
+  /* Only the narrow, standalone town view gets edge exploration. Forest, Community and visits/directions retain their bounds. */
+  const phoneTownEdges = () => phone() && !!host.onNext && !!up && !visit && !owns && !dive.on;
+  const nextEdge = () => {
+    const a = nextClear(), m = middle();
+    const x = a.x + a.w / 2, y = a.y + a.h / 2, high = heightOf(up);
+    const home = floor(x, y, rests, [0, 0], m, high);
+    const centre = floor(x, y, view, [0, 0], m, high);
+    return { home, centre, pixels: Math.hypot(centre[0] - home[0], centre[1] - home[1]) * ppuOf(view) };
+  };
   /* from close to the reader is looking at streets, or at the app's pins, sooner: how much nearer than the town's own view that is, and whether they have gone */
   let nextRest = null;
   let nextRestAt = '';
@@ -776,12 +786,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     for (const m of every) if (m.town === up && m.mesh?.visible) built += Math.round(m.H * m.size * 100) + 1;
     /* while a hand or its push has the map they stay where they are on the screen, and are placed again when it is still */
     const steady = grip.busy || gliding;
-    const seen = `${steady},${built},${up.slug},${eye},${w},${h},${night1},${heightOf(up)},${tilted},${host.foot?.()},${!!host.pins?.()},${host.pinKey?.()}`;
+    const edges = phoneTownEdges();
+    if (edges && !steady && !strayed) nextPan = false;
+    const seen = `${steady},${built},${up.slug},${eye},${w},${h},${night1},${heightOf(up)},${tilted},${host.foot?.()},${!!host.pins?.()},${host.pinKey?.()}${edges ? `,edge:${nextPan}` : ''}`;
     if (seen === nextSeen) return;
     nextSeen = seen;
-    /* no room at all under a sheet at its tallest */
-    if (closeTo() || nextClear().h < 44) nextOn.hide();
-    else nextOn.update(up, night1, steady);
+    /* On a phone the town at rest has no hints, nor do zoom and rotation alone reveal them. A revealed edge can stay as the reader zooms. */
+    if (nextClear().h < 44 || (edges ? !nextPan : closeTo())) nextOn.hide();
+    else nextOn.update(up, night1, steady, edges ? nextEdge() : null);
   }
   /* everything there is of these in the scene is drawn once, one pixel wide and never shown, piece by piece */
   /* One shader does for everything of a kind, so each is asked for once. The graphics card can make them by itself meanwhile */
@@ -2458,7 +2470,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const [c, n] = [Math.cos(v.yaw), Math.sin(v.yaw)];
     const [wide, deep] = [Math.hypot(c * w, n * d), Math.hypot(n * w, c * d)];
     up.shore ||= shore([up.poly], up.box);
-    let least = LAND_SHARE * smooth(0, 1, over);
+    /* On a phone a reader can deliberately explore the edge, while a majority of the weighted clear view still contains land. */
+    let least = LAND_SHARE * smooth(0, 1, over) * (phoneTownEdges() ? 0.65 : 1);
     /* a place that is open near the edge stays in the middle, and there is as much land in view as that leaves */
     if (visit) {
       if (told && !visit.free) return;
@@ -2470,6 +2483,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* one smooth move to [x, z] on the land of the town `t`, or of the forest (null). False while it is not what shows */
   function goesTo(at, t) {
     if (!live() || (up && (up !== t || staging))) return false;
+    nextPan = false;
     grip.clear();
     if (visit) visit.free = true;
     const [a, m, high] = [area(), middle(), t ? heightOf(t) : ground0()];
@@ -2530,8 +2544,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const deep = up ? (up.box[3] - up.box[1]) / 2 : half[1];
     /* where the app's own places are seen from is somewhere it may be */
     const own = !up && shot ? shot : rests;
-    out.x = clamp(out.x, Math.min(own.x, rests.x - (1 - q) * (wide + 12)), Math.max(own.x, rests.x + (1 - q) * (wide + 12)));
-    out.z = clamp(out.z, Math.min(own.z, rests.z - (1 - q) * (deep + 22)), Math.max(own.z, rests.z + (1 - q) * (deep + 22)));
+    /* The whole town used to spring straight back on any pan at q=1. Narrow standalone towns can instead reach their own rim,
+       still constrained by shoreline and centre-to-rim distance above; this is never a pan into a different town. */
+    const reach = phoneTownEdges() ? 1 : 1 - q;
+    out.x = clamp(out.x, Math.min(own.x, rests.x - reach * (wide + 12)), Math.max(own.x, rests.x + reach * (wide + 12)));
+    out.z = clamp(out.z, Math.min(own.z, rests.z - reach * (deep + 22)), Math.max(own.z, rests.z + reach * (deep + 22)));
     out.near = nearest0;
     out.far = room;
     return out;
@@ -2678,7 +2695,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function stage(t, at) {
     const hub = t || up;
     /* the next towns' names go at once: they were placed round the town that stood */
-    if (t !== up) nextOn?.clear();
+    if (t !== up) {
+      nextOn?.clear();
+      nextPan = false;
+    }
     up = t;
     visit = null;
     stoodAt = null;
@@ -4415,6 +4435,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const [x, y] = [e.offsetX, e.offsetY];
       if (grip.has(e.pointerId)) {
         if (!grip.move(e.pointerId, x, y)) return;
+        if (phoneTownEdges() && grip.size === 1 && !e.shiftKey && (e.pointerType !== 'mouse' || e.buttons === 1)) nextPan = true;
         press = null;
         if (up || e.pointerType !== 'mouse') one = null;
         cursor('grabbing');
@@ -4538,6 +4559,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     grip.clear();
   };
   function reset() {
+    nextPan = false;
     after = flight = null;
     allUp();
     kit?.label.clear();
@@ -5003,13 +5025,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (!up || !shown || (!had && !choice)) return;
       const was1 = { ...to };
       frame();
-      if (!flight && PARTS.some((k) => Math.abs(to[k] - was1[k]) > 1e-3)) fly(HOME);
+      if (!flight && PARTS.some((k) => Math.abs(to[k] - was1[k]) > 1e-3)) {
+        nextPan = false;
+        fly(HOME);
+      }
     },
     /* nearer to these [lon, lat] of the raised town, until they fill a good part of what no panel covers, or to the thickest of a crowd
        of them, and on until `count` says that three of their groups and pins stand in sight, or `need`. False when it is as near as it goes
        already */
     nearer(places, count, need = 3) {
       if (!(up || (owns && !visit)) || !live() || flight || view.dist < nearest0 * 1.06) return false;
+      nextPan = false;
       const high = up ? heightOf(up) : 0;
       const on = places.map(([lon, lat]) => xy(lon, lat));
       const [a, m] = [area(), middle()];

@@ -1,6 +1,6 @@
 /* On to the next town, from a town raised by itself: its neighbour's name, as it is over the whole forest (names.js), with a chevron that
-   points the way, and is a button. Every neighbour has one, always in the clear part of the map. While the edge of the land that faces it
-   is in view it stands just off the land there; else it is held at the rim of the clear part, on the way to it. From close to they go. */
+   points the way, and is a button. On a wide map every neighbour is offered as before. On a phone only an edge the reader has panned
+   towards is offered, if it can be placed clear of the app's pins and controls. */
 
 /* how far a marker keeps from the land and from whatever else is there, in pixels */
 const GAP = 6;
@@ -75,6 +75,33 @@ export function neighbours(towns, stations) {
   });
 }
 
+/* The edge a reader is exploring, in world coordinates rather than compass-dependent screen directions. Check actual shared
+   border points (or the line's exit), not the neighbouring town's distant centre. Progress must be along the way and reasonably
+   near that edge. Keep one existing choice longer than a new one, and require a clearly better new choice before switching. */
+export function edgeNeighbour(neighbours, home, centre, pixels, held = null) {
+  const dx = centre[0] - home[0], dz = centre[1] - home[1];
+  const choices = [];
+  for (const n of neighbours) {
+    const staying = n.town === held;
+    if (pixels < (staying ? 20 : 32)) continue;
+    let best = Infinity;
+    for (const p of n.along.length ? [n.at, ...n.along] : [n.at]) {
+      const x = p[0] - home[0], z = p[1] - home[1];
+      const distance = Math.hypot(x, z);
+      if (distance < 0.01) continue;
+      const progress = (dx * x + dz * z) / (distance * distance);
+      const left = Math.hypot(p[0] - centre[0], p[1] - centre[1]) / distance;
+      if (progress < (staying ? 0.42 : 0.58) || left > (staying ? 0.72 : 0.58)) continue;
+      best = Math.min(best, left);
+    }
+    if (best < Infinity) choices.push({ town: n.town, score: best });
+  }
+  choices.sort((a, b) => a.score - b.score || a.town - b.town);
+  const old = choices.find((q) => q.town === held);
+  const best = choices[0];
+  return old && best.score + 0.12 >= old.score ? old.town : best?.town ?? null;
+}
+
 /* Where the buttons go. `land(box, rings)` once for a view: `box` is the clear part of the map { x, y, w, h } and each of `rings` a shape of
    the land on the screen, [x, y, x, y ...]. Then `seat(q, hard, placed, covered)` for each, in turn: q = { w, h, e: the point of the screen
    where the way to its neighbour leaves the town, u: the way on from there, there: whether it stands, at q.x, q.y }. `hard`: boxes
@@ -136,8 +163,9 @@ export function seats() {
         }
       }
     },
-    seat(q, hard, placed, covered) {
+    seat(q, hard, placed, covered, strict = false) {
       const { w, h } = q;
+      if (strict && (w > box.w || h > box.h)) return false;
       /* where its middle may be */
       const left = box.x + w / 2;
       const top = box.y + h / 2;
@@ -179,22 +207,29 @@ export function seats() {
         for (const p of placed) if (l < p.x + p.w + GAP && p.x < r + GAP && t < p.y + p.h + GAP && p.y < b + GAP) return;
         for (const o of hard) {
           if (l < o[0] + o[2] + GAP && o[0] < r + GAP && t < o[1] + o[3] + GAP && o[1] < b + GAP) {
-            if (!o[4]) return;
+            if (strict || !o[4]) return;
             /* what stands on the land is of less account to one that is held at the rim */
             cost += q.out && o[4] < MARKED ? o[4] / 4 : o[4];
           }
         }
         const away = Math.hypot(x - mx, y - my) || 1;
-        cost += (1 - ((x - mx) * tx + (y - my) * ty) / (away * long)) * OPPOSITE;
+        const side = ((x - mx) * tx + (y - my) * ty) / (away * long);
+        /* A mobile hint belongs on the side it points to, otherwise it is better omitted. */
+        if (strict && side < 0) return;
+        cost += (1 - side) * OPPOSITE;
         const on = share(l - GAP, t - GAP, r + GAP, b + GAP);
         const depth = Math.min(x - left, right - x, y - top, bottom - y);
         if (q.out) cost += on * OVER_LAND + (depth > 0.5 ? OFF_RIM + depth * INLAND : 0);
         else if (on) cost += ON_LAND * (1 + on);
-        if (Math.abs(x - mx) < box.w / 6 && Math.abs(y - my) < box.h / 6) cost += MIDDLE;
+        if (Math.abs(x - mx) < box.w / 6 && Math.abs(y - my) < box.h / 6) {
+          if (strict && box.h >= h * 2 && box.w >= w * 2) return;
+          cost += MIDDLE;
+        }
         if (cost >= best) return;
         pins: for (let i = 0; i <= 2; i++) {
           for (let k = 0; k <= 2; k++) {
             if (covered(l + (w * i) / 2, t + (h * k) / 2)) {
+              if (strict) return;
               cost += MARKED;
               break pins;
             }
@@ -236,12 +271,14 @@ export function nextMarkers({ stage, towns, stations, into, height, tops, depth,
   stage.append(root);
   let from = null;
   let tags = [];
+  let edgeChoice = null;
   const rings = [];
   const point = new Float32Array(4);
   const finder = seats();
   const clear = () => {
     for (const q of tags) q.el.remove();
     tags = [];
+    edgeChoice = null;
     from = null;
   };
   function make(town) {
@@ -326,14 +363,21 @@ export function nextMarkers({ stage, towns, stations, into, height, tops, depth,
     clear,
     /* none of them is wanted just now: they go softly */
     hide() {
+      edgeChoice = null;
       for (const q of tags) show(q, false);
     },
     /* `town` stands raised by itself and is at rest or in the reader's hand */
-    update(town, dark, steady) {
+    update(town, dark, steady, edge = null) {
       if (town !== from) {
         clear();
         make(town);
       }
+      if (edge) {
+        edgeChoice = edgeNeighbour(near[town.i], edge.home, edge.centre, edge.pixels, edgeChoice);
+        for (const q of tags) if (q.n.town !== edgeChoice) show(q, false);
+        if (edgeChoice === null) return;
+      } else edgeChoice = null;
+      const active = edge ? tags.filter((q) => q.n.town === edgeChoice) : tags;
       const a = area();
       project(town);
       finder.land(a, rings);
@@ -352,7 +396,7 @@ export function nextMarkers({ stage, towns, stations, into, height, tops, depth,
         }
         return best;
       };
-      for (const q of tags) {
+      for (const q of active) {
         const [x, z] = exit(q);
         const long = Math.hypot(q.t.c[0] - town.c[0], q.t.c[1] - town.c[1]) || 1;
         into(point, 0, x, high, z);
@@ -366,10 +410,11 @@ export function nextMarkers({ stage, towns, stations, into, height, tops, depth,
         q.rank = Math.hypot(q.e[0] - mx, q.e[1] - my) - (q.n.line ? 1e5 : 0) - (q.there ? 40 : 0);
         if (!q.art) paint(q, q.u[0] < -0.05 ? -1 : 1, dark);
       }
-      tags.sort((p, q) => p.rank - q.rank);
+      active.sort((p, q) => p.rank - q.rank);
       const placed = [];
-      for (const q of tags) {
-        const on = (steady && q.there) || finder.seat(q, hard, placed, covered);
+      for (const q of active) {
+        /* The existing wide-screen layout stays put under a hand. On a phone a pin always gets the space and tap. */
+        const on = (!edge && steady && q.there) || finder.seat(q, hard, placed, covered, !!edge);
         if (on) {
           placed.push(q);
           /* out of view the arrow points from the button to the way there */
