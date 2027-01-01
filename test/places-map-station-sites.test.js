@@ -99,21 +99,26 @@ test('platforms keep the same clearance from the trains, however little of each 
 });
 
 
-test('Loughton station has a restrained forest-wide silhouette but its town and measured size are unchanged', async()=>{
+test('Loughton station never exceeds its actual width, depth or height, at any zoom or spring scale', async()=>{
   const [W, stature, {parse}] = await Promise.all([world(),engine('stature.js'),engine('buildings.js')]);
-  const m=W.marks.find(x=>x.id==='station-loughton');
-  const [far,town]=[2,8.5];
-  const usual=stature.sized(m,far,far,town);
-  const distant=stature.overviewSize(m,usual,far,far,town);
-  assert.ok(distant>=usual*.45 && distant<=usual*.55, 'the whole-forest footprint is roughly halved');
-  const midway=stature.overviewSize(m,usual,4,far,town);
-  assert.ok(midway>distant && midway<usual, 'the building returns gradually to ordinary scale');
-  assert.equal(stature.overviewSize(m,usual,town,far,town),usual);
-  assert.equal(stature.overviewSize(m,usual,200,far,town),usual);
-  for(const other of W.marks.filter(x=>x!==m)){
-    assert.equal(stature.overviewSize(other,usual,far,far,town),usual,other.id+' unaffected');
+  const m=W.marks.find(x=>x.id==='station-loughton'), site=SITES[m.id], shape=SHAPES[m.id];
+  assert.equal(m.lifeSize,true);
+  m.W=m.H*m.outline.picture[0]/m.outline.picture[1];
+  const bound=[site.widthMetres,site.depthMetres,site.illustrativeHeightMetres];
+  for(const ppu of [0.5,2,4,8.5,21.5,60,102,200,500]){
+    const usual=stature.sized(m,ppu,2,8.5), large=stature.landmark(ppu,2,8.5)*stature.fullSize(m,ppu,8.5);
+    for(const size of [usual,large,stature.measuredSize(m,large,ppu),10]) for(const pop of [.1,1,1.12,1.8,3]) for(const give of [-.12,0,.16]){
+      const capped=stature.physicalSize(m,size,pop,give,true);
+      const height=m.H*(shape.size??stature.SHAPE_SIZE)*pop*capped*METRES;
+      [shape.wide*height*(1-give),shape.deep*height*(1-give),shape.high*height*(1+give)].forEach((v,i)=>assert.ok(v<=bound[i]+.001,`${ppu}: ${v} > ${bound[i]}`));
+      const flat=stature.physicalSize(m,size,pop,give,false)*pop*METRES;
+      assert.ok(m.W*flat*(1-give)<=bound[0]+.001 && m.H*flat*(1+give)<=bound[2]+.001,'late artwork remains physical');
+    }
   }
-  for(const bad of [null,0,-1,'half']){
-    assert.equal(parse({buildings:[{id:m.id,overviewScale:bad}]}).get(m.id).overviewScale,1);
-  }
+  const normal=stature.measuredSize(m,1,200), cap=stature.physicalSize(m,normal,stature.TOWN_POP,0,true);
+  assert.ok(Math.abs(cap/normal-1)<.001,'its measured close-up size is unchanged');
+  // The cap uses the compiled survey even before the optional adjustments have arrived.
+  assert.ok(stature.physicalSize({...m,realWidthMetres:null,fixedRealWidth:false},1,1,0,true)<.1);
+  for(const other of W.marks.filter(x=>x!==m)) assert.equal(stature.physicalSize(other,2,3,.16,true),2,other.id+' unaffected');
+  for(const bad of [null,0,-1,'half']) assert.equal(parse({buildings:[{id:m.id,overviewScale:bad}]}).get(m.id).overviewScale,1);
 });

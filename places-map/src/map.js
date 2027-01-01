@@ -3402,7 +3402,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const much = dive.clear ? (m.H * k) / 50 : m.H;
       stir = Math.max(stir, Math.abs(m.speed) * much * (dive.clear ? 0.2 : 1), Math.abs(goal - m.pop) * much);
       /* from near it is at its real size, or not far off that, in its real place */
-      m.size = lerp(normal, 1, e) * m.scale;
+      const give = m.bounce * clamp((m.speed * 0.045 * S.squash) / Math.max(size1, 0.02), -0.12 * S.squash, 0.16 * S.squash);
+      const shapeReady = !!m.solid && (m.fountain || !dive.on) && art.ready(shapeSheet(m));
+      m.size = stature.physicalSize(m, lerp(normal, 1, e) * m.scale, Math.max(m.pop, 0), give, shapeReady);
       /* A pub or church of a raised town makes way for the others with its town in view, and is on its real place from nearer. One whose two places
          are next to each other eases over */
       const home = apart ? m.side : m.local ? Math.max(e, smooth(1.25, 3, near.local[0])) : up ? 1 : Math.max(e, smooth(1.15, 1.9, near.mark[0]));
@@ -3439,7 +3441,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
           (m.anchor ||= [])[k] = m.q[k] - (m.hold.by[k] * tall + stepped[k]) * part;
         }
       }
-      const give = m.bounce * clamp((m.speed * 0.045 * S.squash) / Math.max(size1, 0.02), -0.12 * S.squash, 0.16 * S.squash);
       /* A street-anchored shape grows away from the road, just as a station grows away from its track.
          Use the same horizontal squash as shaped.pose so its front edge stays at the kerb through a spring.
          Keep the real pin unchanged; only its drawn centre and resting hit area move. */
@@ -3493,7 +3494,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       // Stand on the existing bridge deck wherever the engine has one; the
       // true station entrance is not pulled across or laid in the railway.
       const deck = STATION_SITES[m.id]?.grade === 'over-track' && !dive.on ? Math.max(0, kit.rails.bus(...m.q) || 0) : 0;
-      const shaped = !!m.solid && pose(m, (m.fountain || !dive.on) && art.ready(shapeSheet(m)), tale.on ? detailAt(ppu / far) : ppu, m.full * (m.roadward || 0), deck);
+      const shaped = !!m.solid && pose(m, shapeReady, tale.on ? detailAt(ppu / far) : ppu, m.full * (m.roadward || 0), deck);
       /* about its painting, where they have not been put yet (its shape puts them about itself) */
       if (m.bushes && !shaped) {
         const y = -m.H * m.size * 0.012 * (1 - e);
@@ -5259,6 +5260,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         front: m.solid?.on ? frontOf(m) : null,
         /* drawn as a 3D shape, turned so many degrees from facing south, and the box that it takes on the screen, [left, top, right, foot] */
         shape: m.solid?.on ? { heading: Math.round((m.solid.heading * 180) / Math.PI), box: boxed(shapeBox(m).map(([x, y, z]) => pr(x, heightOf(m.town) + y, z))) } : null,
+        // For surveyed life-size landmarks, report the actual rendered model dimensions in metres.
+        ...(m.lifeSize && m.solid?.on ? { metres: [m.solid.shape.wide * m.solid.mesh.scale.x, m.solid.shape.deep * m.solid.mesh.scale.z, m.solid.shape.high * m.solid.mesh.scale.y].map((v) => v / METRE) } : {}),
         bushes: bushSpots(m),
         seen: !!m.mesh?.visible && groups[m.town.i].visible,
       })),

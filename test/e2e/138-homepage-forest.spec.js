@@ -165,12 +165,20 @@ test.describe("the homepage's 3D forest", () => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await forest(page, { size, insets });
     const first = await seen();
+    const checkStationSize = async () => {
+      const metres = await page.evaluate(() => /** @type {any} */ (window).api.spots().find((m) => m.id === "station-loughton").metres);
+      expect(metres).toHaveLength(3);
+      metres.forEach((m, i) => expect(m).toBeLessThanOrEqual([32.25, 44.25, 10.5][i] + .02));
+    };
+    await checkStationSize();
     await waitForFrames(page, 60);
     const home = await seen();
+    await checkStationSize();
     await forest(page, { size, insets, app: true });
     await expect.poll(async () => Object.values(await seen()).includes("not there"), { timeout: 40_000 }).toBe(false);
     await waitForFrames(page, 60);
     const app = await seen();
+    await checkStationSize();
     for (const [when, is] of /** @type {const} */ ([["in the first frame", first], ["at rest", home]])) for (const [id, own] of Object.entries(app)) {
       expect(is[id], `${id} ${when}`).not.toBe("not there");
       own.forEach((v, i) => expect(Math.abs(is[id][i] - v), `${id} ${when}: ${["its width", "its height", "how far to its side", "how far up"][i]}, ${is[id]} and in the app ${own}`).toBeLessThan(0.2));
