@@ -44,6 +44,14 @@ test.describe("Settings screen", () => {
     await expect(access.getByRole("link", { name: "Join the waiting list" })).toHaveCount(0);
   });
 
+  test("Settings About links to the story of how the app was built", async ({ page }) => {
+    const about = page.locator(".settings-section").filter({ has: page.getByRole("heading", { name: "About", exact: true }) });
+    const story = about.getByRole("link", { name: "How Epping Forest Finds was built", exact: true });
+    await expect(story).toHaveAttribute("href", "https://simonmcmanus.com/posts/building-epping-forest-finds/");
+    await expect(story).toHaveAttribute("target", "_blank");
+    await expect(story).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
   test("settings screen shows a walking radius slider", async ({ page }) => {
     await expect(page.locator("#settingsWalkMins")).toHaveAttribute("type", "range");
   });
