@@ -99,6 +99,8 @@ const placesMap3d = {
   release: 0, size: "", measuredAt: 0, insets: { left: 0, top: 0, right: 0, bottom: 0 }, foot: 0, framed: "", marks: null,
   // The markers the 2D map last painted: the engine clears its trees from over them.
   painted: [],
+  // Members of groups the reader has opened keep their pins even when a monument stands for them.
+  revealed: new Set(),
   // The raised town has the app's pins of the chosen places on it: since when they have been dropping on to it (0: they were
   // there already), and which choice they are of. `old`: pins that are on their way out, { markers, at }. `held`: the place
   // that has just been opened keeps its pin until the town has fallen into the 2D map, and for as long as the town stays up behind
@@ -335,7 +337,10 @@ function placesMapWalked() {
 // The town's own tab is tapped: the whole town again, from wherever the reader has gone in it.
 function placesMapTabHome() {
   const s = placesMap3d;
-  if (s.away && s.mode.startsWith("town:")) s.map?.home();
+  if (s.away && s.mode.startsWith("town:")) {
+    placesMapClearReveal();
+    s.map?.home();
+  }
 }
 // Whether 3D navigation is on: what it needs done differently goes by this.
 const placesMapNavigationOn = () => typeof nav3d === "object" && Boolean(nav3d.key);
@@ -875,6 +880,7 @@ function placesMapPinTown(standing) {
     s.held = false;
   }
   if (on !== s.pinned || choice !== s.choice) {
+    s.revealed.clear();
     // A group whose list is opened leaves the camera where the reader is: the choice is still what it was.
     if (!at && !(on && state.clusterExpanded)) s.map.choose(on && town && !mine ? placesMapChosenFrom() : null);
     const still = prefersReducedMotion();
@@ -951,6 +957,7 @@ function placesMapPinsBehind() {
 }
 // The 3D map has gone: the overlay is the 2D map's again.
 function placesMapPinsGone() {
+  placesMap3d.revealed.clear();
   Object.assign(placesMap3d, { pinned: false, held: false, stays: null, old: null, spot: null, dropAt: placesMap3d.landing ? placesMap3d.dropAt : 0, choice: "" });
   placesMapLanded();
   placesMapStage().toggleAttribute("data-pins", false);
@@ -1269,6 +1276,7 @@ function placesMapPin(x, y) {
   return () => {
     // Members that stand at one spot are spread at once (pinSpreadSync, js/renderer.js): coming nearer would not part them.
     if (group && !pinsNeverPart(group) && placesMapNearer(group)) {
+      placesMapRevealGroup(group);
       appHaptic("select");
       return;
     }
@@ -1572,7 +1580,7 @@ function placesMapHomePill() {
   if (placesMapMine()) return placesMapOwnPlaces().length ? { name: "Back to my places", go: () => map.home() } : { name: "Whole forest", go: () => map.home() };
   const town = away === "forest" ? null : loadedTownBySlug(away);
   // To the whole town, also from where the camera had gone in on what is chosen there.
-  return { name: town ? `Back to ${town.name}` : "Whole forest", go: () => map.home(town ? { whole: true } : undefined) };
+  return { name: town ? `Back to ${town.name}` : "Whole forest", go: () => { placesMapClearReveal(); map.home(town ? { whole: true } : undefined); } };
 }
 function placesMapStrayed(from) {
   placesMap3d.away = from;
@@ -2201,12 +2209,27 @@ function placesMapPinBoxes() {
   });
 }
 
-// The pins without those of places whose monument stands on the raised town.
+// The way back to the whole town restores its ordinary pin policy.
+function placesMapClearReveal() {
+  if (!placesMap3d.revealed.size) return;
+  placesMap3d.revealed.clear();
+  requestDraw();
+}
+
+// A chosen group counted its monuments too: keep their pointers as the group parts, so every counted place can be picked.
+function placesMapRevealGroup(group) {
+  const s = placesMap3d;
+  if (!s.marks) return;
+  for (const item of group.items) s.revealed.add(placeHashKey(item));
+  requestDraw();
+}
+
+// The pins without those of places whose monument stands on the raised town, except when inspecting a group.
 function placesMapPins(markers) {
-  const { marks, pinned, stays } = placesMap3d;
+  const { marks, pinned, stays, revealed } = placesMap3d;
   if (!pinned) placesMap3d.flat = placesMapChoice();
   if (!marks || !marks.size) return (placesMap3d.painted = markers);
-  return (placesMap3d.painted = markers.filter((marker) => marker.items.length !== 1 || (stays && marker.items[0].point === stays) || !placesMapLinks(marker.items[0]).some((link) => marks.has(link))));
+  return (placesMap3d.painted = markers.filter((marker) => marker.items.length !== 1 || (stays && marker.items[0].point === stays) || revealed.has(placeHashKey(marker.items[0])) || !placesMapLinks(marker.items[0]).some((link) => marks.has(link))));
 }
 // The addresses that a place can have on a monument. A tree has none.
 function placesMapLinks(item) {
