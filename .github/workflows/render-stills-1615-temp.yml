@@ -37,10 +37,22 @@ jobs:
           node --test test/places-map-stills.test.js test/places-map-bundle.test.js
       - name: Archive generated files only
         run: |
-          git diff --name-only -z > /tmp/render-files.list
+          # Checkout can fall back to a REST source archive without .git.
+          # Archive only the known outputs of the still and bundle generators.
+          test -d data/places-map/still
+          test -s places-map/data/still-stamps.json
+          test -s js/places-map.js
+          test -s js/places-town-still.js
+          test -s js/places-map-3d.js
+          test -s assets/home/forest-3d.js
+          test -s data/places-map/offline.json
+          find data/places-map/still assets/home/story/sight-*.webp places-map/data/still-stamps.json js/places-map.js js/places-town-still.js js/places-map-3d.js assets/home/forest-3d.js data/places-map/offline.json -type f -print0 | sort -z > /tmp/render-files.list
           test -s /tmp/render-files.list
+          xargs -0 sha256sum < /tmp/render-files.list > render-checksums-1615.sha256
+          printf '%s\n' f565e64b093f05bb8370844bd89a9058a7a7a16e > render-source-1615.txt
+          printf '%s\0' render-checksums-1615.sha256 render-source-1615.txt >> /tmp/render-files.list
           tar --null -T /tmp/render-files.list -czf /tmp/rendered-stills.tar.gz
-          git diff --stat
+          tar -tzf /tmp/rendered-stills.tar.gz
       - uses: actions/upload-artifact@v4
         with:
           name: rendered-stills-1615
