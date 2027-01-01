@@ -497,12 +497,15 @@ landscape. The default church, café, restaurant, monument and memorial drawings
 reference the local parish churches, tearooms and stone landmarks; individual place artwork
 continues to take precedence where available. The new masters have transparent
 RGBA backgrounds and the normal fitted and optimised PNGs are the canonical
-served assets. The previous compact walkers (`walking`, `walking-small`,
-`walking-large`, `walks-walking`) are byte-for-byte unchanged:
-walking-time chips, map pins and compact rows keep their existing simple
-glyph. The approved earlier illustrated person (`walking-detail`) is only
-used on larger title, panel and walk-card icon surfaces, not as a scaled-down
-glyph. The new two-tone walker explored in the mockup is not shipped.
+served assets. The Parking pin depicts a metallic-grey Volkswagen T-Roc:
+a modern compact SUV with dark windows and a clear grille, without a number
+plate or ground. The web and watch artwork share that illustration.
+The approved pale-blue outlined human walker is the same drawing at every size:
+`walking`, `walking-small`, `walking-large`, `walks-walking` remain byte-for-byte
+unchanged for compact rows and walking-time chips. The larger title, panel and
+walk-card rendition (`walking-detail`) is generated from exactly the same
+master, filling its existing size without changing hit targets. The crossed-out
+too-far figure retains its distinct meaning and the themed walk art is unchanged.
 
 The new images have bounded, subject-specific motion in the same selected
 destination renderer: light moving over stone or metal, narrow leaf sway,

@@ -779,7 +779,7 @@ function historyClaimLabel(place) {
 }
 
 function showLandmarkDetails(place, distance) {
-  // The detail heading has room for the natural walker; the map pin and nearby rows keep their original glyph.
+  // The detail heading uses the large rendition of the same outlined walker as the pin and rows.
   const emoji = COMPACT_WALKING_ICONS.has(placeIconSlug(place))
     ? appIconHtml("walking-detail", "app-icon title-icon")
     : landmarkEmoji(place);

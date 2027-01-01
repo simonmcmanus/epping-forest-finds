@@ -120,8 +120,8 @@ test.describe("Map pins", () => {
         // Check the visible window band, rather than one exact pixel that can
         // sit on a highlight as the illustration or image resampling changes.
         // A transparent patch is not a dark window: require opaque pixels.
-        // Measure all three channels so window/body contrast is meaningful
-        // for the petrol-blue paint, not just for a cream-coloured body.
+        // Measure all three channels so metallic grey body paint remains
+        // distinct from the dark glazing even on this three-quarter view.
         const region = (x, y, width, height) => {
           let opaque = 0;
           const sums = [0, 0, 0];
@@ -138,8 +138,10 @@ test.describe("Map pins", () => {
         };
         samples[slug] = {
           red, upperWindows,
-          windows: region(90, 88, 65, 20),
-          body: region(100, 123, 30, 11),
+          // Central glazing and door panels of the grey T-Roc, avoiding
+          // the metallic trim and windscreen pillar.
+          windows: region(55, 91, 75, 15),
+          body: region(85, 119, 40, 12),
           badgeAlpha: ctx.getImageData(195, 65, 1, 1).data[3],
         };
       }
@@ -151,9 +153,10 @@ test.describe("Map pins", () => {
     const car = artwork["landmark-parking"];
     expect(car.windows.coverage, "the window band is visibly painted").toBeGreaterThan(0.9);
     expect(car.body.coverage, "the car body is visibly painted").toBeGreaterThan(0.9);
-    expect(car.body.blue - car.body.red, "the car body has petrol-blue paint").toBeGreaterThan(40);
-    expect(car.body.green - car.body.red, "the car body has a teal cast").toBeGreaterThan(30);
-    expect(car.windows.brightness, "the side-profile car retains its dark windows").toBeLessThan(100);
+    expect(Math.max(car.body.red, car.body.green, car.body.blue) - Math.min(car.body.red, car.body.green, car.body.blue),
+      "the car has neutral metallic-grey rather than blue paint").toBeLessThan(20);
+    expect(car.body.brightness, "the grey body is visibly lighter than graphite trim").toBeGreaterThan(110);
+    expect(car.windows.brightness, "the car retains its dark windows").toBeLessThan(100);
     expect(car.body.brightness - car.windows.brightness, "the dark windows contrast with the painted body").toBeGreaterThan(40);
     expect(artwork["landmark-parking"].badgeAlpha, "the car has no separate parking badge").toBe(0);
     expect(artwork["landmark-bicycle-parking"].badgeAlpha, "the bicycle has no separate parking badge").toBe(0);

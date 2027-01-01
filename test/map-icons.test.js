@@ -29,7 +29,7 @@ function renderIcon(name, className) {
 const iconRegistry = loadIconRegistry();
 const mapIcons = mapIconEntries(iconRegistry);
 
-test("the natural walker is reserved for large icon boxes; all compact walker files are unchanged", () => {
+test("every walker size uses the same approved drawing; compact walker files remain unchanged", () => {
   for (const slug of ["walking", "walking-small", "walking-large", "walks-walking"]) {
     assert.match(renderIcon(slug, "app-icon title-icon"), /src="data\/icons\/walking-detail\.png"/);
     assert.match(renderIcon(slug, "app-icon walk-panel-icon"), /src="data\/icons\/walking-detail\.png"/);
@@ -46,7 +46,25 @@ test("the natural walker is reserved for large icon boxes; all compact walker fi
   for (const [file, hash] of Object.entries(approvedCompact)) {
     assert.equal(crypto.createHash("sha256").update(fs.readFileSync(path.join(APP_ROOT, "data/icons", file))).digest("hex"), hash, file);
   }
-  assert.notEqual(fs.readFileSync(path.join(APP_ROOT, "data/icons/walking-detail.png")).length, fs.readFileSync(path.join(APP_ROOT, "data/icons/walking-large.png")).length);
+  assert.deepEqual(fs.readFileSync(path.join(APP_ROOT, "data/icons/src/walking-detail.png")),
+    fs.readFileSync(path.join(APP_ROOT, "data/icons/src/walking.png")), "the large detail master is exactly the approved outlined walker");
+  const detail = fs.readFileSync(path.join(APP_ROOT, "data/icons/walking-detail.png"));
+  const { width, height } = pngPixels(detail);
+  assert.equal(width, 256);
+  assert.equal(height, 256);
+  assert.ok(pngContentRadius(detail) >= 0.42 && pngContentRadius(detail) <= FIT_LIMIT,
+    "the large rendition remains legible and fits its icon box");
+});
+
+test("the grey parking car has one artwork across the map, homepage and watches", () => {
+  const read = file => fs.readFileSync(path.join(APP_ROOT, file));
+  assert.deepEqual(read("image-originals/data/icons/landmark-parking.png"),
+    read("image-originals/assets/home/map-icons/parking.png"));
+  const android = read("native/android/wear/src/main/res/drawable-nodpi/place_landmark_parking.png");
+  const ios = read("native/ios/App/ForestWatch/Assets.xcassets/Place-landmark-parking.imageset/landmark-parking.png");
+  assert.deepEqual(android, ios);
+  assert.equal(pngPixels(android).width, 96);
+  assert.equal(pngPixels(android).height, 96);
 });
 
 test("walk badges render three responsive image sizes", () => {

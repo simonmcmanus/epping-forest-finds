@@ -1166,7 +1166,7 @@ function iconImgHtml(src, className, eager) {
   return `<img class="${className}" src="${image.src}" alt=""${size}${srcset} ${load}>`;
 }
 
-// The approved full figure is for a generous icon box, not 16–32px map/list/walk-time glyphs.
+// One approved outlined walker at every size; the detail rendition fills its generous icon box.
 const COMPACT_WALKING_ICONS = new Set(["walking", "walking-small", "walking-large", "walks-walking"]);
 function displayIconSlug(name, className = "") {
   const large = /(?:^|\s)(?:title-icon|walk-title-icon|walk-panel-icon|walk-card-app-icon|walk-next-icon)(?:\s|$)/.test(className);
