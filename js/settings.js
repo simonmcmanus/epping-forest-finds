@@ -428,7 +428,7 @@ function settingsFormHtml() {
       <p class="settings-description">App version: <span id="appVersionDisplay" class="app-version-display">${escapeHtml(state.swVersion || APP_VERSION)}</span></p>
       ${Native.isNative ? "" : offlineSaveStatusHtml()}
       ${Native.isNative ? "" : appUpdateStatusHtml()}
-      <p class="settings-description">Vibe coded by <a href="https://simonmcmanus.com" target="_blank" rel="noopener noreferrer">Simon McManus</a></p>
+      <p class="settings-description">Vibe coded by <a href="https://simonmcmanus.com" target="_blank" rel="noopener noreferrer">Simon McManus</a>. <a href="https://simonmcmanus.com/posts/building-epping-forest-finds/" target="_blank" rel="noopener noreferrer">How Epping Forest Finds was built</a>.</p>
       <p class="settings-description">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></p>
       <p class="settings-description">Contains Environment Agency information &copy; Environment Agency and database right, under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener noreferrer">Open Government Licence</a></p>
       <p class="settings-description">Species of protected trees on the 3D map are from Epping Forest District Council.</p>
