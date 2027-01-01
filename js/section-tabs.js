@@ -1,10 +1,8 @@
-// The shared tab strip: Nearby | Places | Walks on the forest surfaces, About | Nearby | Walks on a town (its own order, TOWN_SECTION_TABS): one markup function for every surface that shows it (the forest /places/ page,
-// a town page and its Nearby and Walks tabs, the forest-wide /nearby screen and /walks). Each tab is a link (a tab is an address).
-// The homepage (index.html) is a separate marketing surface and mirrors this strip by hand in assets/home/home.css; a unit test keeps
-// its labels and addresses equal to this function's. The markup function is pure (no DOM, no network, no app state); installSectionTabSlide below is the one browser-side motion.
+// The shared tab strip: Places | Walks under Explore, About | Nearby | Walks on a town (its own order, TOWN_SECTION_TABS): one markup function for every surface that shows it (the forest /places/ page,
+// a town page and its Nearby and Walks tabs, and /walks). Global Nearby has no second tab strip. Each tab is a link (a tab is an address).
+// The homepage (index.html) is a separate marketing surface and has no section tabs. The markup function is pure (no DOM, no network, no app state); installSectionTabSlide below is the one browser-side motion.
 
 const SECTION_TABS = [
-  { key: "nearby", label: "Nearby" },
   { key: "places", label: "Places" },
   { key: "walks", label: "Walks" },
 ];
@@ -18,9 +16,12 @@ const TOWN_SECTION_TABS = [
 
 /**
  * { current: "places" | "nearby" | "walks", hrefs: { places, nearby, walks }, label (the nav's aria-label), walks (false leaves the
- * Walks tab out), tabs (the order: SECTION_TABS for the forest, TOWN_SECTION_TABS for a town), scope ("forest" marks the forest-wide strip, whose three screens are one place under different headers), escape (escapeHtml), extra (optional attributes for the Walks link) }.
+ * Walks tab out), tabs (the order: SECTION_TABS for the forest, TOWN_SECTION_TABS for a town), scope ("forest" marks the forest-wide strip, whose Explore pages are one place under a shared header), escape (escapeHtml), extra (optional attributes for the Walks link) }.
  */
 function sectionTabsMarkup({ current, hrefs, label, walks = true, escape, walksAttrs = "", nearbyAttrs = "", placesAttrs = "", placesLabel = "", scope = "", tabs: order = SECTION_TABS }) {
+  // Without Walks there is nothing to switch between in Explore. Global Nearby is a primary
+  // destination of its own, so it never has a forest section strip.
+  if (order === SECTION_TABS && (!walks || current === "nearby")) return "";
   const tabs = order.filter((tab) => walks || tab.key !== "walks").map((tab) => {
     const on = tab.key === current;
     const attrs = tab.key === "walks" ? walksAttrs : tab.key === "nearby" ? nearbyAttrs : on ? "" : placesAttrs;
@@ -47,7 +48,7 @@ function isSectionTabSwitch(before, after, titles = null) {
   if (!(from && to)) return false;
   // Only within one place: the two strips must link to the same addresses. A town's About page and its category pages share the
   // town's strip but are separate screens (their titles differ), so the title must agree too; only the forest-wide strip (data-tab-scope="forest")
-  // is one place under one header (Places, Nearby and Walks all read "Epping Forest Finds").
+  // is one place under one header (Places and Walks both read "Epping Forest Finds").
   const hrefsOf = (root) => Array.from(root.querySelectorAll ? root.querySelectorAll(".town-tabs a") : []).map((a) => a.getAttribute("href") || "");
   const forestStrip = (root) => { const nav = root.querySelector && root.querySelector(".town-tabs"); return Boolean(nav && nav.getAttribute("data-tab-scope") === "forest"); };
   const fromHrefs = hrefsOf(before);

@@ -3808,7 +3808,7 @@ function setNavScreenActive(current = null, { preserveHighlight = false } = {}) 
   const keepPressingTarget = previewTarget && (previewTarget === current || (preserveHighlight && !current))
     ? previewTarget
     : null;
-  [els.nearbyToggle, els.searchToggle, els.settingsToggle, els.reportToggle].forEach((el) => {
+  [els.nearbyToggle, els.exploreToggle, els.searchToggle, els.settingsToggle, els.reportToggle].forEach((el) => {
     if (!el) return;
     el.classList.toggle("screen-active", el === current);
     if (el !== keepPressingTarget) el.classList.remove("nav-pressing");
@@ -5044,11 +5044,11 @@ function townPageTab() {
   return context.def ? "nearby" : state.townTab;
 }
 
-// The tab strip along the top of a place, town or walk page: Nearby | Places | Walks on the forest, About | Nearby | Walks on a town, each its own address (js/towns.js sectionTabsMarkup).
+// The tab strip along the top of a place, town or walk page: Places | Walks under Explore, About | Nearby | Walks on a town, each its own address (js/towns.js sectionTabsMarkup).
 // On a town page Places is the town's own page; on the forest-wide /places/ and /walks pages it is the forest's.
 function townTabsHtml() {
   const context = townCategoryContext();
-  if (!context) return forestSectionTabsHtml(state.townChoosing ? "places" : walksPageShowing() ? "walks" : "nearby");
+  if (!context) return forestSectionTabsHtml(state.townChoosing || onTownsPage() ? "places" : walksPageShowing() ? "walks" : "nearby");
   const html = townTabsMarkup(context.town, townPageTab(), escapeHtml, { walks: walksEnabled() || walksAnswerPending() });
   const enter = townEntranceAttrs("tabs", context.town.slug);
   return enter.cls ? html.replace('<nav class="town-tabs"', `<nav class="town-tabs ${enter.cls}"${enter.attr}`) : html;
@@ -5155,15 +5155,24 @@ function armTownRoyal(slug) {
 // Redraws the town tab strip in place (the Walks tab when the beta answer changes), without touching the list under it.
 function syncTownTabsStrip() {
   const strip = els.inspectorBody && els.inspectorBody.querySelector(".town-tabs");
-  if (!strip) return;
+  if (!strip && !isOverviewScreenActive()) return;
   // At a town's address the generated page has the town's own strip, which the app cannot draw before the towns have come.
   if (!loadedTowns() && (townWalksRoute(window.location.pathname) || townCategoryRoute(window.location.pathname))) return;
   let html = "";
   // The towns can arrive before the script has finished declaring its town state: nothing to redraw yet, the first render draws the strip.
   try { html = townTabsHtml(); } catch { return; }
-  if (!html) return;
-  // Replacing the strip must not drop the reader's place: focus goes back to the same tab.
+  // The forest's two-tab strip may arrive with the beta answer or disappear when Walks is off.
+  if (!strip) {
+    if (html && els.inspectorBody) els.inspectorBody.insertAdjacentHTML("afterbegin", html);
+    return;
+  }
+  // Replacing (or removing) the strip must not drop the reader's place.
   const focused = document.activeElement && strip.contains(document.activeElement) ? document.activeElement.getAttribute("data-town-tab") : null;
+  if (!html) {
+    strip.remove();
+    if (focused) els.exploreToggle?.focus({ preventScroll: true });
+    return;
+  }
   strip.outerHTML = html;
   if (focused) {
     const again = els.inspectorBody.querySelector(`.town-tabs [data-town-tab="${focused}"]`);
@@ -5594,7 +5603,6 @@ function forestSectionTabsHtml(current) {
     scope: "forest",
     walks: walksEnabled() || walksAnswerPending(),
     walksAttrs: "data-all-walks",
-    nearbyAttrs: "data-forest-nearby",
     // The forest Places tab opens the places view (the towns map and list) like the Explore button; a plain link would only change the address.
     placesAttrs: "data-explore-forest",
     escape: escapeHtml,
