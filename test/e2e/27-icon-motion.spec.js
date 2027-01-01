@@ -119,6 +119,31 @@ test.describe("Selected destination icon motion", () => {
     await expect(walker.locator("canvas.art")).toBeHidden();
   });
 
+  test("the Everything walker keeps its hip intact while its lower legs move", async ({ page }) => {
+    await page.goto("/design-system/field-guide-icons.html");
+    const result = await page.evaluate(async () => {
+      const image = new Image();
+      image.src = "../" + iconPath("walking-detail");
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 256;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(image, 0, 0);
+      const original = Array.from(ctx.getImageData(0, 0, 256, 163).data);
+      let upperIntact = true;
+      const lower = new Set();
+      for (const elapsed of [0, .25, .45, .75, 1.1, 1.35]) {
+        ctx.clearRect(0, 0, 256, 256);
+        IconMotion.draw(ctx, image, "walking-detail", 0, 0, 256, elapsed);
+        upperIntact &&= ctx.getImageData(0, 0, 256, 163).data.every((value, i) => value === original[i]);
+        lower.add(ctx.getImageData(0, 163, 256, 93).data.join(","));
+      }
+      return { upperIntact, lowerFrames: lower.size };
+    });
+    expect(result.upperIntact, "the torso and hip keep the original pixels through the stride").toBe(true);
+    expect(result.lowerFrames, "the separated legs genuinely move").toBeGreaterThan(2);
+  });
+
   test("all 41 field-guide icons animate at 28px and keep within their artwork bounds", async ({ page }) => {
     await setup(page);
     const result = await page.evaluate(async () => {

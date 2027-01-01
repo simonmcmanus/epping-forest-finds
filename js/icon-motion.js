@@ -719,13 +719,6 @@ const IconMotion = (() => {
       // The two steam wisps end at the top of the cup; keep the cup and
       // saucer stationary instead of animating the complete icon.
       parts.push(rect(73, 0, 99, 93));
-    } else if (a.id === "walking-detail") {
-      // Keep the head, arms, rucksack and jacket intact. Split only the two
-      // trouser legs below the hip; a small stride moves them around the joint.
-      parts.push([[98, 147], [126, 147], [127, 159], [112, 177], [99, 201],
-        [100, 217], [108, 250], [47, 250], [47, 207], [83, 159]]);
-      parts.push([[126, 147], [154, 147], [193, 218], [209, 250],
-        [143, 250], [131, 209], [115, 166]]);
     }
     if (!parts.length) return { image: frame, base: frame, parts: [] };
     const base = canvas(), ctx = base.getContext("2d");
@@ -821,12 +814,18 @@ const IconMotion = (() => {
         part(ctx, L.parts[0], 195, 175, 0, 1, 1, 0, 8 * wave);
         break;
       case "stride": {
-        // Small alternating stride of the approved full figure. The compact
-        // walker is still its untouched PNG, not a downsampled full figure.
+        // The approved natural figure has two separated legs below y=163;
+        // their transparent gap crosses x=124. Keep the entire torso and hip
+        // intact. Gradually move the lower legs around the open gap, with no
+        // clipped or rotated joints that can leave a bright seam at the hip.
         const step = Math.sin(2 * PI * phase(t, 1.35));
-        ctx.drawImage(L.base, 0, 0);
-        part(ctx, L.parts[0], 116, 146, step * .13);
-        part(ctx, L.parts[1], 136, 146, -step * .13);
+        const start = 163, split = 124;
+        ctx.drawImage(img, 0, 0, 256, start, 0, 0, 256, start);
+        for (let y = start; y < 256; y++) {
+          const spread = step * 9 * (y - start) / (256 - start);
+          ctx.drawImage(img, 0, y, split, 1, -spread, y, split, 1);
+          ctx.drawImage(img, split, y, 256 - split, 1, split + spread, y, 256 - split, 1);
+        }
         break;
       }
       case "lantern":
