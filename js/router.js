@@ -1002,7 +1002,7 @@ function applyRouteToScreen(raw, announceMissing) {
     // (one render, one continuous move). Ephemeral filters (outside the walks list, where they are the view's own) still need goToInitialView's restore and render.
     const walksList = state.walksPage || (Boolean(state.townSlug) && Boolean(townWalksRoute(window.location.pathname)));
     const placesMapOpen = typeof townsPageMapShowing === "function" && townsPageMapShowing();
-    const slideStarted = (!state.overviewFiltersEphemeral || walksList || placesMapOpen) && typeof screenSlideRunning === "function" && screenSlideRunning()
+    const slideStarted = (!state.overviewFiltersEphemeral || nearbyAddressNamesLens() || walksList || placesMapOpen) && typeof screenSlideRunning === "function" && screenSlideRunning()
       && (routePassSlideSeq === null || screenSlideSeq() !== routePassSlideSeq);
     goToInitialView(false, { render: !slideStarted });
     if (leavingWalk) focusAfterWalk(leavingWalk.walkId);
@@ -1416,6 +1416,14 @@ function showsEverythingFromQuery(search) {
 // until the reader's own location resolves (_serverRenderedNearbyList, js/inspector.js).
 function isNearbyCategoryLandingPath() {
   return filterKeysFromFindPath(window.location.pathname).length > 0;
+}
+
+// History entries can name the reader's temporary Nearby lens in the path or in the
+// query. Keep this separate from the server-rendered category landing-page predicate.
+function nearbyAddressNamesLens() {
+  const { pathname, search } = window.location;
+  return filterKeysFromFindPath(pathname).length > 0
+    || (pathname === NEARBY_PATH && (filterKeysFromQuery(search).length > 0 || showsEverythingFromQuery(search)));
 }
 
 // True when this load's own URL already names a landing-page pre-filter -- a /nearby/<slug>

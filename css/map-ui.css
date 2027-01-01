@@ -661,6 +661,31 @@ a.nearest-item {
   cursor: pointer;
 }
 
+/* The renderer switch has a dedicated slot; the GPS target always stays a crosshair. */
+.map-mode-button {
+  position: absolute;
+  bottom: calc(24px + var(--safe-bottom));
+  left: calc(14px + var(--tap-target) + var(--space-2));
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--edge-hairline);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--accent-ink);
+  font: inherit;
+  font-weight: 700;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+.map-mode-button[hidden] { display: none; }
+.map-mode-button[aria-busy="true"] { font-size: 0; cursor: progress; }
+.map-mode-button[aria-busy="true"] .walk-chip-spinner { font-size: 1rem; }
+.map-mode-button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
 /* The north button is the same round control, stacked with the pointer button. */
 .north-button {
   bottom: calc(24px + 44px + var(--space-2) + var(--safe-bottom));
@@ -835,8 +860,27 @@ a.nearest-item {
 
 /* On a phone the notice that 3D could not be had sits under the pointer button, which is the way to try again, and the north
    button stacked below that. */
-@media (max-width: 760px) {
-  #nav3dNotice { top: calc(var(--safe-top, 0px) + var(--tap-target) + var(--tap-target) + var(--space-5) + var(--space-3)); }
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
+(max-width: 760px) {
+  #nav3dNotice {
+    top: calc(14px + var(--safe-top) + var(--tap-target) + var(--space-2));
+    left: 14px;
+    right: calc(14px + var(--tap-target) + var(--space-2));
+    bottom: auto;
+    width: auto;
+    transform: none;
+    animation-name: beta-notice-in;
+  }
+}
+@media (min-width: 761px) and (min-height: 501px), (min-width: 761px) and (pointer: fine) {
+  #nav3dNotice {
+    top: calc(14px + var(--safe-top));
+    bottom: auto;
+    left: 14px;
+    right: auto;
+    transform: none;
+    animation-name: beta-notice-in;
+  }
 }
 
 /* On a walk whose map the reader has moved: "Back to the walk" (js/app.js syncWalkBackButton), the gold button of the browse
@@ -844,7 +888,7 @@ a.nearest-item {
 .walk-back-button {
   position: absolute;
   bottom: calc(24px + var(--safe-bottom));
-  left: 14px;
+  left: calc(14px + 2 * (var(--tap-target) + var(--space-2)));
   z-index: 2;
   display: inline-flex;
   align-items: center;
@@ -866,6 +910,12 @@ a.nearest-item {
 
 .walk-back-button[hidden] {
   display: none;
+}
+.walk-back-label {
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.15;
+  text-align: left;
 }
 
 .walk-back-button:hover {
@@ -922,10 +972,61 @@ a.nearest-item {
     right: auto;
     left: 14px;
   }
+  .map-mode-button {
+    top: calc(14px + var(--safe-top));
+    bottom: auto;
+    left: 14px;
+  }
+  .map-stage:has(.recentre-map-button.is-other-side:not([hidden])) .map-mode-button {
+    left: auto;
+    right: 14px;
+  }
+  .walk-back-button {
+    right: calc(14px + var(--tap-target) + var(--space-2));
+    max-width: calc(100% - 2 * (14px + var(--tap-target) + var(--space-2)));
+  }
 
   .north-button {
     top: calc(14px + var(--safe-top) + 44px + var(--space-2));
     bottom: auto;
+  }
+}
+
+/* Keyboard focus surrounds the actual map, above either renderer. */
+.map-stage:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.map-zoom-controls {
+  position: absolute;
+  left: 14px;
+  bottom: calc(24px + 2 * (var(--tap-target) + var(--space-2)) + var(--safe-bottom));
+  display: grid;
+  gap: var(--space-2);
+  z-index: 2;
+}
+.map-zoom-controls[hidden] { display: none; }
+.map-zoom-controls button {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--edge-hairline);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--accent-ink);
+  font-family: inherit;
+  font-size: 1.5rem;
+  line-height: 1;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+.map-zoom-controls button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
+(max-width: 760px) {
+  .map-zoom-controls {
+    left: auto;
+    right: 14px;
+    bottom: auto;
+    top: calc(14px + var(--safe-top) + 2 * (var(--tap-target) + var(--space-2)));
   }
 }
 

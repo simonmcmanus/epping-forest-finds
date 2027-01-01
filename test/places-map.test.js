@@ -82,7 +82,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     melted: 0,
     land: () => { calls.push(["land"]); },
   };
-  for (const name of ["resize", "destroy", "mapDrawn", "slim"]) map[name] = (...args) => { calls.push([name, ...args]); };
+  for (const name of ["resize", "destroy", "mapDrawn", "slim", "home"]) map[name] = (...args) => { calls.push([name, ...args]); };
   for (const name of ["open", "enter", "visit", "leave", "drop"]) {
     map[name] = (arg) => {
       calls.push([name, arg]);
@@ -227,6 +227,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     endFreePan: () => {},
     clearManualCameraOverride: () => {},
     syncLocationButton: () => {},
+    syncNorthButton: () => {},
     frameWalk: () => calls.push(["frameWalk"]),
     loadedWalkById: (id) => ({ id, stops: [{}, {}] }),
     walkProgressOf: () => ({ reached: context.reached }),
@@ -865,9 +866,13 @@ test("a place opened from a raised town is looked at in 3D, setting off is the f
   assert.equal(app.run("placesMapPinned()"), false, "the other pins are not there");
   assert.equal(app.stage.marked.has("data-pins"), true, "and its own is");
   await app.land();
-  // One control: the pointer button is the way back, not the pill as well.
+  // Separate area/route and renderer controls: when a camera has moved, a Back pill remains available.
   app.host().onAway("loughton");
-  assert.equal(app.run("placesMapHomePill()"), null);
+  assert.equal(app.run("placesMapHomePill().name"), "Back to the place");
+  app.context.recentreShowsRoute = () => true;
+  assert.equal(app.run("placesMapHomePill().name"), "Back to route");
+  app.run("placesMapHomePill().go()");
+  assert.deepEqual(app.calls.at(-1), ["home"]);
   assert.equal(app.run("nav3dButtonState()"), "nav-back");
   // Another place is another thing to go to: it is only looked at.
   await open(hall);

@@ -526,7 +526,7 @@ test.describe("Free pan, repeated drags and the way out", () => {
     await expect(button).toBeVisible();
     await expect(button).toHaveAttribute("title", "Recentre map");
     const mine = await button.boundingBox();
-    for (const selector of ["#nearbyAnchorBar", "#inspector", ".inspector-actions", "#compassArrow", "#inspectorTitle"]) {
+    for (const selector of ["#recentreMapButton", "#mapModeButton", "#nearbyAnchorBar", "#inspector", ".inspector-actions", "#compassArrow", "#inspectorTitle"]) {
       const other = page.locator(selector).first();
       if (!(await other.count()) || !(await other.isVisible())) continue;
       const theirs = await other.boundingBox();
@@ -2190,10 +2190,10 @@ test.describe("Free pan on a selected place", () => {
     await expect(button).toBeVisible();
     await expect(button).toHaveText("Back to route");
     await expect(button).toHaveAttribute("title", "Back to route");
-    await expect(page.getByRole("button", { name: "Recentre map" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
     const mine = await button.boundingBox();
     expect(mine.height).toBeGreaterThanOrEqual(44);
-    for (const selector of ["#nearbyAnchorBar", "#inspector", ".inspector-actions", "#compassArrow", "#inspectorTitle"]) {
+    for (const selector of ["#recentreMapButton", "#mapModeButton", "#nearbyAnchorBar", "#inspector", ".inspector-actions", "#compassArrow", "#inspectorTitle"]) {
       const other = page.locator(selector).first();
       if (!(await other.count()) || !(await other.isVisible())) continue;
       const theirs = await other.boundingBox();

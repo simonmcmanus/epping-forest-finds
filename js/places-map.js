@@ -62,7 +62,7 @@ const placesMap3d = {
   // `failed`: no 3D until a reload. `lost`: the one screen that could not be made this time, which is on the 2D map.
   map: null, trains: null, buses: null, loading: false, failed: false, lost: null, supported: null, scheduled: false,
   // "hidden", "falling", or the screen it is showing.
-  mode: "hidden",
+  mode: "hidden", manualFlatAt: null,
   // `leaving`: the move from a town back to the forest is under way. `under`: the camera of the 2D map's last paint.
   opened: false, move: 0, leaving: false, forced: false, under: "",
   // The screen that a next town's name was pressed for, until it is showing.
@@ -214,7 +214,14 @@ function placesMapOwn() {
   s.map.own?.(places, towns.size === 1 ? [...towns][0] : null, back);
 }
 
+function placesMapAddress() {
+  return window.location.pathname + window.location.hash;
+}
+function placesMapManuallyFlat() {
+  return placesMap3d.manualFlatAt === placesMapAddress();
+}
 function placesMapScreen() {
+  if (placesMapManuallyFlat()) return "none";
   if (!state.dataLoaded || !loadedTowns()) return "none";
   if (walkScreen()) return placesMapPlace() || "none";
   if (placesMapMine()) return !map3dPreferenceAlways() || !placesMapShows() ? "none" : placesMap3d.ownTown ? `town:${placesMap3d.ownTown}` : "forest";
@@ -1578,9 +1585,8 @@ function placesMapHomePill() {
   const { map, mode, away } = placesMap3d;
   // With a group of pins open the panel has the way back.
   if (!map || !away || !placesMapRaised(mode) || placesMapGroup()) return null;
-  // With a place open it leads back to that, in the words the 2D map has for it. While navigating the pointer button is the way
-  // back (js/nav-3d.js).
-  if (mode.startsWith("place:")) return placesMapNavigationOn() ? null : { name: placesMapGuided() && recentreShowsRoute() ? "Back to route" : "Back to the place", go: () => map.home() };
+  // With a place open it leads back to the place or route, independently of the location and renderer controls.
+  if (mode.startsWith("place:")) return { name: placesMapGuided() && recentreShowsRoute() ? "Back to route" : "Back to the place", go: () => map.home() };
   if (placesMapMine()) return placesMapOwnPlaces().length ? { name: "Back to my places", go: () => map.home() } : { name: "Whole forest", go: () => map.home() };
   const town = away === "forest" ? null : loadedTownBySlug(away);
   // To the whole town, also from where the camera had gone in on what is chosen there.
@@ -1589,7 +1595,7 @@ function placesMapHomePill() {
 function placesMapStrayed(from) {
   placesMap3d.away = from;
   syncWalkBackButton();
-  if (typeof nav3d === "object" && nav3d.key) syncLocationButton();
+  syncLocationButton();
   placesMapMeasurePill();
 }
 function placesMapMeasurePill() {
@@ -1802,6 +1808,7 @@ function placesMapHost() {
     pin: placesMapPin,
     // On the way into the 2D map there is nothing on the overlay until its pins come.
     onMoved: () => {
+      syncNorthButton();
       placesMapArrowsTurn();
       updateTownUserArrow();
       // The pointer button keeps off the way as it turns.
@@ -1905,7 +1912,7 @@ function placesMapNextTown(slug, keyed = false) {
 // What the app has over the map that those names keep clear of, [x, y, w, h] in the stage's pixels.
 function placesMapControls() {
   const stage = placesMapStage().getBoundingClientRect();
-  return ["recentreMapButton", "northButton", "townUserArrow", "locationButton", "consentBanner"].flatMap((id) => {
+  return ["recentreMapButton", "northButton", "mapZoomControls", "mapModeButton", "townUserArrow", "locationButton", "consentBanner"].flatMap((id) => {
     const el = document.getElementById(id);
     const box = el && !el.hidden ? el.getBoundingClientRect() : null;
     return box && box.width ? [[box.x - stage.x, box.y - stage.y, box.width, box.height]] : [];

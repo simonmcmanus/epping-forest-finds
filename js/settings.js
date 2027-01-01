@@ -824,6 +824,7 @@ function bindSettingsHandlers() {
     input.addEventListener("change", () => {
       if (!input.checked) return;
       setMap3dPreferenceMode(input.value);
+      if (typeof placesMap3d === "object") placesMap3d.manualFlatAt = null;
       settingsDirectionsChange = input.value === "always" ? settingsDirectionsTarget : null;
       const on = map3dPreferenceOn();
       if (!on) forgetKeptPlacesEngine().catch(() => {});

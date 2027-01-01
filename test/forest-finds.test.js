@@ -5883,6 +5883,25 @@ test("navigating in-app from a selection straight to a /nearby/<slug> page lands
   app.location.hash = "";
 });
 
+test("navigating to a Nearby query lens from a selection preserves that lens without changing stored filters", () => {
+  for (const [query, expected] of [["?show=pubs", ["pubs"]], ["?filters=false", Array.from(app.everythingFilterKeys())]]) {
+    resetData(app);
+    resetRouter(app);
+    const stored = JSON.stringify({ filters: ["cafes"], expandedGroups: [] });
+    app.localStorage.setItem("forest-finds-filter-state-v1", stored);
+    app.state.selected = { type: "tree", item: { id: "t1", ...makePoint(app, 0.001, 0) } };
+    app.location.pathname = "/find/the-forresters/";
+    app.navigateInApp("/nearby" + query);
+
+    assert.equal(app.location.pathname, "/nearby");
+    assert.equal(app.location.search, query);
+    assert.deepEqual(Array.from(app.state.overviewFilters).sort(), expected.sort());
+    assert.equal(app.state.selected, null);
+    assert.equal(app.localStorage.getItem("forest-finds-filter-state-v1"), stored);
+  }
+  resetRouter(app);
+});
+
 test("navigating in-app from a selection straight to bare /nearby restores the reader's stored filters", () => {
   resetData(app);
   resetRouter(app);

@@ -96,7 +96,7 @@
     </div>
   </div>
   <div class="app">
-    <main class="map-stage">
+    <main class="map-stage" tabindex="0" aria-label="Interactive map. Use arrow keys to move, plus and minus to zoom.">
       <canvas id="mapCanvas" role="img" tabindex="-1" aria-label="Interactive map of veteran trees and local landmarks"></canvas>
       <canvas id="overlayCanvas" aria-hidden="true"></canvas>
       <!-- The 3D Places map draws its own canvases in here (js/places-map.js); empty and hidden without it. -->
@@ -110,8 +110,15 @@
         <span class="recentre-map-label" aria-hidden="true" hidden>Back to route</span>
       </button>
 
+      <button type="button" id="mapModeButton" class="map-mode-button" aria-label="Show 3D map" title="Show 3D map" hidden>3D</button>
+
       <!-- Shown while the map is not north-up (js/nav.js syncNorthButton): its arrow points north. -->
       <button type="button" id="northButton" class="recentre-map-button north-button" aria-label="Face north" title="Face north" hidden><span class="north-arrow" aria-hidden="true">&uarr;</span></button>
+
+      <div class="map-zoom-controls" id="mapZoomControls" role="group" aria-label="Map zoom" hidden>
+        <button type="button" id="mapZoomIn" aria-label="Zoom in" title="Zoom in">+</button>
+        <button type="button" id="mapZoomOut" aria-label="Zoom out" title="Zoom out">−</button>
+      </div>
 
       <!-- With a live compass on Nearby: something close is behind or beside the reader, who sees only what is ahead
            (js/ahead-hint.js). Opens that place, as its row in the list does. -->

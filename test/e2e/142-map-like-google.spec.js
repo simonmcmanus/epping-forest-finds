@@ -132,8 +132,8 @@ test("on a selected place, the pointer button turns compass heading back on", as
   await page.locator(".nearest-item").first().click();
   await page.waitForFunction(() => selectedCompassTarget() && state.routingGraphReady);
   await settled(page);
-  // Following the route, nothing floats over it; turning the map brings the buttons.
-  await expect(north(page)).toBeHidden();
+  // Orientation and location remain separate while following a route.
+  await expect(north(page)).toBeVisible();
   await fingers(page, { turn: 52 });
   await expect(north(page)).toBeVisible();
   await expect(pointer(page)).toBeVisible();
@@ -558,7 +558,7 @@ for (const [name, open, pill] of [
     await expect(page.locator("#inspectorTitle")).toContainText(/loughton/i);
   }, "Back to Loughton"],
 ]) {
-  test(`on ${name}, the pointer button shows your position and the way back pill takes its place`, async ({ page }) => {
+  test(`on ${name}, the pointer button shows your position and the separate way back pill stays clear of it`, async ({ page }) => {
     await openNearby(page);
     await open(page);
     await settled(page);
@@ -567,7 +567,9 @@ for (const [name, open, pill] of [
     await button.click();
     await settled(page);
     await expect(page.getByRole("button", { name: pill })).toBeVisible();
-    await expect(pointer(page)).toBeHidden();
+    await expect(pointer(page)).toBeVisible();
+    const [gps, back] = await Promise.all([pointer(page).boundingBox(), page.getByRole("button", { name: pill }).boundingBox()]);
+    expect(gps.x + gps.width <= back.x || back.x + back.width <= gps.x || gps.y + gps.height <= back.y || back.y + back.height <= gps.y).toBe(true);
     const you = await userOnScreen(page);
     const box = await page.evaluate(() => bestVisibleCanvasRect());
     expect(Math.hypot(you.x - (box.x + box.width / 2), you.y - (box.y + box.height / 2))).toBeLessThan(box.width * 0.2);

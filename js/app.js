@@ -5665,6 +5665,7 @@ function markMapMovedAway() {
 function mapHomePill() {
   const places = typeof placesMapHomePill === "function" ? placesMapHomePill() : null;
   if (places) return places;
+  if (state.freePan && recentreShowsRoute() && !secondaryScreenActive()) return { name: "Back to route", go: recentreMap };
   const town = townMapShowing() ? townFrameScope() : null;
   // A map still turned by hand is off home too, however it got to this screen.
   if (town && (state.townCameraMovedFor === town.town.slug || state.userHeading != null)) return { name: `Back to ${town.town.name}`, go: backToTown };
@@ -5696,8 +5697,8 @@ function syncWalkBackButton() {
   button.hidden = !show;
   if (!hadFocus || !els.canvas) return;
   // Under the 3D picture the map cannot be seen: the focus goes to the panel, by its handle on a phone and by its title beside the map.
-  let to = els.canvas;
-  if (typeof placesMapCovering === "function" && placesMapCovering()) {
+  let to = els.recentreMapButton && !els.recentreMapButton.hidden ? els.recentreMapButton : els.canvas;
+  if (to === els.canvas && typeof placesMapCovering === "function" && placesMapCovering()) {
     to = document.getElementById(isBottomSheetLayout() ? "inspectorDragHandle" : "inspectorTitle");
     if (!to.matches("button, [tabindex]")) to.tabIndex = -1;
   }

@@ -12304,7 +12304,8 @@ test.describe("The 3D Places map, searching and looking at a place", () => {
     await open(page, PUB.page);
     await looking(page);
     expect(await page.evaluate(() => placesMapGuides())).toBe(false);
-    await expect(page.locator("#recentreMapButton")).toBeHidden();
+    await expect(page.locator("#recentreMapButton")).toHaveAccessibleName("Show my location");
+    await expect(page.locator("#mapModeButton")).toHaveText("2D");
     await chip(page).click();
     await flat(page);
     await expect.poll(() => drawnRoute(page)).toBe(true);

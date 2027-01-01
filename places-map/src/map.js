@@ -2341,8 +2341,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const way = told.way.map((q) => xy(...q)).map((q) => [...q, wide && !W.townOf(q)]);
       Object.assign(visit, { from: told.way, here: !!here, way: rounds(here ? way : ending(way)) });
     }
-    const live = told.heading !== null;
-    const yaw = live ? headed(told.heading, visit.yaw) : visit.yaw;
+    const live = told.heading !== null && !visit.northUp;
+    const yaw = visit.northUp ? headed(0, visit.yaw) : live ? headed(told.heading, visit.yaw) : visit.yaw;
     /* a phone that lies still says a little of something else all the time */
     if (Math.abs(yaw - visit.yaw) > 0.0009) visit.yaw = yaw;
     const a = area();
@@ -2378,7 +2378,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     visit.view = over0({ x: at[0] + right * c + back * s, z: at[1] - right * s + back * c, far: now.far }, visit.yaw, p);
     if (visit.free) return;
     /* the first directions, or the compass, have only now come, or have gone */
-    if (dt && (!before || other || live !== (before.heading !== null)) && !flight) visit.held = true;
+    if (dt && (!before || other || live !== (before.heading !== null && !visit.northUp)) && !flight) visit.held = true;
     Object.assign(to, visit.view);
   }
   /* The view goes with the reader, frame by frame. After a finger that held it still, or with directions or a compass that have only now come, in one ease */
@@ -4877,6 +4877,50 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     },
     /* back to the whole of the forest, or of the raised town, from wherever the reader has gone in it. From round a place that has been
        gone down to it is back to that, unless the town was pinched away to its `whole` */
+    // Map controls read this small camera state rather than the diagnostic state getter.
+    get bearing() { return view.yaw * 180 / Math.PI; },
+    get northLocked() { return !!(told && visit?.northUp && !visit.free); },
+    faceNorth() {
+      if (!live() || !settledIn() || grip.busy) return false;
+      takeOver();
+      if (told && visit && !visit.free) {
+        // Orientation is independent of route follow.
+        visit.northUp = !visit.northUp || told.heading === null;
+        visit.held = true;
+        changed();
+        return true;
+      }
+      grip.clear();
+      const yaw = Math.round(view.yaw / (2 * Math.PI)) * 2 * Math.PI;
+      Object.assign(to, over0(under0(view), yaw, view.pitch), { free: view.free });
+      fly(TURN_IN);
+      changed();
+      return true;
+    },
+    // Keyboard and visible zoom controls use the same centre, distance and bounds as gestures.
+    keyboard(key) {
+      if (!live() || !settledIn() || grip.busy) return false;
+      takeOver();
+      const a = area(), x = a.x + a.w / 2, y = a.y + a.h / 2;
+      if (key === '+' || key === '-') {
+        grip.wheel(x, y, key === '+' ? -120 : 120, false);
+      } else {
+        const dx = key === 'ArrowLeft' ? -64 : key === 'ArrowRight' ? 64 : 0;
+        const dy = key === 'ArrowUp' ? -64 : key === 'ArrowDown' ? 64 : 0;
+        if (!dx && !dy) return false;
+        const v = { ...view };
+        const here = floor(x, y, leaned(v), [0, 0], middle(), high0());
+        const there = floor(x + dx, y + dy, leaned(v), [0, 0], middle(), high0());
+        v.x += there[0] - here[0];
+        v.z += there[1] - here[1];
+        const { x: bx, z: bz } = bounds(v, {});
+        Object.assign(to, v, { x: bx, z: bz });
+        if (visit) visit.free = true;
+        fly(NEARER);
+      }
+      changed();
+      return true;
+    },
     home({ whole = false } = {}) {
       if (!live() || flight) return Promise.resolve(false);
       /* from a town raised among the app's own places it is back to all of them: in it, where it has them all, else on the forest */
@@ -5127,6 +5171,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (!t || !goesTo(at, t)) return false;
       kit.buses.mark(at, slug);
       return true;
+    },
+    // GPS is an actual coordinate, not the currently selected place. A raised town cannot show a reader outside it:
+    // the app keeps the same panel and temporarily uses its flat map in that case.
+    centreOn(lon, lat) {
+      const at = xy(lon, lat);
+      const town = W.townOf(at);
+      if (!town || (up && up !== town)) return false;
+      if (told && visit && !visit.free) return true;
+      return goesTo(at, town);
     },
     /* the camera goes over to the bus `key`, or, where it is not on the map, to `geo` [lon, lat]; outside the land, to its edge. `slug`: the town that has to
        be what shows, '' for the whole forest */
