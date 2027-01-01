@@ -9490,7 +9490,7 @@ test.describe("The question about location on /places/", () => {
     await expect(page).toHaveScreenshot("places-3d-forest-location-card-short.png");
   });
 
-  // The card takes whichever end of the map leaves the forest the more room: on a short phone it stands about the middle,
+  // The card takes whichever end of the map leaves the forest the most room: on a short phone it stands about the middle,
   // and on a phone on its side there is room only beside it.
   for (const [width, height] of [[390, 664], [375, 553], [393, 659], [430, 740], [390, 844], [844, 390]]) {
     test(`on a first visit the whole forest is to be seen clear of the card, at ${width}x${height}`, async ({ page }) => {
@@ -9521,6 +9521,8 @@ test.describe("The question about location on /places/", () => {
       if (height < 500) {
         await page.locator("#consentBannerDecline").dispatchEvent("click");
         await expect(card(page)).toBeHidden();
+        // The card's cut gone from what the map is framed in, and then the map at rest.
+        await expect.poll(() => page.evaluate(() => placesMap3d.insets.left)).toBeLessThan(ask.x + ask.width / 2);
         await expect.poll(() => page.evaluate(() => placesMap3d.map.state.opening || placesMap3d.map.state.moving)).toBeFalsy();
         await waitForUiToSettle(page);
         const bare = await land();

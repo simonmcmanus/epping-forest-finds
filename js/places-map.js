@@ -1479,12 +1479,12 @@ function placesMapPaint() {
   s.under = placesMapCamera();
   if (s.map) s.map.mapDrawn();
 }
-// The forest is about this much wider than it is high; and it is too small to make out when less than this many pixels wide.
+// The forest is about two thirds as wide as it is high; and it is too small to make out when less than this many pixels wide.
 const PLACES_MAP_FOREST_SHAPE = 0.67;
 const PLACES_MAP_FOREST_LEAST = 60;
-// `insets` with the card counted at the end of the map that leaves the forest the most room: above it or below it, whichever
-// end the card is nearer. On a short phone it stands about the middle. Where neither leaves room to make the forest out, as
-// on a phone on its side, the forest may stand beside the card.
+// `insets` with the card counted at the end of the map that leaves the forest the most room: above it or below it. On a short
+// phone it stands about the middle. Where neither leaves room to make the forest out, as on a phone on its side, the forest
+// may stand beside the card.
 function placesMapClearOf(card, stage, insets) {
   const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = card;
   const cut = (side, by) => ({ ...insets, [side]: Math.max(insets[side], by) });
