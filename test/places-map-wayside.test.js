@@ -7,6 +7,13 @@ const assert = require("node:assert/strict");
 const load = () => import("../places-map/src/wayside.js");
 const thin = (much) => [much, 0, 0, 1];
 
+// Import the actual source graph, not the esbuild bundle. Native Node JSON-module semantics
+// differ from esbuild and an invalid import here otherwise appears late in the town suite.
+test("the town detail source graph loads natively under Node", async () => {
+  const { unpack } = await import("../places-map/src/detail.js");
+  assert.equal(typeof unpack, "function");
+});
+
 test("the woods' trees are as they were until the view is 1.5 times nearer than the town at rest, and all gone where paths are read", async () => {
   const { nearness, FROM, GONE_BY } = await load();
   assert.equal(nearness(1), 0);

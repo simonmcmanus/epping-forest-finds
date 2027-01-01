@@ -1139,11 +1139,11 @@ test.describe("permission card copy and the way back from a decline", () => {
     await gotoAndWaitForMap(page, "/nearby/search");
     await expect(page.locator("#consentBanner")).toBeHidden();
     await page.locator("#settingsToggle").click();
-    await expect(page.locator("#settingsMotionRow")).toContainText("Allow it so tilting your phone shows the forest in 3D.");
+    await expect(page.locator("#settingsMotionRow")).toContainText("Allow it for the compass and 3D map motion.");
     await page.getByRole("button", { name: "Turn on 3D view" }).click();
     await expect.poll(() => page.evaluate(() => window.__compassRequests)).toBe(1);
     expect(await stored(page, "ff-motion-v1")).toBeNull();
-    await expect(page.getByRole("status").filter({ hasText: "3D view is on. Tilt your phone up to see it." })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Motion access is on. Lift your phone to tilt the map." })).toBeVisible();
     await expect(page.getByRole("button", { name: "Turn on 3D view" })).toBeHidden();
     // Focus stays in the row rather than falling to the page.
     expect(await page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("settingsMotionStatus");
@@ -1163,7 +1163,7 @@ test.describe("permission card copy and the way back from a decline", () => {
     await gotoAndWaitForMap(page, "/nearby/search");
     await page.locator("#settingsToggle").click();
     await page.getByRole("button", { name: "Turn on 3D view" }).dblclick();
-    await expect(page.locator("#settingsMotionStatus")).toContainText("3D view is on.");
+    await expect(page.locator("#settingsMotionStatus")).toContainText("Motion access is on.");
     expect(await page.evaluate(() => window.__compassRequests)).toBe(1);
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
   });
@@ -1184,7 +1184,7 @@ test.describe("permission card copy and the way back from a decline", () => {
     await expect(page.getByText("Motion access was turned down. Close and reopen your browser, then tap Turn on 3D view to be asked again.")).toBeVisible();
     await page.getByRole("button", { name: "Turn on 3D view" }).click();
     await expect.poll(() => page.evaluate(() => window.__compassRequests)).toBe(1);
-    await expect(page.locator("#settingsMotionStatus")).toContainText("3D view is on.");
+    await expect(page.locator("#settingsMotionStatus")).toContainText("Motion access is on.");
   });
 
   const motionRowPage = async (page, stored) => {
@@ -1200,7 +1200,7 @@ test.describe("permission card copy and the way back from a decline", () => {
 
   test("on iPhone with the 3D view switch off, Settings hides the motion row from the start", async ({ page }) => {
     await motionRowPage(page, { "ff-3d-off-v1": "1" });
-    await expect(page.getByRole("checkbox", { name: /3D view/ })).not.toBeChecked();
+    await expect(page.locator('input[name="settingsMap3d"][value="off"]')).toBeChecked();
     await expect(page.locator("#settingsMotionRow")).toBeHidden();
     await expect(page.getByRole("button", { name: "Turn on 3D view" })).toBeHidden();
   });
@@ -1209,9 +1209,9 @@ test.describe("permission card copy and the way back from a decline", () => {
     await motionRowPage(page, {});
     const row = page.locator("#settingsMotionRow");
     await expect(row).toBeVisible();
-    await page.getByRole("checkbox", { name: /3D view/ }).uncheck();
+    await page.locator('input[name="settingsMap3d"][value="off"]').check();
     await expect(row).toBeHidden();
-    await page.getByRole("checkbox", { name: /3D view/ }).check();
+    await page.locator('input[name="settingsMap3d"][value="auto"]').check();
     await expect(row).toBeVisible();
     await expect(page.getByRole("button", { name: "Turn on 3D view" })).toBeVisible();
   });
@@ -1272,7 +1272,7 @@ test.describe("3D view is only offered where it can work", () => {
     await expect(card).toContainText("Turn on the 3D view");
     await card.getByRole("button", { name: "Turn on 3D view" }).click();
     await expect(card).toContainText("3D view isn't available", { timeout: 10_000 });
-    await expect(card).toContainText("isn't sending any motion data");
+    await expect(card).toContainText("isn't sending motion data");
   });
 
   for (const [name, answer, noData, title, file] of [

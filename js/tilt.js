@@ -12,23 +12,35 @@ function tiltAllowedForCurrentScreen() {
   return true;
 }
 
-// The Settings "3D view" switch (default on). Off holds the pitch target at 0, so the camera eases flat and
-// stays flat however the phone is held; tiltActive() and everything keyed to the pitch then follow.
-// "1" once the person has turned it off; absent means on.
+// Auto is the default: 3D is available for the forest and town overviews. Preserve the existing
+// explicit preferences: "0" was someone turning 3D view on, and "1" was someone turning it off.
+// This is read during script loading, before app.js declares its state.
 const MAP_3D_OFF_KEY = "ff-3d-off-v1";
 let _map3dPreference = null;
-function map3dPreferenceOn() {
+function map3dPreferenceMode() {
   if (_map3dPreference === null) {
-    // What could not be read counts as on, and is not kept as the person's answer.
-    try { _map3dPreference = localStorage.getItem(MAP_3D_OFF_KEY) !== "1"; } catch { return true; }
+    // Storage failure is Auto, not an explicit choice; retry on the next read.
+    try {
+      const value = localStorage.getItem(MAP_3D_OFF_KEY);
+      _map3dPreference = value === "0" ? "always" : value === "1" ? "off" : "auto";
+    } catch { return "auto"; }
   }
   return _map3dPreference;
 }
 
-function setMap3dPreference(on) {
-  _map3dPreference = Boolean(on);
-  try { localStorage.setItem(MAP_3D_OFF_KEY, on ? "0" : "1"); } catch {}
-  state.tiltBetaTarget = on ? state.tiltBetaSensor : 0;
+// Phone-driven 2D perspective, the 3D overviews and optional navigation are available in Auto.
+// The full textured renderer uses Always for individual places and automatic 3D directions.
+function map3dPreferenceOn() { return map3dPreferenceMode() !== "off"; }
+function map3dPreferenceAlways() { return map3dPreferenceMode() === "always"; }
+
+function setMap3dPreferenceMode(mode) {
+  if (!["auto", "always", "off"].includes(mode)) return;
+  _map3dPreference = mode;
+  try {
+    if (mode === "auto") localStorage.removeItem(MAP_3D_OFF_KEY);
+    else localStorage.setItem(MAP_3D_OFF_KEY, mode === "always" ? "0" : "1");
+  } catch {}
+  state.tiltBetaTarget = mode !== "off" ? state.tiltBetaSensor : 0;
   // Reduced motion: the map is laid flat (or back) at once, with no pitch ease.
   if (prefersReducedMotion()) {
     state.tiltBetaSmoothed = tiltBetaTargetNow();
@@ -37,6 +49,8 @@ function setMap3dPreference(on) {
   startCompassSmoothing();
   requestDraw();
 }
+
+function setMap3dPreference(on) { setMap3dPreferenceMode(on ? "always" : "off"); }
 
 let tiltFlatFitting = false;
 

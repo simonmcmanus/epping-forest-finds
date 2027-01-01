@@ -385,8 +385,9 @@ test.describe("the native app shell", () => {
     const felt = async () => (await calls(page)).haptics;
     await page.locator("#settingsToggle").click();
     await expect.poll(felt).toEqual(["impact:LIGHT"]);
-    // A switch is pressed by its label, which clicks the box as well: still one.
-    await page.getByText("3D view", { exact: true }).click();
+    // A segmented radio is pressed by its label, which clicks the input as well: still one.
+    await page.locator('label.settings-segment').filter({ hasText: /^Always$/ }).click();
+    await expect(page.locator('input[name="settingsMap3d"][value="always"]')).toBeChecked();
     await expect.poll(felt).toHaveLength(2);
     await page.locator(".settings-intro").click();
     await page.locator("#nearbyToggle").click();

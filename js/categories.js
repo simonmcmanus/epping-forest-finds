@@ -190,6 +190,22 @@ function placeIconSlug(place) {
     || fromFilters(PLACE_FILTER_FALLBACK_PRIORITY);
 }
 
+// The category graphic shared by map pointers and Nearby rows. Transport roundels
+// use the vector equivalent on canvas; DOM rows use the matching registered artwork.
+function placePointerIconSlug(place) {
+  if (isPubCategory(place)) return "beer";
+  if (isCafeCategory(place)) return "cafe";
+  if (isShopCategory(place)) return "shop";
+  if (isTransportCategory(place)) {
+    const type = getTransportType(place);
+    if (type === "parking") return "landmark-parking";
+    if (type === "underground") return "underground";
+    if (type === "national_rail") return "national-rail";
+    return "bus";
+  }
+  return placeIconSlug(place);
+}
+
 // The places that have a painting of their own (the landmarks of the 3D Places map), by the address a landmark opens there: the
 // picture, data/icons/places/<id>.webp, and what of it fills a pin's face where that is not all of it, as left, top, right and bottom
 // in hundredths. Written from places-map/src/monuments.js by `npm run icons:places`; never by hand.
@@ -504,8 +520,7 @@ for (const [link, [id, ...face]] of Object.entries(PLACE_PAINTINGS)) {
 }
 
 // The painting of a place that has one, or null. This is the one place that is decided: a row, a card, the place's own page
-// (placePaintingHtml, through landmarkEmoji) and its pin (drawPaintedPin, js/renderer.js) all ask here. Its kind's icon
-// (placeIconSlug) is what filters, chips, groups of pins and places without a painting show.
+// (placePaintingHtml, through landmarkEmoji) ask here. Its kind's icon (placePointerIconSlug) is what map pointers and Nearby rows show.
 function placePainting(place) {
   if (!place) return null;
   return PLACE_PAINTINGS_BY_PAGE.get(place.findSlug)

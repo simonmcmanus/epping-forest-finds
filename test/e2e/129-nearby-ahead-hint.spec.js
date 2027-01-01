@@ -37,7 +37,11 @@ async function open(page, { theme = "light", frozen = false, robin = false } = {
   if (frozen) await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z")); // daylight, for the list's sunset line
   await page.emulateMedia({ colorScheme: theme });
   await skipOnboarding(page);
-  await page.addInitScript(() => localStorage.setItem("ff-motion-v1", "declined"));
+  await page.addInitScript(() => {
+    localStorage.setItem("ff-motion-v1", "declined");
+    // This suite measures the tilted geometry as well as the flat ahead view.
+    if (localStorage.getItem("ff-3d-off-v1") === null) localStorage.setItem("ff-3d-off-v1", "0");
+  });
   await mockCowApi(page);
   await gotoAndWaitForMap(page, "/nearby", { suppressAdventure: true });
   await expect(page.locator("[data-load-step='location']")).toHaveClass(/done/);

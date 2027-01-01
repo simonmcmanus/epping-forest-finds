@@ -28,7 +28,7 @@
       WALKING_RADIUS_MAX_MINUTES: 60, WALKING_RADIUS_STEP_MINUTES: 1, WALKING_RADIUS_FINE_STEP_MINUTES: 0.25,
       APP_VERSION: "sample", OFFLINE_SAVED_TOAST_KEY: "ff-offline-saved-toast-v1", REPORT_DRAFT_KEY: "ff-report-draft-v1", MOTION_CHOICE_KEY: "ff-motion-choice-v1",
       formatWalkingRadius: (m) => `${m} min`, hasRealLocation: () => false, compassPermissionCanBeRequested: () => false,
-      map3dPreferenceOn: () => true, offlineSaveStatusHtml: () => "", appUpdateStatusHtml: () => "",
+      map3dPreferenceMode: () => "auto", map3dPreferenceOn: () => true, offlineSaveStatusHtml: () => "", appUpdateStatusHtml: () => "",
       mapDataMissingFor: () => false, mapDataNoticeHtml: () => "",
       analyticsChoice: () => "", trackerExistingUserId: () => "",
       prefersReducedMotion: reducedMotion,

@@ -217,8 +217,8 @@ function placesMapOwn() {
 function placesMapScreen() {
   if (!state.dataLoaded || !loadedTowns()) return "none";
   if (walkScreen()) return placesMapPlace() || "none";
-  if (placesMapMine()) return !placesMapShows() ? "none" : placesMap3d.ownTown ? `town:${placesMap3d.ownTown}` : "forest";
-  if ((state.townChoosing || (placesMap3d.mine && placesMap3d.mode === "forest" && !state.filterScreenOpen)) && placesMapBehind()) return "forest";
+  if (placesMapMine()) return !map3dPreferenceAlways() || !placesMapShows() ? "none" : placesMap3d.ownTown ? `town:${placesMap3d.ownTown}` : "forest";
+  if ((state.townChoosing || (map3dPreferenceAlways() && placesMap3d.mine && placesMap3d.mode === "forest" && !state.filterScreenOpen)) && placesMapBehind()) return "forest";
   if (placesMapUnder()) return placesMap3d.mode;
   if (placesMapStillUnderPanel()) return `town:${placesMap3d.still.slug}`;
   if (!isOverviewScreenActive()) return placesMapPlace() || "none";
@@ -257,7 +257,13 @@ function placesMapBehind() {
 // The same over a raised town, or over a place in it: that stays behind the panel as it is, with its pins. Not behind Filters, which
 // are chosen for what the map shows.
 // A place that 3D navigation put there goes with it.
-function placesMapUnder() { return placesMapTown(placesMap3d.mode) && !(placesMap3d.mode.startsWith("place:") && placesMap3d.navKey && !placesMapNavigationOn()) && !state.filterScreenOpen && placesMapBehind(); }
+function placesMapUnder() {
+  const s = placesMap3d;
+  // A change from Always to Auto takes a static detail (or Community's own town) off the map,
+  // even when the Settings panel that made the change still covers it. Active navigation is independent.
+  if (!map3dPreferenceAlways() && (s.mine || (s.mode.startsWith("place:") && !placesMapNavigationOn()))) return false;
+  return placesMapTown(s.mode) && !(s.mode.startsWith("place:") && s.navKey && !placesMapNavigationOn()) && !state.filterScreenOpen && placesMapBehind();
+}
 // And over the still picture of a town, which goes on waiting for its live one.
 function placesMapStillUnderPanel() { return placesMapStanding() && Boolean(placesMap3d.still.slug) && placesMap3d.mode === "hidden" && !state.filterScreenOpen && placesMapBehind(); }
 // The pins that stay there, where the town has them now, or null while no such panel is over it.
@@ -287,12 +293,12 @@ function placesMapAsOpen(run) {
   s.behind = under;
   try { run(); } finally { state.selected = selected; }
 }
-// The page of a place, a tree or a cow that stands on a town's land is the 3D map, however it was opened: the camera goes down
+// In Always mode the page of a place or cow that stands on a town's land is the 3D map, however it was opened: the camera goes down
 // to it, with no route and nothing following the reader. The walking chip on the page sets off (placesMapSetOff), and then it
 // is the flat map with the route, as it is wherever there is no 3D. Null for any other screen.
 // A cow that the town draws counts too: her pasture may reach over a border, and the collar with it.
 const PLACES_MAP_VISITS = new Set(["landmark", "tree", "town-tree", "addedtree", "cow"]);
-// A tree is somewhere to walk to, not to be looked at in 3D (walkToTappedTree, js/nav.js).
+// A tree is somewhere to walk to, not to be looked at in 3D (prepareTappedPlaceNavigation, js/nav.js).
 const TREE_SELECTIONS = new Set(["tree", "town-tree", "addedtree"]);
 // The longest that a page waits for the frame before it (placesMapGoes).
 const PLACES_MAP_PIECE_MS = 120;
@@ -308,7 +314,7 @@ function placesMapPlace(picked = state.selected) {
     return to ? `place:${to.slug}:${to.id}` : null;
   }
   // A tree has no 3D look: it is on the flat map, with the way to it.
-  if (!PLACES_MAP_VISITS.has(picked?.type) || TREE_SELECTIONS.has(picked.type) || secondaryScreenActive() || placesMapWalking() || !placesMapShows() || placesMapNoEngine()) return null;
+  if (!map3dPreferenceAlways() || !PLACES_MAP_VISITS.has(picked?.type) || TREE_SELECTIONS.has(picked.type) || secondaryScreenActive() || placesMapWalking() || !placesMapShows() || placesMapNoEngine()) return null;
   const { type, item } = picked;
   if (!item || !item.point || !loadedTowns()) return null;
   const { mode } = placesMap3d;
@@ -1926,8 +1932,7 @@ function placesMapOpen({ kind, link, serial, slug, at }) {
   if (kind === "trees" && placesMapMine()) placesMap3d.ownTrees = true;
   if (kind === "trees") openTownChip(townTabPathFor(slug, "nearby"), "trees");
   else {
-    navigateInApp(kind === "cow" ? `/nearby#cow=${encodeURIComponent(serial)}` : link);
-    if (kind !== "cow" && typeof walkToTappedTree === "function") walkToTappedTree();
+    navigateInApp(kind === "cow" ? `/nearby#cow=${encodeURIComponent(serial)}` : link, "forward", { selectionTap: true });
   }
 }
 

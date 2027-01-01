@@ -230,6 +230,11 @@ test.describe("Design system page", () => {
     await expect(page.locator("#states .walks-skeleton")).toBeAttached();
     await expect(page.locator("#states .walks-empty")).toBeVisible();
     await expect(page.locator("#sheets-modals .badge-moment-card .onboarding-close")).toBeVisible();
+    const modes = '#settings input[name="settingsMap3d"]';
+    await expect(page.locator(modes)).toHaveCount(3);
+    await expect(page.locator(`${modes}[value="auto"]`)).toBeChecked();
+    await expect(page.locator(`${modes}[value="always"]`)).toBeAttached();
+    await expect(page.locator(`${modes}[value="off"]`)).toBeAttached();
     await expect(page.locator("[data-ds-failed]")).toHaveCount(0);
   });
 

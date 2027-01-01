@@ -4,7 +4,24 @@
 // so it runs no code at load time; every value these functions read is declared in app.js or an
 // earlier script, and they are first called once boot() has begun.
 
+// A deliberate Always choice in Settings may apply to the very same active destination on Back.
+// This is a one-shot in-memory intent, not a preference to resume navigation on ordinary history restores.
+let settingsDirectionsTarget = null;
+let settingsDirectionsChange = null;
+function consumeSettingsDirectionsChange(fromSettings, direction) {
+  const change = settingsDirectionsChange;
+  settingsDirectionsChange = null;
+  return Boolean(change && fromSettings && direction === "back" && change.depth === navDepth()
+    && map3dPreferenceAlways() && typeof nav3dKeyOf === "function" && change.key === nav3dKeyOf());
+}
+
 function openSettings() {
+  if (state.selected?.type !== "settings") {
+    settingsDirectionsChange = null;
+    const ongoing = history.state?.ffWalk || (typeof nav3dOn === "function" && nav3dOn());
+    settingsDirectionsTarget = ongoing && typeof PLACES_MAP_VISITS !== "undefined" && PLACES_MAP_VISITS.has(state.selected?.type)
+      && typeof nav3dKeyOf === "function" ? { key: nav3dKeyOf(), depth: navDepth() } : null;
+  }
   if (typeof dismissOnboarding === "function") dismissOnboarding();
   if (typeof trackGaScreenView === "function") trackGaScreenView("Settings");
   // Without this the walk-radius slider here showed the tapped group's borrowed radius as if it
@@ -101,8 +118,8 @@ function setupNativeDataRow() {
   });
 }
 
-const MOTION_GRANTED_TEXT = "3D view is on. Tilt your phone up to see it.";
-const MOTION_NO_DATA_TEXT = "This browser allowed motion access but isn't sending any motion data, so 3D view can't work here. Try another browser.";
+const MOTION_GRANTED_TEXT = "Motion access is on. Lift your phone to tilt the map.";
+const MOTION_NO_DATA_TEXT = "This browser allowed motion access but isn't sending motion data, so the map cannot follow your phone. Try another browser.";
 const MOTION_DENIED_TEXT = "Motion access was turned down. Close and reopen your browser, then tap Turn on 3D view to be asked again.";
 
 function setupSettingsMotionRow() {
@@ -391,7 +408,11 @@ function settingsFormHtml() {
       </fieldset>
       <p id="settingsAppearanceHelp" class="settings-description">Auto follows your phone’s light or dark setting.</p>
       ${nearbyLockSettingHtml()}
-      <label class="settings-switch"><span><strong>3D view</strong><span class="settings-description">Tilt your phone up to see the forest in 3D, and see Places as a 3D map.</span></span><input type="checkbox" id="settingsMap3dToggle"${map3dPreferenceOn() ? " checked" : ""}></label>
+      <fieldset class="settings-segmented" aria-describedby="settingsMap3dHelp">
+        <legend class="settings-label">3D view</legend>
+        <div class="settings-segments">${map3dOptionsHtml()}</div>
+      </fieldset>
+      <p id="settingsMap3dHelp" class="settings-description">Auto shows 3D forest and Places overviews, with 2D directions that tilt with your phone. Always uses 3D wherever available. Off keeps the map flat.</p>
       ${typeof nav3dSettingHtml === "function" ? nav3dSettingHtml() : ""}
       ${keepScreenOnRowHtml()}
     </section>
@@ -595,6 +616,13 @@ function appearanceOptionsHtml() {
     `<label class="settings-segment"><input type="radio" name="settingsAppearance" value="${value}"${value === chosen ? " checked" : ""}><span>${label}</span></label>`).join("");
 }
 
+// Same keyboard-accessible segmented control as Colour theme.
+function map3dOptionsHtml() {
+  const chosen = map3dPreferenceMode();
+  return [["auto", "Auto"], ["always", "Always"], ["off", "Off"]].map(([value, label]) =>
+    `<label class="settings-segment"><input type="radio" name="settingsMap3d" value="${value}"${value === chosen ? " checked" : ""}><span>${label}</span></label>`).join("");
+}
+
 function setupSettingsAppearanceRow() {
   for (const input of document.querySelectorAll('input[name="settingsAppearance"]')) {
     input.addEventListener("change", () => {
@@ -608,7 +636,7 @@ function setupSettingsAppearanceRow() {
 // browser is closed, so that case says to reopen it, and the button asks again.
 function settingsMotionRowHtml() {
   if (!compassPermissionCanBeRequested() || state.compassPermission === "granted") return "";
-  const text = state.compassPermission === "denied" ? MOTION_DENIED_TEXT : "Allow it so tilting your phone shows the forest in 3D.";
+  const text = state.compassPermission === "denied" ? MOTION_DENIED_TEXT : "Allow it for the compass and 3D map motion.";
   return `<div id="settingsMotionRow"${map3dPreferenceOn() ? "" : " hidden"}>
         <p id="settingsMotionText" class="settings-description"><strong>Motion access</strong>. ${text}</p>
         <p id="settingsMotionStatus" class="report-note" role="status" aria-live="polite" tabindex="-1" hidden></p>
@@ -792,20 +820,22 @@ async function fillSettingsAccount() {
 
 function bindSettingsHandlers() {
   refreshSettingsVersionDisplay();
-  const map3dToggle = document.getElementById("settingsMap3dToggle");
-  if (map3dToggle) {
-    map3dToggle.addEventListener("change", () => {
-      setMap3dPreference(map3dToggle.checked);
-      if (!map3dToggle.checked) forgetKeptPlacesEngine().catch(() => {});
-      // The iPhone motion row only makes sense while 3D view is on.
+  for (const input of document.querySelectorAll('input[name="settingsMap3d"]')) {
+    input.addEventListener("change", () => {
+      if (!input.checked) return;
+      setMap3dPreferenceMode(input.value);
+      settingsDirectionsChange = input.value === "always" ? settingsDirectionsTarget : null;
+      const on = map3dPreferenceOn();
+      if (!on) forgetKeptPlacesEngine().catch(() => {});
+      // Motion and navigation remain available in Auto, but never when all 3D is off.
       const motionRow = document.getElementById("settingsMotionRow");
-      if (motionRow) motionRow.hidden = !map3dToggle.checked;
+      if (motionRow) motionRow.hidden = !on;
       const navRow = document.getElementById("settingsNav3dRow");
-      if (navRow) navRow.hidden = !map3dToggle.checked;
-      if (!map3dToggle.checked && typeof nav3dStop === "function") nav3dStop();
-      if (!map3dToggle.checked && typeof offline3dStop === "function") offline3dStop();
+      if (navRow) navRow.hidden = !on;
+      if (typeof nav3dStop === "function" && input.value !== "always") nav3dStop();
+      if (!on && typeof offline3dStop === "function") offline3dStop();
       // Turned back on, what was saved may have gone with it (the engine is given up above).
-      if (map3dToggle.checked && typeof nav3dPreferenceOn === "function" && typeof offline3dSwitched === "function") offline3dSwitched(nav3dPreferenceOn());
+      if (on && typeof nav3dPreferenceOn === "function" && typeof offline3dSwitched === "function") offline3dSwitched(nav3dPreferenceOn());
     });
   }
   const nav3dToggle = document.getElementById("settingsNav3dToggle");

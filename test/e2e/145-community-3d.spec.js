@@ -70,7 +70,12 @@ async function open(page, path, { engine = "fake", history = ["visits", "check"]
   await page.route("**/api/features*", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
   await page.route("**/api/community/overlay*", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) }));
   await page.route("**/api/auth/me", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ signedIn: false }) }));
-  if (!flat) await page.addInitScript(() => { window.__placesMap3dForce = true; });
+  // These journeys exercise the explicit Always view, not the Auto default (flat on Community).
+  // The flat cases select Off so their pin assertions retain their stated mode.
+  await page.addInitScript((flat) => {
+    localStorage.setItem("ff-3d-off-v1", flat ? "1" : "0");
+    if (!flat) window.__placesMap3dForce = true;
+  }, flat);
   if (engine === "fake") await page.route(ENGINE, (route) => route.fulfill({ contentType: "text/javascript", body: FAKE_ENGINE }));
   // The real engine does all but the drawing itself unless the picture is looked at.
   if (engine === "real" && !drawn) {

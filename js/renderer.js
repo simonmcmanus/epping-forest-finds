@@ -380,10 +380,6 @@ function drawMapPinShape(ctx, x, y, size, highValue = false) {
   return { cx, cy, R };
 }
 
-// The room a painting has in a pin's head, which is 2.4 by 2 of its radius.
-const PAINTED_PIN_WIDTH = 2.05;
-const PAINTED_PIN_HEIGHT = 1.8;
-
 function drawPngMapIcon(ctx, src, x, y, size, motion = null, highValue = false) {
   if (!src) return false;
   const img = getMapImage(src);
@@ -403,28 +399,6 @@ function drawPngMapIcon(ctx, src, x, y, size, motion = null, highValue = false) 
     if (animated) _selectedIconMotionDrawn = true;
   }
   if (!animated) ctx.drawImage(img, cx - iconSize / 2, cy - iconSize / 2, iconSize, iconSize);
-  ctx.restore();
-  return true;
-}
-
-// A place with a painting of its own (placePainting, js/categories.js) has that on its pin's face, in place of its kind's icon. The
-// building stands in the head, and where only part of it is meant to be seen (`face`: its tower, its front) that part is what fills
-// the head, and the rest runs on to the head's edge. False until the painting has come (and if it does not), so that the caller
-// draws the kind's icon.
-function drawPaintedPin(ctx, place, x, y, size) {
-  const painting = placePainting(place);
-  const img = painting && getMapImage(painting.src);
-  if (!img || !img.complete || !img.naturalWidth) return false;
-  ctx.save();
-  const { cx, cy, R } = drawMapPinShape(ctx, x, y, size);
-  const [left, top, right, bottom] = painting.face;
-  const scale = Math.min(PAINTED_PIN_WIDTH * R / ((right - left) * img.naturalWidth), PAINTED_PIN_HEIGHT * R / ((bottom - top) * img.naturalHeight));
-  const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
-  const edge = Math.max(1, size * 0.04) / 2;
-  ctx.beginPath();
-  ctx.roundRect(cx - R * 1.2 + edge, cy - R + edge, R * 2.4 - edge * 2, R * 2 - edge * 2, R * 0.65 - edge);
-  ctx.clip();
-  ctx.drawImage(img, cx - w * (left + right) / 2, cy + PAINTED_PIN_HEIGHT * R / 2 - h * bottom, w, h);
   ctx.restore();
   return true;
 }
@@ -6946,16 +6920,9 @@ function markerItemIconSrc(type, item) {
     case "water":
       return iconPath("ponds");
     case "landmark": {
-      if (isPubCategory(item)) return iconPath("beer");
-      if (isCafeCategory(item)) return iconPath("cafe");
-      if (isShopCategory(item)) return iconPath("shop");
-      if (isTransportCategory(item)) {
-        const transportType = getTransportType(item);
-        if (transportType === "parking") return iconPath("landmark-parking");
-        if (transportType === "underground" || transportType === "national_rail") return `vector:${transportType}`;
-        return iconPath("bus");
-      }
-      const slug = placeIconSlug(item);
+      const slug = placePointerIconSlug(item);
+      if (slug === "underground") return "vector:underground";
+      if (slug === "national-rail") return "vector:national_rail";
       return (slug && iconPath(slug)) || iconPath("pin");
     }
     default:
@@ -8133,40 +8100,21 @@ function shouldDrawMapIcon(type, item, nearbyIconLookup) {
   return Boolean(typeSet && typeSet.has(item));
 }
 
-// The pub/cafe/shop/transport/icon-slug/emoji chain a landmark pin picks its artwork from,
-// factored out so a shrinking pin mid-merge (drawMapMarkers) can draw the same artwork
-// for its own place at its own size, not just the cluster's representative item.
-function drawLandmarkIcon(ctx, place, x, y, iconSize) {
-  if (drawPaintedPin(ctx, place, x, y, iconSize)) return true;
-  if (isPubCategory(place)) {
-    return drawPngMapIcon(ctx, iconPath("beer"), x, y, iconSize);
+// One category graphic for a landmark pointer, whether unselected, emerging from a cluster,
+// or selected on the flat or raised 3D map. The individual's painting belongs in the selected panel,
+// and the actual 3D building is a separate model; neither is painted into the pointer's face.
+function drawLandmarkIcon(ctx, place, x, y, iconSize, motion = null) {
+  const iconSlug = placePointerIconSlug(place);
+  if (iconSlug === "underground") {
+    drawUndergroundRoundel(ctx, x, y, iconSize, motion);
+    return false;
   }
-  if (isCafeCategory(place)) {
-    return drawPngMapIcon(ctx, iconPath("cafe"), x, y, iconSize);
+  if (iconSlug === "national-rail") {
+    drawNationalRailLogo(ctx, x, y, iconSize, motion);
+    return false;
   }
-  if (isShopCategory(place)) {
-    return drawPngMapIcon(ctx, iconPath("shop"), x, y, iconSize);
-  }
-  if (isTransportCategory(place)) {
-    const transportType = getTransportType(place);
-    if (transportType === "underground") {
-      drawUndergroundRoundel(ctx, x, y, iconSize);
-      return false;
-    }
-    if (transportType === "national_rail") {
-      drawNationalRailLogo(ctx, x, y, iconSize);
-      return false;
-    }
-    if (transportType === "parking") {
-      return drawPngMapIcon(ctx, iconPath("landmark-parking"), x, y, iconSize);
-    }
-    return drawPngMapIcon(ctx, iconPath("bus"), x, y, iconSize);
-  }
-  const iconSlug = placeIconSlug(place);
-  if (iconSlug) {
-    return drawPngMapIcon(ctx, iconPath(iconSlug), x, y, iconSize);
-  }
-  return drawEmojiMapPin(ctx, landmarkEmoji(place), x, y, iconSize);
+  if (iconSlug) return drawPngMapIcon(ctx, iconPath(iconSlug), x, y, iconSize, motion);
+  return drawEmojiMapPin(ctx, landmarkTypeEmoji(place), x, y, iconSize);
 }
 
 // The cone's outer radius in device pixels: the walking-scale metres, or on a town's map at least TOWN_RADAR_MIN_RADIUS_CSS_PX.
@@ -8679,35 +8627,7 @@ function drawSelectedOverlay(ctx, toScreen) {
     // The pin itself hops on arrival (js/arrival.js); the ripple stays on the ground.
     const pinY = point.y - (typeof arrivalPinLiftFor === "function" ? arrivalPinLiftFor(selectedPlace) * dpr : 0);
 
-    const iconSlug = placeIconSlug(selectedPlace);
-
-    if (drawPaintedPin(ctx, selectedPlace, point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale)) {
-      // Its own painting.
-    } else if (iconSlug) {
-      // Generic landmark with PNG icon
-      drawDestinationIcon(ctx, iconPath(iconSlug), point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
-    } else if (isPubCategory(selectedPlace)) {
-      drawDestinationIcon(ctx, iconPath("beer"), point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
-    } else if (isCafeCategory(selectedPlace)) {
-      drawDestinationIcon(ctx, iconPath("cafe"), point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
-    } else if (isShopCategory(selectedPlace)) {
-      drawDestinationIcon(ctx, iconPath("shop"), point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
-    } else if (isTransportCategory(selectedPlace)) {
-      const transportType = getTransportType(selectedPlace);
-      if (transportType === "underground") {
-        drawUndergroundRoundel(ctx, point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, motion);
-      } else if (transportType === "national_rail") {
-        drawNationalRailLogo(ctx, point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, motion);
-      } else if (transportType === "parking") {
-        drawDestinationIcon(ctx, iconPath("landmark-parking"), point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
-      } else {
-        drawDestinationIcon(ctx, iconPath("bus"), point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
-      }
-    } else {
-      // No artwork for this one: the same pointer, with the glyph inside it.
-      drawEmojiMapPin(ctx, landmarkEmoji(selectedPlace), point.x, pinY,
-        MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
-    }
+    drawLandmarkIcon(ctx, selectedPlace, point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, motion);
     if (typeof drawArrivalPulse === "function") drawArrivalPulse(ctx, point, selectedPlace);
   }
   ctx.restore();

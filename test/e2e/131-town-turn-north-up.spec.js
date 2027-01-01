@@ -12,6 +12,8 @@ const HEADING = 130;
 async function openFacing(page, path, { pitch = 0, motion = "no-preference" } = {}) {
   await page.emulateMedia({ reducedMotion: /** @type {any} */ (motion) });
   await skipOnboarding(page);
+  // A geometry comparison of the previous tilted camera explicitly chooses Always.
+  await page.addInitScript(() => { if (localStorage.getItem("ff-3d-off-v1") === null) localStorage.setItem("ff-3d-off-v1", "0"); });
   await page.addInitScript(({ alpha, beta }) => {
     if (window.top !== window) return;
     window.__alpha = alpha;

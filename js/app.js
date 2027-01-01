@@ -515,7 +515,7 @@ const state = {
   // a phone that was actually carried somewhere from one that was simply put down --
   // see hasMovedSinceBackgrounding().
   backgroundedUserLocation: null,
-  tiltBetaSensor: 0, // the phone's own pitch (deadbanded); tiltBetaTarget follows it while the 3D view switch is on and is held at 0 while off
+  tiltBetaSensor: 0, // the phone's own pitch (deadbanded); tiltBetaTarget follows it in Auto and Always; Off holds it at zero
   tiltBetaTarget: 0,
   tiltBetaSmoothed: 0,
   tiltTuning: {}, // developer `?tilt=` overrides of the tilt constants, read once at boot; empty (shipped values) otherwise
@@ -6234,15 +6234,14 @@ function nearestEntryKey({ type, item }) {
 function nearestEntryTileHtml(entry, { index = 0, hideTypeLabel = false, href = "", cues = true } = {}) {
   const townTree = entry.type === "town-tree" ? entry.item : null;
   const name = nearestEntryName(entry);
-  // A place takes its icon from landmarkEmoji (placeIconSlug), the same
-  // resolver the map pin uses, so the two always agree. Only the types with
-  // no per-place artwork -- cows, trails, water -- are drawn from the kind.
+  // Nearby rows (including Places close by) use the map pointer’s category.
+  // The individual painting stays on the selected place header.
   const emoji = townTree
     ? appIconHtml(townTreeIconSlug(townTree.commonName, townTree.latinName), "app-icon tree-species-icon")
     : entry.type === "tree"
     ? (treeSpeciesIconHtml(entry.item.commonName, entry.item.latinName) || filterKindEmoji(entry.kind))
     : entry.type === "landmark"
-      ? landmarkEmoji(entry.item)
+      ? (appIconHtml(placePointerIconSlug(entry.item)) || landmarkTypeEmoji(entry.item) || appIconHtml("pin"))
       : (filterKindEmoji(entry.kind) || landmarkEmoji(entry.item));
   const key = nearestEntryKey(entry);
   const walkInfo = nearestWalkInfoHtml(entry.metres);
@@ -7045,12 +7044,9 @@ function outsideSearchAreaHtml(entries) {
   return `<div class="nearby-outside-area"><p class="empty">No ${escapeHtml(noun)} found nearby. ${escapeHtml(where)}</p>${button}</div>`;
 }
 
-// The icon the Nearby list, search results and cluster detail show for a
-// place. placeIconSlug() is the same resolver the map pins use, so a place
-// reads identically wherever it appears -- it used to consult the filter
-// buckets before the tag rules and could disagree with its own pin, listing
-// an archaeological site under the generic castle while the map drew the
-// amphora.
+// The icon used in Search and the selected place's heading (not Nearby rows). Its own painting
+// wins here, while the map pointer consistently uses its category (the same placeIconSlug
+// resolver used for the fallback, including the specific archaeological/site glyphs).
 function landmarkEmoji(place) {
   const slug = placeIconSlug(place);
   if (slug) return placePaintingHtml(place, iconPath(slug)) || appIconHtml(slug);
@@ -8258,7 +8254,7 @@ function ensureLocationWatch() {
 
 function selectedCompassTarget() {
   if (!state.selected) return null;
-  if (state.selected.type === "tree" || state.selected.type === "town-tree" || state.selected.type === "landmark" || state.selected.type === "cow" || state.selected.type === "path" || state.selected.type === "water" || state.selected.type === "environment") return state.selected.item;
+  if (state.selected.type === "tree" || state.selected.type === "town-tree" || state.selected.type === "addedtree" || state.selected.type === "landmark" || state.selected.type === "cow" || state.selected.type === "path" || state.selected.type === "water" || state.selected.type === "environment") return state.selected.item;
   // A walk stop the reader chose to be navigated to (opened on a stop): the in-app walking route from
   // their position to it, drawn and framed like a place's. Cached on the selection, so the route memo keys on one object.
   if (state.selected.type === "walk") {
@@ -9014,6 +9010,8 @@ function headingUpFitMarginPx(focusRect) {
 // js/renderer.js), plus a little air.
 const SELECTED_PIN_TOP_ROOM_CSS_PX = 58;
 const SELECTED_PIN_HEIGHT_CSS_PX = 50;
+// Keep at least the six CSS pixels of clearance required for the settled selected pin.
+const SELECTED_PIN_MIN_CLEARANCE_CSS_PX = 6;
 // And the room beside its point: half the head's width (26px at full size) and the same little air. The plain margin
 // comes from the map's short side and is barely half a pin above the open sheet.
 const SELECTED_PIN_SIDE_ROOM_CSS_PX = 34;
@@ -9122,7 +9120,10 @@ function selectedWalkCutOffAt({ x, y }, scale, focusRect) {
     const side = selectedFitSideRoomPx(focusRect) * 0.95;
     return x + extent.minX < focusRect.x + side || x + extent.maxX > focusRect.x + focusRect.width - side;
   }
-  const head = selectedFitTopRoomPx(focusRect) - (SELECTED_PIN_TOP_ROOM_CSS_PX - SELECTED_PIN_HEIGHT_CSS_PX) * pixelRatio();
+  // Release a held vertical anchor before it uses up the safety clearance above the pin.
+  // The fitted anchor has 8px of air; spending all 8 on the hold left a settled pin 5px below the notch.
+  const head = selectedFitTopRoomPx(focusRect)
+    - (SELECTED_PIN_TOP_ROOM_CSS_PX - SELECTED_PIN_HEIGHT_CSS_PX - SELECTED_PIN_MIN_CLEARANCE_CSS_PX) * pixelRatio();
   return y + extent.minY < focusRect.y + head || y + extent.maxY > focusRect.y + focusRect.height - margin / 2;
 }
 

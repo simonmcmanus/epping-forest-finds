@@ -303,3 +303,20 @@ test('workflow resolves one ref, uses only pinned SHA checkouts and keeps render
   assert.match(yaml, /Fail if any test had a non-screenshot failure\n        if: needs\.render\.result != 'success'/);
   assert.match(yaml, /--update-snapshots=changed --workers=1/);
 });
+
+test('only a newer automatic main snapshot render cancels an in-progress automatic render', () => {
+  const yaml = fs.readFileSync(WORKFLOW, 'utf8');
+  const concurrency = yaml.match(/^concurrency:\n([\s\S]*?)(?=\n\S)/m)?.[1];
+  assert.ok(concurrency, 'workflow concurrency is explicit');
+  assert.match(concurrency, /group: snapshot-baselines-\$\{\{ github\.event_name == 'push' && 'automatic-main' \|\| format\('manual-\{0\}', github\.event\.inputs\.branch \|\| 'main'\) \}\}/);
+  assert.match(concurrency, /cancel-in-progress: \$\{\{ github\.event_name == 'push' \}\}/);
+  // A normal main source push still runs a full latest-main render. Cache-only and baseline-only
+  // bot pushes retain their exclusions, so they cannot cancel the automatic render.
+  assert.match(yaml, /push:\n    branches: \[main\][\s\S]*?paths-ignore:\n      - js\/app-cache-version\.js\n      - js\/data-cache-version\.js\n      - test\/e2e\/__screenshots__\/\*\*/);
+  assert.match(yaml, /workflow_dispatch:\n    inputs:\n      branch:/);
+  assert.match(yaml, /matrix:\n        project: \[mobile, desktop\]\n        shard: \[1, 2, 3, 4\]/);
+  assert.match(yaml, /if: \$\{\{ !cancelled\(\) && needs\.resolve\.result == 'success' && needs\.render\.result != 'skipped' \}\}/);
+  // Manual and automatic writers still validate the same pinned source and CAS before publication.
+  assert.match(runScript('Verify target still matches the render'), /Stale snapshot render/);
+  assert.match(runScript('Push updated baselines'), /--force-with-lease/);
+});
