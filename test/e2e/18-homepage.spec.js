@@ -388,13 +388,6 @@ test.describe("the marketing homepage", () => {
     } finally { await context.close(); }
   });
 
-  test("snapshot: homepage hero with access links", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/");
-    await expect(page.locator(".site-head").getByRole("link", { name: "The Ledger" })).toBeVisible();
-    await expect.poll(() => page.locator(".story-still img").evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
-    await expect(page).toHaveScreenshot("homepage-hero-access-links.png");
-  });
 
   test("the privacy page says what Google is used for, including the watch relay and map links", async ({ page }) => {
     await page.goto("/terms.html");

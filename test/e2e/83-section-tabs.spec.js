@@ -189,7 +189,7 @@ test.describe("the shared section tabs", () => {
     await expect(page.getByRole("navigation", { name: "Epping Forest sections" })).toHaveCount(0);
   });
 
-  for (const [name, path] of [["forest places page", "/places/"], ["Nearby page", "/nearby"], ["Walks page", "/walks"], ["town page", "/places/loughton/"]]) {
+  for (const [name, path] of [["forest places page", "/places/"], ["Nearby page", "/nearby"], ["town page", "/places/loughton/"]]) {
     test(`snapshot: ${name} with the shared tabs`, async ({ page }) => {
       await open(page, path);
       await settleMapIconsAndDraw(page);

@@ -6441,6 +6441,7 @@ test.describe("the homepage story", () => {
       await page.mouse.move(1, 1);
       await expect(tab(page, name)).toHaveAttribute("aria-pressed", "true");
       await picturesIn(stop(page, name));
+      if (name === "cows") await picturesIn(page.locator(".stop-turns.here"));
       await expect(page).toHaveScreenshot(`homepage-story-line-${name === "cows" ? "loughton" : name}-${colorScheme}.png`, { caret: "hide" });
     });
   }
@@ -7196,6 +7197,10 @@ test.describe("the homepage story", () => {
     await scrollFallback(page, name);
     await picturesIn(page.locator(".story-still"));
     await picturesIn(stop(page, name));
+    if (name === "start") {
+      await expect(page.locator(".site-head").getByRole("link", { name: "The Ledger" })).toBeVisible();
+      await expect.poll(() => page.locator(".story-still img").evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+    }
     await expect(page).toHaveScreenshot(file, { caret: "hide" });
   };
   async function scrollFallback(page, name) {
@@ -7252,7 +7257,7 @@ test.describe("the homepage story", () => {
     });
   }
   // The cards that stops share with the forest up. With reduced motion, as the suite has it, nothing moves.
-  for (const [what, name, colorScheme] of [["finds", "food", "light"], ["finds", "food", "dark"], ["towns", "cows", "light"]]) {
+  for (const [what, name, colorScheme] of [["finds", "food", "light"], ["finds", "food", "dark"]]) {
     test(`snapshot: homepage story, the ${what} card with its tabs, ${colorScheme} colour scheme`, async ({ page }) => {
       await page.emulateMedia({ colorScheme });
       await withForest(page);
