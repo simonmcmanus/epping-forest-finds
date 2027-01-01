@@ -306,8 +306,7 @@ test.describe("Map pins", () => {
   });
 });
 
-// A place that is one of the painted landmarks of the 3D Places map has that painting as its icon: on its tile, on its own page and
-// on the face of its pin.
+// A painted place retains its detail painting while its Nearby tile and map pointer share the category icon.
 test.describe("Painted places", () => {
   test.use({ geolocation: { latitude: 51.6515, longitude: 0.0625, accuracy: 10 }, permissions: ["geolocation"] });
   const PAINTED = "data/icons/places/church-loughton.webp";
@@ -355,35 +354,36 @@ test.describe("Painted places", () => {
     box: [img.getBoundingClientRect().width, img.getBoundingClientRect().height],
   }));
 
-  test("a church with a painting has it on its tile, its page and its pin, and one without keeps the church", async ({ page }) => {
+  test("a church with a painting has a category tile and pin, but its own artwork in the detail header", async ({ page }) => {
     const { painted, plain } = await openChurches(page);
     const tile = painted.locator(".nearest-icon img");
-    await expect.poll(() => shown(tile), "nothing is left behind it").toMatchObject({ src: PAINTED, there: true, behind: "none" });
+    await expect.poll(() => shown(tile), "the Nearby tile uses the category").toMatchObject({ src: GENERAL, there: true, behind: "none" });
     const other = plain.locator(".nearest-icon img");
     await expect.poll(() => shown(other)).toMatchObject({ src: GENERAL, there: true });
     expect((await shown(tile)).box, "in the same box").toEqual((await shown(other)).box);
     // The filter is for all churches.
     await expect(page.locator(".rail-chip", { hasText: "Churches" }).locator("img.app-icon")).toHaveAttribute("src", GENERAL);
 
-    await expect.poll(await pinsCloseToChurch(page), "its own pin has it").toContain(PAINTED);
+    await expect.poll(await pinsCloseToChurch(page), "its own pin has the church category").toEqual([GENERAL]);
 
     await painted.click();
     await expect(page.locator("#inspectorTitle")).toHaveText("St John the Baptist");
     await expect.poll(() => shown(page.locator("#inspectorTitleEmoji img"))).toMatchObject({ src: PAINTED, there: true, behind: "none" });
     await page.evaluate(() => window.__drawn.clear());
-    await expect.poll(() => page.evaluate(() => { requestDraw(); return [...window.__drawn].filter((src) => /church/.test(src)); }), "the pin of the place that is open").toEqual([PAINTED]);
+    await expect.poll(() => page.evaluate(() => { requestDraw(); return [...window.__drawn].filter((src) => /church/.test(src)); }), "the pin of the place that is open keeps the category").toEqual([GENERAL]);
   });
 
   test("the church stands in for a painting that does not come", async ({ page }) => {
     let asked = 0;
-    await page.route("**/data/icons/places/**", (route) => { asked += 1; return route.abort("failed"); });
+    await page.route("**/data/icons/places/church-loughton.webp*", (route) => { asked += 1; return route.abort("failed"); });
     const { painted } = await openChurches(page);
     await expect.poll(() => shown(painted.locator(".nearest-icon img"))).toMatchObject({ src: GENERAL, there: true });
-    expect(asked, "it was asked for").toBeGreaterThan(0);
+    expect(asked, "Nearby never requests the detail painting").toBe(0);
     await expect.poll(await pinsCloseToChurch(page)).toEqual([GENERAL]);
     await painted.click();
     await expect(page.locator("#inspectorTitle")).toHaveText("St John the Baptist");
     await expect.poll(() => shown(page.locator("#inspectorTitleEmoji img"))).toMatchObject({ src: GENERAL, there: true });
+    expect(asked, "the selected detail requested its own painting").toBeGreaterThan(0);
   });
 
   test("the church is in the box while its painting is on its way", async ({ page }) => {
@@ -391,7 +391,11 @@ test.describe("Painted places", () => {
     const arrived = new Promise((resolve) => { arrive = resolve; });
     await page.route("**/data/icons/places/church-loughton.webp*", async (route) => { await arrived; await route.continue(); });
     const { painted } = await openChurches(page);
-    const tile = painted.locator(".nearest-icon img");
+    await expect(painted.locator(".nearest-icon img")).toHaveAttribute("src", GENERAL);
+    await painted.click();
+    await expect(page.locator("#inspectorTitle")).toHaveText("St John the Baptist");
+    const tile = page.locator("#inspectorTitleEmoji img");
+    await expect(tile).toHaveAttribute("src", PAINTED);
     const before = await shown(tile);
     expect(before.there).toBe(false);
     expect(before.behind).toContain(GENERAL);

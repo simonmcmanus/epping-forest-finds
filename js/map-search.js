@@ -848,6 +848,7 @@ function openSearchResult(type, key) {
   state.selected = { type, item };
   // Update the URL before rendering, so the selected place and browser history stay in sync.
   syncHashFromSelection();
+  prepareTappedPlaceNavigation();
   route.show(item);
   startCompassNavigation();
   if (state.userLocation) {
@@ -857,6 +858,5 @@ function openSearchResult(type, key) {
     if (point) fitToPoints([point], false, { animate: true, focusVisibleArea: true, deliberate: true, assumeInspectorOpen: true });
   }
   trackSelectionClick(type, item, "search");
-  walkToTappedTree();
   requestDraw();
 }

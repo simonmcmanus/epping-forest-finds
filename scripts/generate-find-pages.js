@@ -221,11 +221,10 @@ function nearestItemCardHtml(href, iconHtml, name, metres, options = {}) {
   return staticNearestTileHtml(SHARED_RULES, href, iconHtml, name, metres, { origin: DEFAULT_LOCATION, ...options });
 }
 
-/** The icon of a place's card: its own painting if it has one, as in the app's list ("Painted places" in spec/spec-icons.md), or its kind's icon. */
-function placeCardIconHtml(rules, { id, slug, key }) {
-  const icon = rules.filterKindEmoji(key);
-  const [, kindIcon] = icon.match(/src="([^"]+)"/) || [];
-  return (kindIcon && rules.placePaintingHtml({ id, findSlug: slug }, kindIcon, { meanwhile: false })) || icon;
+/** Nearby cards use the same category art before and after JS boots. Town rows have
+ * the complete place record, so keep its more specific shared pointer category. */
+function placeCardIconHtml(rules, { key, place }) {
+  return (place && rules.appIconHtml(rules.placePointerIconSlug(place))) || rules.filterKindEmoji(key);
 }
 
 function nearestListHtml(cards) {
@@ -884,7 +883,7 @@ function renderTownCategoryPage(appHtml, context) {
     const business = businessesById.get(place.id) || (place.aliasIds || []).map((id) => businessesById.get(id)).find(Boolean);
     return nearestItemCardHtml(
       business && business.slug ? entryPagePath(business) : "",
-      placeCardIconHtml(rules, { id: place.id, slug: business?.slug, key: rules.placeLabelFilterKey(place) }),
+      placeCardIconHtml(rules, { place, key: rules.placeLabelFilterKey(place) }),
       townPlaceName(place),
       metres,
       {

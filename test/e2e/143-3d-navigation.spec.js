@@ -3,7 +3,7 @@
 // town shows the way. The journeys use a stand-in engine where it is what the app asks of it that counts, and the real one for
 // what the reader sees. Headless Chromium draws in software, so these set window.__placesMap3dForce.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, waitForUiToSettle, waitForFrames, settleMapIconsAndDraw, steadyConnection } = require("./helpers");
+const { skipOnboarding, mockCowApi, waitForUiToSettle, waitForFrames, settleMapIconsAndDraw, steadyConnection, tapCanvasPoint } = require("./helpers");
 const FAKE_ENGINE = require("./fixtures/fake-places-map");
 
 const ENGINE = /\/js\/places-map-3d\.js/;
@@ -29,7 +29,13 @@ const toggle = (page) => page.getByRole("checkbox", { name: /3D navigation/ });
 const mode = (page) => page.evaluate(() => placesMap3d.mode);
 const goTo = (page, path) => page.evaluate((href) => navigateInApp(href), path);
 
-async function open(page, path, { engine = "fake", on = true, hold = false, community = true, drawn = false, unseen = false, arrival = null } = {}) {
+async function open(page, path, { engine = "fake", on = true, hold = false, community = true, drawn = false, unseen = false, arrival = null, view = "always" } = {}) {
+  // The existing manual-navigation journeys start from an explicitly chosen static 3D look.
+  // Fresh Auto and actual one-tap navigation are exercised separately below.
+  if (view === "always") await page.addInitScript(() => {
+    if (!sessionStorage.getItem("test-3d-choice") && localStorage.getItem("ff-3d-off-v1") === null) localStorage.setItem("ff-3d-off-v1", "0");
+    sessionStorage.setItem("test-3d-choice", "1");
+  });
   await skipOnboarding(page);
   await mockCowApi(page);
   await page.route("**/api/features*", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community }) }));
@@ -150,15 +156,170 @@ const painted = async (page, { led = true } = {}) => {
 const bearingUp = (page) => page.evaluate(() => Math.round((360 - navigationMapRotationDegrees()) % 360 + 360) % 360);
 const camera = (page) => page.evaluate(() => ({ ...state.viewport }));
 
+test.describe("Location tap directions", () => {
+  test.beforeEach(async ({ page }) => {
+    // The selection and route tests have no dependency on live departure calls.
+    await page.route("**/.netlify/functions/transport-departures?**", (route) => route.fulfill({ json: { departures: [] } }));
+  });
+  async function assertPubPointer(page) {
+    // Observe the actual overlay paint, for precisely this landmark. The page's own image stays in
+    // the heading, distinct from the beer glyph drawn in the pointer on either renderer.
+    const sources = () => page.evaluate((href) => {
+      const found = [];
+      const landmark = drawLandmarkIcon, image = drawPngMapIcon, read = getMapImage;
+      let pub = false;
+      window.drawLandmarkIcon = function (ctx, place, ...args) { const before = pub; pub = placePagePath(place) === href; try { return landmark(ctx, place, ...args); } finally { pub = before; } };
+      window.drawPngMapIcon = function (ctx, src, ...args) { if (pub) found.push(src); return image(ctx, src, ...args); };
+      window.getMapImage = function (src) { if (pub && src.includes("/places/")) found.push(src); return read(src); };
+      try { drawOverlay(); } finally { window.drawLandmarkIcon = landmark; window.drawPngMapIcon = image; window.getMapImage = read; }
+      return [...new Set(found)];
+    }, PUB.page);
+    await expect.poll(sources, { message: "actual pub pointer uses beer, never its individual building painting" }).toEqual(["data/icons/beer.png"]);
+    await expect(page.locator("#inspectorTitleEmoji img").first()).toHaveAttribute("src", /data\/icons\/places\/pub-plume-of-feathers\.webp/);
+  }
+  async function assertPicked(page, depth, in3d) {
+    await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
+    await expect(page).toHaveURL(new RegExp(PUB.page));
+    await expect.poll(() => page.evaluate(() => ({ depth: navDepth(), walking: history.state?.ffWalk, key: nav3d.key, automatic: nav3d.automatic }))).toEqual({ depth: depth + 1, walking: true, key: in3d ? await page.evaluate(() => nav3dKeyOf()) : "", automatic: in3d });
+    await routed(page);
+    if (in3d) await navigating3d(page);
+    else await isFlat(page);
+    await expect(page.getByRole("button", { name: /^Start walking there, / })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Recentre directions, / })).toBeVisible();
+  }
+  for (const view of ["auto", "always"]) {
+    test(`${view}: tapping a 3D town location starts directions and Back is one step`, async ({ page }) => {
+      await open(page, "/places/loughton/nearby/", { view, on: null });
+      await expect(stage(page)).toHaveAttribute("data-mode", "town");
+      await page.waitForFunction(() => canGuideToPlaces());
+      const depth = await page.evaluate(() => navDepth());
+      // A real renderer supplies this event after hit testing the building. This stand-in
+      // exercises that same host entry point (the fake canvas has no real buildings).
+      await page.evaluate((link) => window.__fake3d.host.onOpen({ kind: "place", slug: "loughton", link }), PUB.page);
+      await assertPicked(page, depth, view === "always");
+      await page.goBack();
+      await expect(page).toHaveURL(/\/places\/loughton\/nearby\/$/);
+      await expect(stage(page)).toHaveAttribute("data-mode", "town");
+      expect(await page.evaluate(() => nav3d.key)).toBe("");
+      await page.goForward();
+      await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
+      await isFlat(page);
+      expect(await page.evaluate(() => nav3d.key)).toBe("");
+    });
+  }
+  test("Auto: tapping Nearby's place row starts 2D directions with phone-driven perspective immediately", async ({ page }) => {
+    await open(page, "/nearby?show=pubs", { view: "auto", on: null });
+    await page.waitForFunction(() => canGuideToPlaces());
+    const depth = await page.evaluate(() => navDepth());
+    await page.locator('#inspectorBody [data-overview-type="landmark"]').filter({ hasText: PUB.name }).first().click();
+    await assertPicked(page, depth, false);
+    // The ordinary canvas can still be tilted, independently of the full textured renderer.
+    const lift = (beta) => page.evaluate((b) => {
+      window.dispatchEvent(Object.assign(new Event("deviceorientation"), { alpha: null, beta: b, gamma: 0 }));
+    }, beta);
+    await lift(55);
+    await expect.poll(() => page.evaluate(() => state.renderedTiltRotateXDeg)).toBeGreaterThan(55);
+    await isFlat(page);
+    await routed(page);
+    expect(await page.evaluate(() => [nav3d.key, navDepth(), Boolean(history.state?.ffWalk)])).toEqual(["", depth + 1, true]);
+    await lift(0);
+    await expect.poll(() => page.evaluate(() => state.renderedTiltRotateXDeg)).toBe(0);
+    await isFlat(page);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/nearby(?:\?|$)/);
+    await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
+  });
+  test("a deliberate Settings change applies to the same active route when returning, without another history step", async ({ page }, testInfo) => {
+    await open(page, "/nearby?show=pubs", { view: "auto", on: null });
+    await page.waitForFunction(() => canGuideToPlaces());
+    const depth = await page.evaluate(() => navDepth());
+    const row = page.locator('#inspectorBody [data-overview-type="landmark"]').filter({ hasText: PUB.name }).first();
+    await expect(row.locator(".nearest-icon img")).toHaveAttribute("src", "data/icons/beer.png");
+    await expect(row.locator(".nearest-icon img")).toHaveAttribute("alt", "");
+    await expect(row).toContainText(PUB.name);
+    await row.click();
+    await assertPicked(page, depth, false);
+    await assertPubPointer(page);
+    if (process.env.FF_NAV_PREVIEW) await page.screenshot({ path: testInfo.outputPath("auto-navigation.png") });
+    await page.locator("#settingsToggle").click();
+    await page.locator('input[name="settingsMap3d"][value="always"]').check();
+    await page.goBack();
+    await assertPicked(page, depth, true);
+    await assertPubPointer(page);
+    await page.locator("#settingsToggle").click();
+    await page.locator('input[name="settingsMap3d"][value="auto"]').check();
+    await page.goBack();
+    await assertPicked(page, depth, false);
+    // History traversal away and back is no new permission or request to resume 3D.
+    await page.goBack();
+    await page.goForward();
+    await isFlat(page);
+    expect(await page.evaluate(() => nav3d.key)).toBe("");
+  });
+  test("Always with 3D navigation disabled: tapping a Search result starts flat directions", async ({ page }) => {
+    await open(page, "/nearby/search", { view: "always", on: false });
+    await page.waitForFunction(() => canGuideToPlaces());
+    await page.locator("#mapSearchInput").fill(PUB.name);
+    const depth = await page.evaluate(() => navDepth());
+    await page.locator('#inspectorBody [data-search-type="landmark"]').filter({ hasText: PUB.name }).first().click();
+    await assertPicked(page, depth, false);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/nearby\/search/);
+  });
+  test("Always: tapping a flat map pin starts 3D navigation", async ({ page }) => {
+    await open(page, "/nearby?show=pubs", { view: "always", on: null });
+    await page.waitForFunction(() => canGuideToPlaces());
+    await waitForUiToSettle(page);
+    // Find the actual hit-tested marker, not a synthetic call to the selection handler.
+    const pin = await page.evaluate((pagePath) => {
+      const item = state.landmarks.find((p) => placePagePath(p) === pagePath);
+      if (!item) return null;
+      stopViewportAnimation();
+      fitToPoints([item.point], false, { animate: false, focusVisibleArea: true });
+      draw();
+      const size = MAP_PNG_ICON_SIZE * pixelRatio() * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED;
+      const marker = buildMapMarkers(activeIconLookup(), worldToScreen).find((mark) => mark.items.length === 1 && mark.items[0] === item);
+      if (!marker) return null;
+      const pt = { x: marker.screenPt.x, y: marker.screenPt.y - size * 0.416 };
+      return findHit(pt, screenToWorld(pt.x, pt.y))?.item === item ? pt : null;
+    }, PUB.page);
+    expect(pin, "actual unclustered pub marker is hit-testable").not.toBeNull();
+    const depth = await page.evaluate(() => navDepth());
+    await tapCanvasPoint(page, pin);
+    await assertPicked(page, depth, true);
+  });
+  test("a location tapped without a fix shows details and does not ask for location", async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-location-v1", "denied");
+      const query = navigator.permissions.query.bind(navigator.permissions);
+      navigator.permissions.query = (what) => what?.name === "geolocation" ? Promise.resolve({ state: "denied", onchange: null }) : query(what);
+      window.__positionAsks = 0;
+      navigator.geolocation.getCurrentPosition = () => { window.__positionAsks += 1; };
+      navigator.geolocation.watchPosition = () => { window.__positionAsks += 1; return 1; };
+    });
+    await open(page, "/places/loughton/", { view: "auto", on: null });
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    const before = await page.evaluate(() => window.__positionAsks);
+    await page.evaluate((link) => window.__fake3d.host.onOpen({ kind: "place", slug: "loughton", link }), PUB.page);
+    await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
+    await isFlat(page);
+    await page.evaluate(() => window.dispatchEvent(Object.assign(new Event("deviceorientation"), { alpha: null, beta: 55, gamma: 0 })));
+    await expect.poll(() => page.evaluate(() => state.tiltBetaSensor)).toBe(55);
+    // A pitch reading alone, without a position, cannot tilt the 2D camera.
+    expect(await page.evaluate(() => [hasRealLocation(), tiltActive(), state.renderedTiltRotateXDeg, Boolean(history.state?.ffWalk), nav3d.key, window.__positionAsks])).toEqual([false, false, 0, false, "", before]);
+    await expect(page.getByRole("button", { name: /Use my location/ })).toBeVisible();
+  });
+});
+
 test.describe("3D navigation", () => {
   test("is on under 3D view for everyone who never touched it, goes with 3D view, and stays off once switched off @desktop", async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(window, "__FF_DEV_TOOLS_ALLOWED__", { value: false, writable: false }));
-    await open(page, "/settings", { on: null, community: false });
+    await open(page, "/settings", { on: null, community: false, view: "auto" });
     await expect(toggle(page)).toBeChecked();
     await expect(page.locator("#settingsNav3dRow")).not.toContainText("Beta");
-    await page.getByRole("checkbox", { name: /3D view/ }).click();
+    await page.locator('input[name="settingsMap3d"][value="off"]').check();
     await expect(toggle(page)).toBeHidden();
-    await page.getByRole("checkbox", { name: /3D view/ }).click();
+    await page.locator('input[name="settingsMap3d"][value="auto"]').check();
     await toggle(page).click();
     await page.reload();
     await loaded(page);
