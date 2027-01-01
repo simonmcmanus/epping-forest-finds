@@ -378,7 +378,7 @@ test("3D preference Auto is default, legacy explicit choices survive, and Auto r
     assert.equal(c.map3dPreferenceAlways(), expected === "always");
     c.setMap3dPreferenceMode("always"); assert.equal(memory.get("ff-3d-off-v1"), "0"); assert.equal(c.state.tiltBetaTarget, 55);
     c.setMap3dPreferenceMode("off"); assert.equal(memory.get("ff-3d-off-v1"), "1"); assert.equal(c.state.tiltBetaTarget, 0);
-    c.setMap3dPreferenceMode("auto"); assert.equal(memory.has("ff-3d-off-v1"), false); assert.equal(c.state.tiltBetaTarget, 0);
+    c.setMap3dPreferenceMode("auto"); assert.equal(memory.has("ff-3d-off-v1"), false); assert.equal(c.state.tiltBetaTarget, 55);
     assert.equal(c.map3dPreferenceOn(), true); assert.equal(c.map3dPreferenceAlways(), false);
   }
 });

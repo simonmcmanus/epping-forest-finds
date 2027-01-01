@@ -2210,7 +2210,24 @@ test.describe("The 3D Places map by day and at night", () => {
   test("at night a building stands out a little from what is round it, with two thirds of its daylight, and the ground at its foot is no lighter than anywhere", async ({ page }) => {
     const { spots, land, ppu } = await forest(page);
     expect(spots.length).toBeGreaterThan(9);
-    const body = spots.map(({ at, top }) => { const high = at[1] - top[1]; return [at[0] - high * 0.2, at[1] - high * 0.6, high * 0.4, high * 0.52]; });
+    const scale = await page.evaluate(() => Math.round(innerWidth * devicePixelRatio) / innerWidth);
+    const bodySamples = spots.map((spot) => {
+      const { at, top } = spot, high = at[1] - top[1];
+      return { spot, box: [at[0] - high * 0.2, at[1] - high * 0.6, high * 0.4, high * 0.52] };
+    }).filter(({ spot, box }) => {
+      const [width, height] = box.slice(2).map((v) => Math.round(v * scale));
+      if (width > 0 && height > 0) return true;
+      // Loughton station is deliberately tiny in the forest overview; a subpixel body has
+      // no wall colour to sample. Keep its ground sample and include its body at any size
+      // where it really has pixels. Any other collapsed landmark is a regression.
+      expect(spot.id, `unmeasurable body region for ${spot.id}: ${width} × ${height} device pixels`).toBe("station-loughton");
+      expect(box[2]).toBeGreaterThan(0);
+      expect(box[3]).toBeGreaterThan(0);
+      test.info().annotations.push({ type: "subpixel body", description: `${spot.id}: ${width} × ${height} device pixels; ground still sampled` });
+      return false;
+    });
+    expect(bodySamples.length).toBeGreaterThan(9);
+    const body = bodySamples.map(({ box }) => box);
     // One map unit in front of each, and eight to either side, where that is on the land and clear of the other buildings.
     const ground = ([x, y]) => [x - ppu, y - ppu * 0.4, ppu * 2, ppu * 0.8];
     const foot = spots.map(({ at }) => [at[0], at[1] + ppu]);
@@ -2218,11 +2235,16 @@ test.describe("The 3D Places map by day and at night", () => {
     const away = spots.flatMap(({ at }) => [-8, 8].map((far) => [at[0] + far * ppu, at[1] + ppu])).filter(clear);
     expect(away.length).toBeGreaterThan(5);
     const seen = await dayAndNight(page, [...body, ...foot.map(ground), ...away.map(ground)]);
-    const [buildings, feet, others] = [seen.slice(0, spots.length), seen.slice(spots.length, spots.length * 2), seen.slice(spots.length * 2)];
+    const split = bodySamples.length, footEnd = split + spots.length;
+    const [buildings, feet, others] = [seen.slice(0, split), seen.slice(split, footEnd), seen.slice(footEnd)];
+    expect(buildings.length).toBe(bodySamples.length);
+    expect(feet.length).toBe(spots.length);
+    expect(others.length).toBe(away.length);
+    test.info().annotations.push({ type: "measured regions", description: `${buildings.length} building bodies, ${feet.length} feet, ${others.length} background regions` });
     expect(kept(buildings)).toBeGreaterThan(0.6);
     expect(kept(buildings)).toBeLessThan(0.74);
-    // Each of them, but for a window with a light in it: Loughton station has a large one.
-    buildings.forEach(({ day, night }, i) => expect(night.walls / day.walls, spots[i].id).toBeLessThan(0.9));
+    // Each measurable building, including Loughton station whenever its body has pixels.
+    buildings.forEach(({ day, night }, i) => expect(night.walls / day.walls, bodySamples[i].spot.id).toBeLessThan(0.9));
     const over = mean(buildings.map(({ night }) => night.much)) / mean(others.map(({ night }) => night.much));
     expect(over).toBeGreaterThan(1.15);
     expect(over).toBeLessThan(1.5);
@@ -5971,11 +5993,25 @@ test.describe("The 3D Places map with a town's trees", () => {
     test(`snapshot: a town's trees on the 3D town, ${theme}`, async ({ page }) => {
       await page.addInitScript((choice) => localStorage.setItem("ff-theme", choice), theme);
       await openReal(page, "/places/loughton/", { drawn: true });
-      await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
-      await goTo(page, `${TREES}?show=trees`);
-      await expect.poll(() => page.evaluate(() => placesMap3d.painted.length)).toBeGreaterThan(3);
+      // Use the real Trees tile (as in the journey above). A synthesized
+      // query-only navigation left Everything selected even though the URL changed.
+      await page.locator('#inspectorBody a[data-town-chip="trees"]').evaluate((tile) => tile.click());
+      await expect(page).toHaveURL(/\/places\/loughton\/nearby\/\?show=trees$/);
+      await expect.poll(() => page.evaluate(() => townCategoryScope()?.filterKeys)).toEqual(["trees"]);
+      await expect(page.locator('#inspectorBody [data-overview-type="tree"]').first()).toBeVisible();
+      await expect(page.locator("#loadingOverlay")).toBeHidden();
+      // A group count alone is also true of the previous Everything frame.
+      // Wait for the real tree-only marker set, including veteran-tree records.
+      await expect.poll(() => page.evaluate(() => {
+        const trees = new Set([...state.trees, ...state.townTrees]);
+        const items = placesMap3d.painted.flatMap((marker) => marker.items);
+        return placesMap3d.painted.length > 3 && items.every((item) => trees.has(item)) && items.some((item) => item.recordNumber);
+      })).toBe(true);
       await page.waitForFunction(() => { const { detailed, moving } = placesMap3d.map.state; return detailed && !moving; });
       await waitForUiToSettle(page);
+      const pins = await pinsOf(page);
+      expectOnTheirPlaces(pins);
+      expect(pins.some((pin) => pin.seen && pin.painted > 200), "tree pins are actually painted in the visible canvas").toBe(true);
       await expect(page).toHaveScreenshot(`places-3d-town-trees${theme === "dark" ? "-dark" : ""}.png`);
     });
   }
@@ -8991,14 +9027,20 @@ test.describe("The way to a real cow on a raised town", () => {
   }
 
   test("the route line and the panel's arrow lead from You to her @desktop", async ({ page, isMobile }) => {
+    // The herd is drawn from High Beach, but this collar's real point is in Loughton.
+    // A deliberate navigation tap follows the collar's point (unlike the static look).
     const errors = await openMoving(page, "/places/high-beach/");
     await expect.poll(async () => {
       for (let i = 0; i < 20; i += 1) await page.clock.fastForward(5);
       return page.evaluate(ready);
     }, { timeout: 30000 }).toBe(true);
+    // A deliberate tap starts directions now. This case exercises the 3D route, so choose
+    // the navigation preference rather than the file's default static-look fixture.
+    await page.evaluate(() => setNav3dPreference(true));
     const [x, y] = await page.evaluate(() => placesMap3d.map.cow("E2E-001"));
     await (isMobile ? page.touchscreen.tap(x, y + 6) : page.mouse.click(x, y + 6));
-    await film(page, atPlace("high-beach"));
+    expect(await page.evaluate(() => nav3dDestination()?.slug)).toBe("loughton");
+    await film(page, atPlace("loughton"), 200); // existing bound for a cross-town place journey
     await rest(page, (at) => !at.moving);
     await settle(page);
     await expectTheWay(page);
@@ -11171,7 +11213,9 @@ test.describe("A town come back to is shown whole @desktop", () => {
     const { whole } = await open(page, context);
     await away["a flat place"](page);
     await page.reload();
-    const ticked = (what) => expect.poll(async () => { await page.clock.fastForward(FRAME); return page.evaluate(what); }, { timeout: 30000 }).toBeTruthy();
+    // The paused clock advances one frame per observation. Poll at a bounded frame-like
+    // cadence, not the default one-second backoff which stalls the simulated transition.
+    const ticked = (what) => expect.poll(async () => { await page.clock.fastForward(FRAME); return page.evaluate(what); }, { timeout: 30000, intervals: [17, 33, 50] }).toBeTruthy();
     await ticked(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false && Boolean(state.selected));
     await back(page);
     await ticked(() => placesMap3d.map?.state.up === "loughton");

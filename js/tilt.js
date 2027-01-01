@@ -28,7 +28,8 @@ function map3dPreferenceMode() {
   return _map3dPreference;
 }
 
-// Availability for the overviews and optional navigation is separate from always-on 3D.
+// Phone-driven 2D perspective, the 3D overviews and optional navigation are available in Auto.
+// The full textured renderer uses Always for individual places and automatic 3D directions.
 function map3dPreferenceOn() { return map3dPreferenceMode() !== "off"; }
 function map3dPreferenceAlways() { return map3dPreferenceMode() === "always"; }
 
@@ -39,7 +40,7 @@ function setMap3dPreferenceMode(mode) {
     if (mode === "auto") localStorage.removeItem(MAP_3D_OFF_KEY);
     else localStorage.setItem(MAP_3D_OFF_KEY, mode === "always" ? "0" : "1");
   } catch {}
-  state.tiltBetaTarget = mode === "always" ? state.tiltBetaSensor : 0;
+  state.tiltBetaTarget = mode !== "off" ? state.tiltBetaSensor : 0;
   // Reduced motion: the map is laid flat (or back) at once, with no pitch ease.
   if (prefersReducedMotion()) {
     state.tiltBetaSmoothed = tiltBetaTargetNow();

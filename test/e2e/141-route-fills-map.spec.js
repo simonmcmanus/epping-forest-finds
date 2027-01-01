@@ -218,10 +218,11 @@ for (const pitch of [0, 55]) {
     test.slow();
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.addInitScript(() => {
-      localStorage.setItem("ff-3d-off-v1", "0"); // compare both pitches in Always
       document.addEventListener("DOMContentLoaded", () => document.documentElement.style.setProperty("--safe-area-inset-top", "47px"));
     });
     await choosePub(page);
+    expect(await page.evaluate(() => map3dPreferenceMode())).toBe("auto");
+    await expect(page.locator("#placesMapStage")).toHaveAttribute("data-mode", "hidden");
     await page.evaluate((beta) => { window.__pitch = beta; }, pitch);
     for (const [stage, offset] of [[0, 0], [1, 60], [2, -60]]) {
       await walkTo(page, context, WALK[stage]);

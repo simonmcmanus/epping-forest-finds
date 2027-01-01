@@ -4,7 +4,7 @@
 // baseline on both projects, so a visible change to any of them shows up as a diff in the PR. The
 // functional behaviour of each screen is covered by its journey spec; these only guard what it looks like.
 const { test, expect } = require("@playwright/test");
-const { useSourcePlaces, expectDimmedPinHeads, setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, openMapSetup, expandCategoryGroup, dragMapFrom } = require("./helpers");
+const { useSourcePlaces, expectDimmedPinHeads, setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, waitForNearbyListStable, openMapSetup, expandCategoryGroup, dragMapFrom } = require("./helpers");
 
 // These specs serve their own fixtures for the place source files, so the loader reads those, not the boot file.
 test.beforeEach(async ({ page }) => { await useSourcePlaces(page); });
@@ -329,9 +329,18 @@ test("snapshot: usage analytics card on the map", async ({ page }) => {
     localStorage.removeItem("ff-track-v1");
     localStorage.setItem("ff-location-v1", "declined");
   });
-  await setup(page, "/nearby/search");
-  await expect(page.locator("#consentBanner")).toContainText("Help improve the map?");
+  // setup() deliberately hides all permission cards for ordinary map tests. This
+  // capture is of the card itself: allow the normal boot to show it.
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await gotoAndWaitForMap(page, "/nearby/search");
+  const card = page.locator("#consentBanner");
+  await expect(card).toContainText("Help improve the map?");
   await settle(page);
+  await expect(card).toBeVisible();
+  await expect(card).toBeInViewport({ ratio: 1 });
+  await expect(card.getByRole("button", { name: "Share usage data" })).toBeInViewport({ ratio: 1 });
+  await expect(card.getByRole("button", { name: "No thanks" })).toBeInViewport({ ratio: 1 });
   await expect(page).toHaveScreenshot("analytics-card.png", { fullPage: false });
 });
 
@@ -1307,17 +1316,30 @@ test.describe("offline, with the service worker", () => {
     await expect.poll(() => page.evaluate(async () => Boolean(await caches.match("/data/icons/walks-walking.png")))).toBe(true);
     // The walks and their towns are read while online, without drawing any card.
     await page.waitForFunction(() => loadedTowns() && loadedWalks());
+    await waitForNearbyListStable(page);
+    expect(await page.evaluate(async () => {
+      const keys = (await Promise.all((await caches.keys()).map(async (name) => (await caches.open(name)).keys()))).flat();
+      return keys.map((request) => request.url).filter((url) => url.includes("/data/icons/walk-badges/"));
+    }), "no real walk badges cached before the first offline visit").toEqual([]);
     await context.setOffline(true);
+    await page.waitForFunction(() => !navigator.onLine);
     await page.evaluate(() => chooseTown("loughton"));
     await page.locator("#inspectorBody .town-tabs").getByText("Walks").click();
     const badge = page.locator('#inspectorBody .walk-card img[src*="walk-badges/"]').first();
     await expect(badge).toBeVisible();
-    await expect.poll(() => badge.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
-    // What the badge's address answers with is the walking picture, byte for byte.
-    expect(await badge.evaluate(async (img) => {
+    // A late list redraw can replace the image. Record the loaded image's address with its readiness,
+    // not in a second locator lookup that could see a newly created, not-yet-decoded image.
+    let badgeSrc;
+    await expect.poll(async () => {
+      badgeSrc = await badge.evaluate((img) => img.complete && img.naturalWidth > 0 ? img.currentSrc : "");
+      return Boolean(badgeSrc);
+    }).toBe(true);
+    expect(badgeSrc).toContain("/data/icons/walk-badges/");
+    // What that actual badge address answers with is the walking picture, byte for byte.
+    expect(await page.evaluate(async (src) => {
       const bytes = async (url) => new Uint8Array(await (await fetch(url)).arrayBuffer()).join();
-      return (await bytes(img.currentSrc)) === (await bytes("/data/icons/walks-walking.png"));
-    })).toBe(true);
+      return (await bytes(src)) === (await bytes("/data/icons/walks-walking.png"));
+    }, badgeSrc)).toBe(true);
     await badge.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await expect(badge).toBeInViewport({ ratio: 1 });
     await settle(page);

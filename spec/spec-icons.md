@@ -497,19 +497,33 @@ landscape. The default church, café, restaurant, monument and memorial drawings
 reference the local parish churches, tearooms and stone landmarks; individual place artwork
 continues to take precedence where available. The new masters have transparent
 RGBA backgrounds and the normal fitted and optimised PNGs are the canonical
-served assets. The previous compact walkers (`walking`, `walking-small`,
-`walking-large`, `walks-walking`) are byte-for-byte unchanged:
-walking-time chips, map pins and compact rows keep their existing simple
-glyph. The approved earlier illustrated person (`walking-detail`) is only
-used on larger title, panel and walk-card icon surfaces, not as a scaled-down
-glyph. The new two-tone walker explored in the mockup is not shipped.
+served assets. The Parking pin depicts a grey Volkswagen T-Roc in the same restrained matte
+side-profile style as the original illustrated car, with proportionate compact
+SUV wheels, muted green-dark windows and a cream belt highlight, without a
+number plate or ground. The restaurant icon is a clean empty ivory plate with a blue rim
+and cutlery. The web and watch artwork share these illustrations.
+The approved pale-blue outlined human walker remains the default on all walking
+surfaces: `walking`, `walking-small`, `walking-large`, `walks-walking` remain
+byte-for-byte unchanged; generous title and walk-panel boxes use the fitted
+`walking-large` outline so it stays readable. The earlier natural illustrated person (`walking-detail`)
+is reserved solely for the Everything card in a selected place’s Nearby section;
+the normal row-icon size fits its silhouette without scaling. Small walking
+glyphs animate as a single intact figure, not cut or stretched limbs. The
+crossed-out too-far figure and themed walk art retain their distinct meanings.
 
 The new images have bounded, subject-specific motion in the same selected
 destination renderer: light moving over stone or metal, narrow leaf sway,
 a lantern glow, a subtle light sweep over archive photographs, a gently floating mallard with a moving wake and occasional pair of silent beak-opening quacks, rising café steam, warm light on
 church stonework and historic windows, a water droplet falling, bubbles in the flask/pint, restrained
-stationary-symbol emphasis, short vehicle movement, a small stride on the
-illustrated walker, a loader rotation and a one-shot completion mark reveal.
+stationary-symbol emphasis, short vehicle movement, an eight-pose full-body
+walk cycle on the illustrated walker, a loader rotation and a one-shot completion mark reveal.
+The natural walker uses the approved full-body contact, load, passing and
+rise poses with opposite arm and leg motion, not clipped or warped limbs.
+The untouched source sprite sheet is kept at
+`image-originals/data/icons/motion/walking-detail-sprite-v1.png`;
+`python3 scripts/generate-walking-motion.py` produces one 768×384 WebP
+atlas of eight fixed-baseline 192px frames (below 64 KiB), loaded on first
+animation only. A missing or unavailable atlas draws the same original still.
 There are no downloaded animated GIFs, ambient animations on all pins, or
 new per-icon timers. The existing selection/visibility/reduced-motion scheduler
 still governs motion. The loading step uses the existing spinner and the

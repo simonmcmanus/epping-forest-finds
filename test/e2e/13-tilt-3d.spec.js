@@ -100,7 +100,6 @@ test.describe("3D tilt view", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem("ff-3d-off-v1", "0")); // explicitly exercise Always tilt
     await skipOnboarding(page);
     await mockCowApi(page);
     await gotoAndWaitForMap(page);

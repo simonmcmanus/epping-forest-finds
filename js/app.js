@@ -518,7 +518,7 @@ const state = {
   // a phone that was actually carried somewhere from one that was simply put down --
   // see hasMovedSinceBackgrounding().
   backgroundedUserLocation: null,
-  tiltBetaSensor: 0, // the phone's own pitch (deadbanded); tiltBetaTarget follows it only for the Always 3D view choice
+  tiltBetaSensor: 0, // the phone's own pitch (deadbanded); tiltBetaTarget follows it in Auto and Always; Off holds it at zero
   tiltBetaTarget: 0,
   tiltBetaSmoothed: 0,
   tiltTuning: {}, // developer `?tilt=` overrides of the tilt constants, read once at boot; empty (shipped values) otherwise
@@ -7625,7 +7625,7 @@ function onDeviceOrientation(event) {
     const nextBeta = clamp(Math.abs(rawBeta), 0, 90);
     // Deadband: sub-degree pitch wobble would otherwise re-project the tilted map every frame.
     if (Math.abs(nextBeta - state.tiltBetaSensor) >= BETA_TARGET_DEADBAND_DEG) state.tiltBetaSensor = nextBeta;
-    state.tiltBetaTarget = map3dPreferenceAlways() ? state.tiltBetaSensor : 0;
+    state.tiltBetaTarget = map3dPreferenceOn() ? state.tiltBetaSensor : 0;
     noteAheadPitch(state.tiltBetaSensor);
     // Beta drives the 3D tilt by itself, but only startCompassSmoothing's loop eases
     // tiltBetaSmoothed toward it. Pitch is useful even while the magnetometer is still
@@ -9013,6 +9013,8 @@ function headingUpFitMarginPx(focusRect) {
 // js/renderer.js), plus a little air.
 const SELECTED_PIN_TOP_ROOM_CSS_PX = 58;
 const SELECTED_PIN_HEIGHT_CSS_PX = 50;
+// Keep at least the six CSS pixels of clearance required for the settled selected pin.
+const SELECTED_PIN_MIN_CLEARANCE_CSS_PX = 6;
 // And the room beside its point: half the head's width (26px at full size) and the same little air. The plain margin
 // comes from the map's short side and is barely half a pin above the open sheet.
 const SELECTED_PIN_SIDE_ROOM_CSS_PX = 34;
@@ -9121,7 +9123,10 @@ function selectedWalkCutOffAt({ x, y }, scale, focusRect) {
     const side = selectedFitSideRoomPx(focusRect) * 0.95;
     return x + extent.minX < focusRect.x + side || x + extent.maxX > focusRect.x + focusRect.width - side;
   }
-  const head = selectedFitTopRoomPx(focusRect) - (SELECTED_PIN_TOP_ROOM_CSS_PX - SELECTED_PIN_HEIGHT_CSS_PX) * pixelRatio();
+  // Release a held vertical anchor before it uses up the safety clearance above the pin.
+  // The fitted anchor has 8px of air; spending all 8 on the hold left a settled pin 5px below the notch.
+  const head = selectedFitTopRoomPx(focusRect)
+    - (SELECTED_PIN_TOP_ROOM_CSS_PX - SELECTED_PIN_HEIGHT_CSS_PX - SELECTED_PIN_MIN_CLEARANCE_CSS_PX) * pixelRatio();
   return y + extent.minY < focusRect.y + head || y + extent.maxY > focusRect.y + focusRect.height - margin / 2;
 }
 

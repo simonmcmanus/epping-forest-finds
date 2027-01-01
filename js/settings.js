@@ -118,7 +118,7 @@ function setupNativeDataRow() {
   });
 }
 
-const MOTION_GRANTED_TEXT = "Motion access is on. Choose Always in 3D view to tilt flat maps when you lift your phone.";
+const MOTION_GRANTED_TEXT = "Motion access is on. Lift your phone to tilt the map.";
 const MOTION_NO_DATA_TEXT = "This browser allowed motion access but isn't sending motion data, so the map cannot follow your phone. Try another browser.";
 const MOTION_DENIED_TEXT = "Motion access was turned down. Close and reopen your browser, then tap Turn on 3D view to be asked again.";
 
@@ -412,7 +412,7 @@ function settingsFormHtml() {
         <legend class="settings-label">3D view</legend>
         <div class="settings-segments">${map3dOptionsHtml()}</div>
       </fieldset>
-      <p id="settingsMap3dHelp" class="settings-description">Auto uses 3D on the forest and Places overviews, with flat directions. Always uses 3D wherever available, including navigation. Off keeps the map flat.</p>
+      <p id="settingsMap3dHelp" class="settings-description">Auto shows 3D forest and Places overviews, with 2D directions that tilt with your phone. Always uses 3D wherever available. Off keeps the map flat.</p>
       ${typeof nav3dSettingHtml === "function" ? nav3dSettingHtml() : ""}
       ${keepScreenOnRowHtml()}
     </section>

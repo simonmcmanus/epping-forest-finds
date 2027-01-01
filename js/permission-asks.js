@@ -446,7 +446,7 @@ function showMotionPrompt() {
   banner.classList.remove("fading-out");
   if (els.consentBannerTitle) els.consentBannerTitle.textContent = "Turn on the 3D view";
   if (els.consentBannerText) {
-    els.consentBannerText.textContent = "Allow motion access for the compass and the 3D map. Choose Always in Settings if you also want to tilt other maps.";
+    els.consentBannerText.textContent = "Allow motion access for the compass and to tilt the map when you lift your phone.";
   }
   if (els.consentBannerAccept) {
     els.consentBannerAccept.textContent = "Turn on 3D view";
