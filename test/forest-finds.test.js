@@ -16238,6 +16238,35 @@ test("a walk going off to one side keeps the destination's whole pin clear of th
   }
 });
 
+test("a held heading-up anchor releases before the destination pin uses its top clearance", () => {
+  const destination = selectTreeAheadForTilt(app);
+  const wasReady = app.state.routingGraphReady;
+  const wasGraph = app.state.routingGraph;
+  try {
+    // Match the 390px phone's open sheet and use a known straight-line route.
+    app.state.routingGraphReady = true;
+    app.state.routingGraph = null;
+    app.els.mapStage.clientWidth = 390;
+    app.els.mapStage.clientHeight = 326;
+    app.resizeCanvas();
+    const { rect, focus, scale } = fitSelectedHeadingUpViewport(app);
+    const dpr = app.pixelRatio();
+    const fittedTop = rect.y + app.selectedFitTopRoomPx(rect);
+    const pinAt = app.worldToScreen(destination.point).y;
+    // The fit reserves 50px of pin plus 8px of air, so using 3px of that air
+    // would leave 5px. It must not be kept by the smoothing deadband.
+    const held = pixels => focus.y + fittedTop - pixels * dpr - pinAt;
+    assert.equal(app.selectedWalkCutOffAt({ y: held(3) }, scale, rect), true, "a 5px top margin must release the hold");
+    assert.equal(app.selectedWalkCutOffAt({ y: held(1) }, scale, rect), false, "a 7px top margin can still hold");
+  } finally {
+    app.state.routingGraphReady = wasReady;
+    app.state.routingGraph = wasGraph;
+    app.els.mapStage.clientWidth = 1000;
+    app.els.mapStage.clientHeight = 800;
+    app.resizeCanvas();
+  }
+});
+
 test("the tilt-aware fit stops short of the horizon haze rather than framing the destination as a speck", () => {
   const destination = selectTreeAheadForTilt(app);
 
@@ -18138,6 +18167,7 @@ test("openInMapsHtml is an icon-only control with an accessible name", () => {
 
 test("nearbyWithinWalkHtml renders a Nearby-list-styled card carrying the exact coordinates it should browse, and is empty without coordinates or nearby locations", () => {
   const html = app.nearbyWithinWalkHtml(51.65, 0.05);
+  assertHasElement(html, 'button.nearest-item--everything img[src="data/icons/walking-detail.png"]', "the natural figure is reserved for this Everything card");
   assertHasElement(html, 'li > button.nearest-item[data-action="walk-radius"][data-lat="51.65"][data-lon="0.05"]');
   assertShowsText(html, `within ${app.state.walkingDistanceMinutes} min walk`, "copy names the reader's own walking radius, not a fixed 15");
   assertLacksElement(html, ".detail-map-link", "shares the Nearby list's own card styling, not the unrelated pill");

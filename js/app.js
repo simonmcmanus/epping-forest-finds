@@ -9017,6 +9017,8 @@ function headingUpFitMarginPx(focusRect) {
 // js/renderer.js), plus a little air.
 const SELECTED_PIN_TOP_ROOM_CSS_PX = 58;
 const SELECTED_PIN_HEIGHT_CSS_PX = 50;
+// Keep at least the six CSS pixels of clearance required for the settled selected pin.
+const SELECTED_PIN_MIN_CLEARANCE_CSS_PX = 6;
 // And the room beside its point: half the head's width (26px at full size) and the same little air. The plain margin
 // comes from the map's short side and is barely half a pin above the open sheet.
 const SELECTED_PIN_SIDE_ROOM_CSS_PX = 34;
@@ -9125,7 +9127,10 @@ function selectedWalkCutOffAt({ x, y }, scale, focusRect) {
     const side = selectedFitSideRoomPx(focusRect) * 0.95;
     return x + extent.minX < focusRect.x + side || x + extent.maxX > focusRect.x + focusRect.width - side;
   }
-  const head = selectedFitTopRoomPx(focusRect) - (SELECTED_PIN_TOP_ROOM_CSS_PX - SELECTED_PIN_HEIGHT_CSS_PX) * pixelRatio();
+  // Release a held vertical anchor before it uses up the safety clearance above the pin.
+  // The fitted anchor has 8px of air; spending all 8 on the hold left a settled pin 5px below the notch.
+  const head = selectedFitTopRoomPx(focusRect)
+    - (SELECTED_PIN_TOP_ROOM_CSS_PX - SELECTED_PIN_HEIGHT_CSS_PX - SELECTED_PIN_MIN_CLEARANCE_CSS_PX) * pixelRatio();
   return y + extent.minY < focusRect.y + head || y + extent.maxY > focusRect.y + focusRect.height - margin / 2;
 }
 
