@@ -172,3 +172,4 @@ for (const path of ["/places/", "/places/loughton/"]) {
     expect(await played(page)).toEqual([]);
   });
 }
+
