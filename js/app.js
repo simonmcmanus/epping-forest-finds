@@ -2719,6 +2719,17 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
 
 function bestVisibleCanvasRect({ assumeInspectorOpen = false } = {}) {
   const full = visibleCanvasRect();
+  // Search editing is the one mode where the layout viewport extends behind the keyboard.
+  // Fit only in the actual visible strip above the compact sheet, never behind its keyboard.
+  if (state.searchScreenOpen && els.inspector?.classList.contains("search-keyboard-editing")) {
+    const visual = window.visualViewport;
+    const stageTop = (els.mapStage || els.canvas).getBoundingClientRect().top;
+    const sheet = assumeInspectorOpen ? settledInspectorRect() : inspectorRectAtRest();
+    const dpr = pixelRatio();
+    const top = clamp((visual.offsetTop - stageTop) * dpr, full.y, full.y + full.height);
+    const bottom = clamp((Math.min(sheet.top, visual.offsetTop + visual.height) - stageTop) * dpr, top, full.y + full.height);
+    return { x: full.x, y: top, width: full.width, height: Math.max(1, bottom - top) };
+  }
   const overlapRaw = inspectorCanvasOverlapRect({ assumeInspectorOpen });
   if (!overlapRaw) return full;
   const clampedOverlapX = clamp(overlapRaw.x, full.x, full.x + full.width);
@@ -3803,6 +3814,11 @@ function previewNavScreenActive(current) {
 }
 
 function setNavScreenActive(current = null, { preserveHighlight = false } = {}) {
+  // A route left while the keyboard was still animating must not inherit Search's compact sheet.
+  if (current !== els.searchToggle && els.inspector?.classList.contains("search-keyboard-editing")) {
+    document.getElementById("mapSearchInput")?.blur();
+    clearReportKeyboardInset();
+  }
   const nav = document.querySelector(".inspector-actions");
   const previewTarget = nav?._navHighlightPreviewTarget;
   const keepPressingTarget = previewTarget && (previewTarget === current || (preserveHighlight && !current))

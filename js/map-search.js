@@ -567,6 +567,23 @@ function updateSearchHighlight(results) {
   }, SEARCH_CAMERA_FIT_DEBOUNCE_MS);
 }
 
+// One settled fit for a keyboard opening/closing, not a camera move for each viewport event.
+function scheduleSearchKeyboardFit() {
+  if (!state.searchScreenOpen || searchCameraMoved) return;
+  clearTimeout(searchCameraFitTimer);
+  searchCameraFitTimer = setTimeout(() => {
+    searchCameraFitTimer = null;
+    fitCameraToSearchHighlights();
+  }, SEARCH_CAMERA_FIT_DEBOUNCE_MS);
+}
+
+function finishSearchEditing() {
+  const input = document.getElementById("mapSearchInput");
+  if (els.inspector?.classList.contains("search-keyboard-editing")) searchKeyboardCommitted = true;
+  input?.blur();
+  finishPendingSearch();
+}
+
 function fitCameraToSearchHighlights() {
   // Search may have closed, or the user may have picked a result (which frames it itself), in the
   // meantime.
@@ -575,6 +592,9 @@ function fitCameraToSearchHighlights() {
     .map((result) => searchResultPoint(result.type, result.item))
     .filter(Boolean);
   if (!points.length) return;
+  // Landscape may have only room for the editor. Wait for Done rather than fit into a sliver.
+  if (els.inspector?.classList.contains("search-keyboard-editing")
+    && bestVisibleCanvasRect({ assumeInspectorOpen: true }).height < 80 * pixelRatio()) return;
   // Keep the origin the walk chips measure from (nearbyOrigin()) in view too, so "nearest first"
   // stays legible against where you are.
   const origin = tooFarToWalk() ? null : nearbyOrigin();
@@ -778,14 +798,14 @@ function searchIconHtml(className = "app-icon title-icon title-icon-sm") {
 
 function searchScreenHtml() {
   return `<div class="search-screen">
-    <div class="search-field">
+    <div class="search-entry"><div class="search-field">
       <svg class="search-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
       <input id="mapSearchInput" class="search-number" type="search" inputmode="search" autocomplete="off"
         autocapitalize="off" spellcheck="false" enterkeyhint="search"
         placeholder="Search trees, places, roads…" aria-label="Search the map"
         value="${escapeHtml(state.searchQuery)}">
       <button id="mapSearchClear" class="search-clear" type="button" aria-label="Clear search"${state.searchQuery ? "" : " hidden"}>✕</button>
-    </div>
+    </div><button id="mapSearchDone" type="button" class="search-done">Done</button></div>
     <div id="mapSearchResults" class="search-results" role="region" aria-label="Search results">${searchResultsHtml(state.searchQuery)}</div>
     <div id="mapSearchMissing" class="search-missing">${searchMissingHtml(state.searchQuery)}</div>
   </div>`;
@@ -957,6 +977,7 @@ function openSearchResult(type, key) {
   state.clusterZoomed = false;
   exitClusterExpansion();
   state.searchScreenOpen = false;
+  if (els.inspector.classList.contains("search-keyboard-editing")) clearReportKeyboardInset();
   // Defensive compatibility for an older open picker: the result has its own address; Back is Search.
   if (typeof townsPageMapShowing === "function" && townsPageMapShowing()) dismissTownPicker({ refit: false, render: false, keepUrl: true });
   // A real selection replaces the Nearby view entirely, so any custom browse point -- and its
