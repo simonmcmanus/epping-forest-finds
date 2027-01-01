@@ -561,7 +561,7 @@ is what the audit below exists to count.
 `js/renderer.js` picks a pin by working down a fixed order — the food and
 transport special cases, then `PLACE_FILTER_PRIORITY` via `matchesPlaceFilter`,
 then `landmarkIconSlug` — and when nothing matches it falls back to an emoji
-glyph. (A place with a painting of its own has that before all of these, see "Painted places".) That fallback is silent: nothing errors, a pin appears, and only a
+glyph. The same category graphic is used in a singleton, a cluster reveal and the selected pointer, with individual paintings reserved for panels and lists. That fallback is silent: nothing errors, a pin appears, and only a
 person looking at the map notices the artwork is not the product's own.
 
 It used to be silent *and* conspicuous. The glyph was painted straight onto
@@ -683,13 +683,13 @@ A place that is one of the painted landmarks, pubs, churches or stations of the 
 
 - **Its tile**, in every list and card and in Search: the whole building in the box the icon has, standing on the box's lower edge. The rows in a list page's static copy (`/nearby/...`, `/places/<town>/...`, the plaque hub) have it too.
 - **Its own page**: the same picture in the 84px box beside the title, with a long building centred in it. The page's static copy (`/find/<slug>/`) has it too.
-- **Its pin**, whether the place is open or not (on a raised 3D town a place whose landmark stands there has no pin, the landmark is what is tapped): the usual pin, of the same shape and size, with the building standing in the head. Of a long building the part that tells it from others fills the head, and the rest runs on to the head's edge: Waltham Abbey's tower, the arch of Loughton station, Churchill without most of his plinth. The part is written beside the painting in `FACES` (`scripts/build-place-pictures.js`). A painted pin has no motion of its own when it is selected.
+- **Its pin**, whether the place is open or not, uses the category icon (beer for every pub), not the individual's painting. This gives the same recognisable glyph in a cluster, in its spread or singleton, and when selected; selected category artwork keeps its usual interaction motion. On a raised 3D town an actual painted or modelled building can stand for the place instead of a pin: the model itself is unchanged and tappable.
 
-The kind's icon stays for everything that is not one place: filters, chips, the rail, category pages and the pins of groups, whose face shows what kinds are in them. The iPhone's widgets, lock screen and Watch and the search entries of the phone use the kind's icon as well.
+The kind's icon stays for map pointers, filters, chips, the rail, category pages and the pins of groups, whose face shows what kinds are in them. The iPhone's widgets, lock screen and Watch and the search entries of the phone use the kind's icon as well.
 
 `placePainting(place)` (`js/categories.js`) is the one place that is decided, from the table `PLACE_PAINTINGS` in the same file; `placeIconSlug(place)` still gives the kind. The table goes from the address a landmark opens on the 3D map to its picture. `npm run icons:places` writes it from the landmarks, pubs and churches themselves, and `test/place-paintings.test.js` fails when a landmark was added or opens another page and that has not been done. It needs nothing of the 3D engine.
 
-The pictures are `data/icons/places/<id>.webp`, small enough to be sharp in a tile, a header and a pin on a 3x screen; their size, each and together, is held by `placePaintings` in `scripts/image-budgets.json` (`test/image-budget.test.js`). `npm run icons:places -- --paint` makes them from `data/places-map/close/` and `close/local/`; `scripts/build-local-pictures.js` makes those of the pubs and churches with no town from their source paintings. They are not in the install list: each is asked for when it comes on the screen and kept from then on, like the 3D map's own pictures, and the iPhone app has them in its bundle. Until one has come its kind's icon stands in the same box or pin, so nothing moves, and if it does not come that icon stays; a list asks for it again after a minute.
+The pictures are `data/icons/places/<id>.webp`, small enough to be sharp in a tile and header on a 3x screen; their size, each and together, is held by `placePaintings` in `scripts/image-budgets.json` (`test/image-budget.test.js`). `npm run icons:places -- --paint` makes them from `data/places-map/close/` and `close/local/`; `scripts/build-local-pictures.js` makes those of the pubs and churches with no town from their source paintings. They are not in the install list: each is asked for when it comes on the screen and kept from then on, like the 3D map's own pictures, and the iPhone app has them in its bundle. Until one has come its kind's icon stands in the same box, so nothing moves, and if it does not come that icon stays; a list asks for it again after a minute.
 
 ## Town tree species pictures
 

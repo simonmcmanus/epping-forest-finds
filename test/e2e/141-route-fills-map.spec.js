@@ -217,8 +217,10 @@ for (const pitch of [0, 55]) {
   test(`the pub's pin stays clear of the status bar with the phone held at ${pitch} degrees`, async ({ page, context }) => {
     test.slow();
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.addInitScript(() => document.addEventListener("DOMContentLoaded",
-      () => document.documentElement.style.setProperty("--safe-area-inset-top", "47px")));
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-3d-off-v1", "0"); // compare both pitches in Always
+      document.addEventListener("DOMContentLoaded", () => document.documentElement.style.setProperty("--safe-area-inset-top", "47px"));
+    });
     await choosePub(page);
     await page.evaluate((beta) => { window.__pitch = beta; }, pitch);
     for (const [stage, offset] of [[0, 0], [1, 60], [2, -60]]) {

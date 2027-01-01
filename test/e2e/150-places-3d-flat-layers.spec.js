@@ -87,7 +87,7 @@ test("turning 3D view off from the 3D forest loads the flat map's files @desktop
   await settledForest(page);
   expect(asked).toEqual([]);
   await page.locator("#inspector").getByRole("button", { name: "Settings" }).or(page.locator("#settingsToggle")).first().click();
-  await page.getByRole("checkbox", { name: /3D view/ }).uncheck();
+  await page.locator('input[name="settingsMap3d"][value="off"]').check();
   await expectAllLoaded(page, asked);
 });
 

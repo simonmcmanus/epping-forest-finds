@@ -504,8 +504,7 @@ for (const [link, [id, ...face]] of Object.entries(PLACE_PAINTINGS)) {
 }
 
 // The painting of a place that has one, or null. This is the one place that is decided: a row, a card, the place's own page
-// (placePaintingHtml, through landmarkEmoji) and its pin (drawPaintedPin, js/renderer.js) all ask here. Its kind's icon
-// (placeIconSlug) is what filters, chips, groups of pins and places without a painting show.
+// (placePaintingHtml, through landmarkEmoji) ask here. Its kind's icon (placeIconSlug) is what map pointers, filters and chips show.
 function placePainting(place) {
   if (!place) return null;
   return PLACE_PAINTINGS_BY_PAGE.get(place.findSlug)

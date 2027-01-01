@@ -103,7 +103,12 @@ function neverAsked() {
 }
 
 // `until`: a page whose engine is held back never finishes loading.
-async function open(page, path, { engine = "fake", force = true, motion = false, hold = false, until = "load", drawn = false, asks = false, unseen = false } = {}) {
+async function open(page, path, { engine = "fake", force = true, motion = false, hold = false, until = "load", drawn = false, asks = false, unseen = false, auto = false } = {}) {
+  // Existing scene and camera journeys exercise the explicitly chosen Always view; Auto has its own cases below.
+  if (!auto) await page.addInitScript(() => {
+    if (!sessionStorage.getItem("test-3d-choice") && localStorage.getItem("ff-3d-off-v1") === null) localStorage.setItem("ff-3d-off-v1", "0");
+    sessionStorage.setItem("test-3d-choice", "1");
+  });
   await skipOnboarding(page);
   if (asks) await page.addInitScript(neverAsked);
   await mockCowApi(page);
@@ -164,6 +169,113 @@ async function placesList(page) {
 test.beforeEach(({ page }) => page.addInitScript(steadyConnection));
 // These are of the 3D map with 3D navigation switched off; it is on by default (143-3d-navigation.spec.js).
 test.beforeEach(({ page }) => page.addInitScript(() => { if (localStorage.getItem("ff-3d-nav-v1") === null) localStorage.setItem("ff-3d-nav-v1", "0"); }));
+
+test.describe("Auto 3D view", () => {
+  test("forest and town overviews stay 3D, a tapped place is flat with its panel, Back returns to town", async ({ page }) => {
+    await open(page, "/places/loughton/nearby/", { auto: true });
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    expect(await page.evaluate(() => map3dPreferenceMode())).toBe("auto");
+    const link = await page.evaluate(() => {
+      const item = placesOf("loughton")[0];
+      const link = placePagePath(item);
+      window.__fake3d.tapped = { kind: "place", link };
+      return link;
+    });
+    await tapMap(page);
+    await expect(page).toHaveURL(new RegExp(link));
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await expect(page.locator("#inspectorTitle")).not.toHaveText("Loughton");
+    expect((await calls(page)).some((call) => call.startsWith("visit:"))).toBe(false);
+    await page.goBack();
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    await page.locator("#settingsToggle").click();
+    await expect(page.locator('input[name="settingsMap3d"][value="auto"]')).toBeChecked();
+    await page.locator('input[name="settingsMap3d"][value="off"]').check();
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await page.locator('input[name="settingsMap3d"][value="always"]').check();
+    await page.goBack();
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    await page.evaluate((href) => navigateInApp(href), link);
+    await expect(stage(page)).toHaveAttribute("data-mode", "place");
+  });
+});
+
+test("Always: a physical tap on a real WebGL pub starts 3D directions in the same history step @desktop", async ({ page, context, isMobile }, testInfo) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 51.654191, longitude: 0.064332, accuracy: 5 });
+  await page.addInitScript(() => localStorage.setItem("ff-3d-nav-v1", "1"));
+  await page.route("**/.netlify/functions/transport-departures?**", (route) => route.fulfill({ json: { departures: [] } }));
+  await openReal(page, "/places/loughton/");
+  await page.waitForFunction(() => canGuideToPlaces() && nav3dEnabled());
+  const link = "/find/the-plume-of-feathers/";
+  const hit = () => page.evaluate((wanted) => {
+    const map = placesMap3d.map;
+    const spot = map.spots().find((s) => s.link === wanted && s.seen && s.pop > 0.95);
+    if (!spot) return null;
+    const { at, top } = spot;
+    const tall = at[1] - top[1];
+    for (const up of [0.5, 0.3, 0.7, 0.15, 0.85]) for (const side of [0, -0.25, 0.25, -0.4, 0.4]) {
+      const x = at[0] + side * tall, y = at[1] - up * tall;
+      if (document.elementFromPoint(x, y)?.matches(".places-map-3d-scene") && map.hit(x, y)?.link === wanted) return [x, y];
+    }
+    return null;
+  }, link);
+  await expect.poll(hit, { timeout: 30000, message: "the pub is visible and the actual WebGL hit test reaches it" }).not.toBeNull();
+  const depth = await page.evaluate(() => navDepth());
+  const point = await hit();
+  await (isMobile ? page.touchscreen.tap(...point) : page.mouse.click(...point));
+  await expect(page).toHaveURL(new RegExp(link));
+  await expect(page.locator("#inspectorTitle")).toHaveText("The Plume of Feathers");
+  await expect(page.locator("#inspectorTitleEmoji img").first()).toHaveAttribute("src", /data\/icons\/places\/pub-plume-of-feathers\.webp/);
+  await expect(stage(page)).toHaveAttribute("data-mode", "place");
+  expect(await page.evaluate(() => [navDepth(), Boolean(history.state?.ffWalk), nav3d.automatic, placesMapGuides()])).toEqual([depth + 1, true, true, true]);
+  await page.waitForFunction(() => { ensureRoutingGraph(); return state.routingGraphReady && !selectedRouteIsFallback(selectedCompassTarget()); }, null, { timeout: 30000 });
+  await expect(page.getByRole("button", { name: /^Recentre directions, / })).toBeVisible();
+  if (process.env.FF_NAV_PREVIEW) {
+    await startDrawing(page);
+    await page.evaluate(() => placesMap3d.map.resize());
+    await waitForFrames(page, 4);
+    await page.screenshot({ path: testInfo.outputPath("always-navigation.png") });
+  }
+  await page.goBack();
+  await expectTownPage(page, "loughton");
+  expect(await page.evaluate(() => nav3d.key)).toBe("");
+});
+
+test("a real raised WebGL town's pub pointer stays a beer glyph when its model is unavailable, including after a singleton reveal @desktop", async ({ page, context, isMobile }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 51.654191, longitude: 0.064332, accuracy: 5 });
+  await page.addInitScript(() => localStorage.setItem("ff-3d-nav-v1", "1"));
+  await page.route("**/.netlify/functions/transport-departures?**", (route) => route.fulfill({ json: { departures: [] } }));
+  await noPaintedPubs(page); // only 3D model pictures; the independent inspector art is untouched
+  await openReal(page, "/places/loughton/pubs/");
+  await page.waitForFunction(() => canGuideToPlaces() && nav3dEnabled());
+  const link = "/find/the-plume-of-feathers/";
+  const single = async () => (await pinsOf(page)).find((pin) => pin.count === 1 && pin.link === link && pin.seen && pin.free);
+  for (let step = 0; step < 5 && !(await single()); step++) {
+    await page.evaluate(() => placesMap3d.map.nearer([[0.066412, 51.655241]]));
+    await expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving)).toBe(false);
+    await waitForUiToSettle(page);
+  }
+  await expect.poll(single, { message: "the pub reappears as a singleton on the real 3D town" }).toBeTruthy();
+  const sources = () => page.evaluate((wanted) => {
+    const found = [];
+    const landmark = drawLandmarkIcon, png = drawPngMapIcon, get = getMapImage;
+    let pub = false;
+    window.drawLandmarkIcon = function (ctx, place, ...args) { const before = pub; pub = placePagePath(place) === wanted; try { return landmark(ctx, place, ...args); } finally { pub = before; } };
+    window.drawPngMapIcon = function (ctx, src, ...args) { if (pub) found.push(src); return png(ctx, src, ...args); };
+    window.getMapImage = function (src) { if (pub && src.includes("/places/")) found.push(src); return get(src); };
+    try { drawOverlay(); } finally { window.drawLandmarkIcon = landmark; window.drawPngMapIcon = png; window.getMapImage = get; }
+    return [...new Set(found)];
+  }, link);
+  await expect.poll(sources).toEqual(["data/icons/beer.png"]);
+  const pin = await single();
+  await (isMobile ? page.touchscreen.tap(...pin.face) : page.mouse.click(...pin.face));
+  await expect(page).toHaveURL(new RegExp(link));
+  await expect(stage(page)).toHaveAttribute("data-mode", "place");
+  await expect(page.locator("#inspectorTitleEmoji img").first()).toHaveAttribute("src", /data\/icons\/places\/pub-plume-of-feathers\.webp/);
+  await expect.poll(sources, { message: "the selected fallback pointer still draws beer on the real 3D map" }).toEqual(["data/icons/beer.png"]);
+});
 
 test.describe("The 3D Places map", () => {
   test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
@@ -348,7 +460,7 @@ test.describe("The 3D Places map", () => {
     await open(page, "/places/");
     await expectForest(page);
     await page.locator("#settingsToggle").click();
-    await page.locator("#settingsMap3dToggle").uncheck();
+    await page.locator('input[name="settingsMap3d"][value="off"]').check();
     await expect.poll(() => calls(page)).toContain("destroy");
     await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
     await expect(stage(page).locator("canvas")).toHaveCount(0);
@@ -8340,7 +8452,7 @@ test.describe("The 3D map's files and the offline worker", () => {
     }, { timeout: 30_000 }).toEqual([]);
     expect((await kept(page)).some((file) => file.startsWith("/data/places-map/still/"))).toBe(true);
     await page.goto("/settings");
-    await page.locator("#settingsMap3dToggle").uncheck({ force: true });
+    await page.locator('input[name="settingsMap3d"][value="off"]').check({ force: true });
     await expect.poll(async () => (await kept(page)).includes("/js/places-map-3d.js")).toBe(false);
   });
 
@@ -8470,7 +8582,7 @@ test.describe("Small repairs to the 3D Places map", () => {
     await waitForUiToSettle(page);
     const before = await height();
     await page.locator("#settingsToggle").click();
-    await expect(page.locator("#settingsMap3dToggle")).toBeVisible();
+    await expect(page.locator('input[name="settingsMap3d"][value="always"]')).toBeVisible();
     await page.locator("#inspectorBack").click();
     await expectForest(page);
     await expect.poll(height).toBe(before);
@@ -9161,7 +9273,7 @@ test.describe("The Explore tab with the 3D map", () => {
     await open(page, "/places/loughton/");
     await expect(explore(page)).toHaveAttribute("href", "/places/");
     await page.locator("#settingsToggle").click();
-    await page.locator("#settingsMap3dToggle").setChecked(false, { force: true });
+    await page.locator('input[name="settingsMap3d"][value="off"]').check({ force: true });
     await expect(explore(page)).toHaveAttribute("href", "/places/");
     await explore(page).click();
     await expect(page).toHaveURL(/\/places\/$/);
@@ -10210,9 +10322,9 @@ test.describe("The 3D Places map's still picture and warm-up", () => {
     await page.evaluate(() => navigateInApp("/places/loughton/"));
     await expect.poll(() => page.evaluate(() => window.__made)).toBe(1);
     await page.locator("#settingsToggle").click();
-    await page.locator("#settingsMap3dToggle").setChecked(false, { force: true });
+    await page.locator('input[name="settingsMap3d"][value="off"]').check({ force: true });
     await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
-    await page.locator("#settingsMap3dToggle").setChecked(true, { force: true });
+    await page.locator('input[name="settingsMap3d"][value="always"]').check({ force: true });
     await page.evaluate(() => navigateInApp("/places/loughton/"));
     await expect(stage(page)).toHaveAttribute("data-mode", "town");
     // Begun again, maybe more than once where the screen changes under it.
@@ -12726,7 +12838,7 @@ test.describe("A bus tapped in a station's departures board", () => {
   });
 });
 
-// A tree is somewhere to walk to: tapping one leaves the 3D town for the flat map and sets off (js/nav.js, walkToTappedTree).
+// A tree is somewhere to walk to: tapping one leaves the 3D town for the flat map and sets off (js/nav.js, prepareTappedPlaceNavigation).
 test.describe("A tree tapped from a raised town", () => {
   const tapRow = (page) => page.locator('#inspector [data-overview-type="tree"]').first().evaluate((button) => button.click());
   const onFlatMap = (page) => expect(stage(page)).toHaveAttribute("data-mode", "hidden", { timeout: 20000 });
@@ -12744,7 +12856,7 @@ test.describe("A tree tapped from a raised town", () => {
 
   test("goes to the flat map and is set off for, and Back is the 3D town @desktop", async ({ page, context }) => {
     await townTrees(page, context, { latitude: 51.6417, longitude: 0.0555 });
-    await page.evaluate(() => { window.__setOff = 0; const run = startWalking; startWalking = () => { window.__setOff += 1; run(); }; });
+    await page.evaluate(() => { window.__setOff = 0; const run = prepareTappedPlaceNavigation; prepareTappedPlaceNavigation = () => { const setOff = run(); if (setOff) window.__setOff += 1; return setOff; }; });
     await tapRow(page);
     await onFlatMap(page);
     await expect(page).toHaveURL(/tree=/);
@@ -12755,7 +12867,7 @@ test.describe("A tree tapped from a raised town", () => {
 
   test("from too far to walk it is on the flat map and nothing sets off @desktop", async ({ page, context }) => {
     await townTrees(page, context, { latitude: 51.5074, longitude: -0.1278 });
-    await page.evaluate(() => { window.__setOff = 0; const run = startWalking; startWalking = () => { window.__setOff += 1; run(); }; });
+    await page.evaluate(() => { window.__setOff = 0; const run = prepareTappedPlaceNavigation; prepareTappedPlaceNavigation = () => { const setOff = run(); if (setOff) window.__setOff += 1; return setOff; }; });
     await tapRow(page);
     await onFlatMap(page);
     await expect(page.locator("#inspector .walk-chip--far")).toBeVisible();

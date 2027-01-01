@@ -135,31 +135,37 @@ test.describe("Settings screen", () => {
       return max;
     }, beta);
     const tiltDeg = (page) => page.evaluate(() => state.renderedTiltRotateXDeg);
-    const switch3d = (page) => page.getByRole("checkbox", { name: /3D view/ });
+    const mode3d = (page, value) => page.locator(`input[name="settingsMap3d"][value="${value}"]`);
 
-    test("the 3D view switch is on by default and tilts the map when the phone is lifted", async ({ page }) => {
-      await expect(switch3d(page)).toBeChecked();
+    test("3D view defaults to Auto, and Always tilts the map when the phone is lifted", async ({ page }) => {
+      await expect(mode3d(page, "auto")).toBeChecked();
+      expect(await maxTiltWhileLifted(page, 55)).toBe(0);
+      await mode3d(page, "always").check();
       await pitchPhone(page, 55);
       await expect.poll(() => tiltDeg(page)).toBeGreaterThan(55);
+      await mode3d(page, "auto").check();
+      await expect.poll(() => tiltDeg(page)).toBe(0);
+      expect(await page.evaluate(() => localStorage.getItem("ff-3d-off-v1"))).toBeNull();
     });
 
     test("turning 3D view off flattens the map, keeps it flat when the phone is lifted, and is remembered", async ({ page }) => {
+      await mode3d(page, "always").check();
       await pitchPhone(page, 55);
-      await expect.poll(() => tiltDeg(page), { message: "tilted while the switch is on" }).toBeGreaterThan(55);
-      await switch3d(page).uncheck();
+      await expect.poll(() => tiltDeg(page), { message: "tilted while Always is chosen" }).toBeGreaterThan(55);
+      await mode3d(page, "off").check();
       await expect.poll(() => tiltDeg(page), { message: "the map settles flat" }).toBe(0);
       expect(await maxTiltWhileLifted(page, 70), "lifting the phone no longer tilts the map").toBe(0);
       await page.reload();
       await waitForUiToSettle(page);
       await page.click("#settingsToggle");
-      await expect(switch3d(page)).not.toBeChecked();
+      await expect(mode3d(page, "off")).toBeChecked();
       expect(await maxTiltWhileLifted(page, 70), "still flat after a reload").toBe(0);
-      await switch3d(page).check();
+      await mode3d(page, "always").check();
       await expect.poll(() => tiltDeg(page), { message: "switching it back on tilts the map again" }).toBeGreaterThan(55);
     });
 
     test("snapshot: settings 3D view off", async ({ page }) => {
-      await switch3d(page).uncheck();
+      await mode3d(page, "off").check();
       await page.waitForFunction(() => state.renderedTiltRotateXDeg === 0);
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);

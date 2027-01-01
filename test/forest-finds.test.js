@@ -1636,7 +1636,9 @@ async function runRegisteredTests() {
   console.log(`# ${passed} passed${skipped ? `, ${skipped} filtered out` : ""}`);
 }
 
-const app = loadAppForTests();
+// This long-running map-geometry fixture exercises the explicit Always view; fresh Auto
+// preference behavior is covered by a separate fresh-storage controller and browser journey.
+const app = loadAppForTests({ localStorage: { "ff-3d-off-v1": "0" } });
 
 // Map markers: one clustering pass across every category. Items carry their screen position
 // directly as `point` here, with an identity projection, so each case controls the exact layout.
@@ -4179,6 +4181,37 @@ test("drawLandmarkIcon runs every image-icon category branch without a stale ref
   for (const place of places) {
     assert.doesNotThrow(() => app.drawLandmarkIcon(ctx, place, 0, 0, 30),
       `drawLandmarkIcon must not throw for category "${place.category}"`);
+  }
+});
+
+test("a real painted pub and church use category pointers in selected, singleton and cluster reveal paths, retaining their panel painting", () => {
+  const { places } = JSON.parse(fs.readFileSync(path.join(__dirname, "../data/boot-places.json"), "utf8"));
+  for (const [slug, icon, painting] of [["the-plume-of-feathers", "beer", "pub-plume-of-feathers.webp"], ["st-john-the-baptist-ig10", "church", "church-loughton.webp"]]) {
+    const actual = places.find((place) => place.findSlug === slug);
+    assert.ok(actual, slug);
+    const rig = arrivalRig();
+    const place = { ...actual, ...makePoint(app, actual.latitude, actual.longitude) };
+    const ctx = new Proxy({}, { get: () => () => {}, set: () => true });
+    const drawn = [], individualRequested = [];
+    const realPin = app.swapGlobalFunction("drawPngMapIcon", (_ctx, src) => { drawn.push(src); return true; });
+    const originalImage = app.swapGlobalFunction("getMapImage", (src) => { individualRequested.push(src); return { complete: true, naturalWidth: 192, naturalHeight: 192 }; });
+    try {
+      app.drawLandmarkIcon(ctx, place, 100, 100, 40);
+      assert.deepEqual(drawn, [app.iconPath(icon)], "singleton or shrinking member pin uses category, not painting");
+      assert.equal(app.markerItemIconSrc("landmark", place), app.iconPath(icon), "cluster and spread use same category");
+      drawn.length = 0;
+      rig.walker(actual.latitude + 0.001, actual.longitude, 5);
+      rig.select("landmark", place);
+      drawn.length = 0;
+      app.drawSelectedOverlay(ctx, () => ({ x: 100, y: 100 }));
+      assert.deepEqual(drawn, [app.iconPath(icon)], "selected pointer uses same category");
+      assert.equal(individualRequested.some((src) => src.includes("data/icons/places/")), false, "canvas never asks for individual pointer art even when it would already be loaded");
+      assertShowsImage(app.landmarkEmoji(place), painting, "panel keeps the individual place painting");
+    } finally {
+      app.swapGlobalFunction("drawPngMapIcon", realPin);
+      app.swapGlobalFunction("getMapImage", originalImage);
+      rig.restore();
+    }
   }
 });
 

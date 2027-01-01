@@ -1555,19 +1555,40 @@ function walkFromMyLocation() {
   const item = state.selected?.item;
   locateUser({ initial: false, preserveSelection: true, onFix: () => {
     if (!item || state.selected?.item !== item || tooFarToWalk()) return;
-    if (TREE_SELECTIONS.has(state.selected.type)) walkToTappedTree();
+    // If a real location tap was waiting for permission, now it can carry out that same intent.
+    // Direct links and restores keep the ordinary manual walking-chip behavior.
+    if (tappedPlaceWaitingForFix === state.selected) {
+      prepareTappedPlaceNavigation();
+      startWalking();
+    } else if (typeof TREE_SELECTIONS !== "undefined" && TREE_SELECTIONS.has(state.selected.type)) startWalking();
     else if (typeof placesMapSetOff === "function") placesMapSetOff();
   } });
 }
 
-// A tree is somewhere to walk to: one that the reader taps, on the map, in a list or in Search, is set off for at once, as
-// by its walking chip. Not from too far, nor with no location, as its page says. A tree's own address does not come this way.
-function walkToTappedTree() {
-  if (TREE_SELECTIONS.has(state.selected?.type) && canGuideToPlaces() && !tooFarToWalk()) startWalking();
+// A deliberate location tap sets off in the same history entry and before the panel/camera render.
+// Existing map/list/search handlers already frame the route and ask for compass access from the gesture;
+// do not start a second transition or ask for location just because someone opened a place.
+let tappedPlaceWaitingForFix = null;
+function prepareTappedPlaceNavigation() {
+  tappedPlaceWaitingForFix = null;
+  // Siri/Shortcuts and external nearest links reuse the selection handlers but already set off on
+  // the flat map. They must not inherit the UI tap's automatic 3D choice.
+  if (typeof placesMap3d === "object" && placesMap3d.settingOff) return false;
+  if (typeof PLACES_MAP_VISITS === "undefined" || !PLACES_MAP_VISITS.has(state.selected?.type) || !selectedCompassTarget()) return false;
+  if (!canGuideToPlaces() || tooFarToWalk()) {
+    if (!hasRealLocation()) tappedPlaceWaitingForFix = state.selected;
+    return false;
+  }
+  // On a new tap this is the selection's own entry, not an extra "Start walking" entry. A direct link or
+  // Back/Forward never enters this helper, and a restored entry never restarts 3D by itself.
+  if (!history.state?.ffTapDirections) writeHistoryEntry("replaceState", { ...history.state, ffWalk: true, ffTapDirections: true });
+  if (map3dPreferenceAlways() && typeof nav3dEnabled === "function" && nav3dEnabled() && nav3dDestination() && nav3dReachable()) nav3dStart({ automatic: true });
+  else if (typeof nav3dStop === "function") nav3dStop();
+  return true;
 }
 
-// The walking chip: to the place that is open. From the 3D look at it (js/places-map.js) the flat map takes over; on the flat
-// map the way is framed and followed again, as on opening.
+// The walking chip on a directly-shared static 3D place still sets off explicitly, and the
+// existing manual 3D navigation button offers an independent per-trip choice.
 function startWalking() {
   if (!selectedCompassTarget()) return;
   if (typeof placesMapSetOff === "function") placesMapSetOff();
@@ -1668,7 +1689,7 @@ function setupInspectorHandlers() {
     const internalLink = event.target.closest("a[href^='/']");
     if (!internalLink || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    navigateInApp(internalLink.getAttribute("href"));
+    navigateInApp(internalLink.getAttribute("href"), "forward", { selectionTap: true });
   });
 
   // Whether the panel was already minimised when this tap began. A tap on a place in a list selects it
@@ -2136,7 +2157,7 @@ function setupSearchAndNavHandlers() {
     const crumb = event.target.closest && event.target.closest(".inspector-title-section .town-crumb-link");
     if (!crumb || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    navigateInApp(crumb.getAttribute("href"));
+    navigateInApp(crumb.getAttribute("href"), "forward", { selectionTap: true });
   });
 
   els.inspectorBody.addEventListener("click", (event) => {
@@ -2280,7 +2301,7 @@ function setupSearchAndNavHandlers() {
       && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
       if (internalLink.matches(".town-tab") && typeof placesMapTabHome === "function") placesMapTabHome();
-      navigateInApp(internalLink.getAttribute("href"));
+      navigateInApp(internalLink.getAttribute("href"), "forward", { selectionTap: true });
       return;
     }
     const button = event.target.closest("[data-overview-type][data-overview-key]");

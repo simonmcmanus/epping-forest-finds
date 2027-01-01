@@ -36,7 +36,11 @@ const settled = (page) => page.waitForFunction(() => {
 
 async function open(page) {
   await skipOnboarding(page);
-  await page.addInitScript(() => localStorage.setItem("ff-motion-v1", "declined"));
+  await page.addInitScript(() => {
+    localStorage.setItem("ff-motion-v1", "declined");
+    // This suite measures the tilted geometry as well as the flat ahead view.
+    if (localStorage.getItem("ff-3d-off-v1") === null) localStorage.setItem("ff-3d-off-v1", "0");
+  });
   await mockCowApi(page);
   await gotoAndWaitForMap(page, "/nearby", { suppressAdventure: true });
   await expect(page.locator("[data-load-step='location']")).toHaveClass(/done/);

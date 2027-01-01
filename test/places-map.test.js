@@ -36,7 +36,7 @@ function element(animations) {
   return el;
 }
 
-function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forced = false, setting = true, calm = false, slugs = ["loughton", "epping"], fails = false, forest = "ready", town = "ready", missing = false, navigate: forcedPlaces = false } = {}) {
+function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forced = false, setting = true, always = true, calm = false, slugs = ["loughton", "epping"], fails = false, forest = "ready", town = "ready", missing = false, navigate: forcedPlaces = false } = {}) {
   const calls = [];
   const moves = [];
   const timers = new Map();
@@ -166,6 +166,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     isBottomSheetLayout: () => false,
     aheadSafeTopPx: () => 0,
     map3dPreferenceOn: () => context.setting,
+    map3dPreferenceAlways: () => context.setting && context.always,
     prefersReducedMotion: () => calm,
     tiltActive: () => false,
     navigationMapRotationDegrees: () => 0,
@@ -214,7 +215,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     placeHashKey: (item) => `id:${item.id}`,
     SELECTION_ROUTES: [{ type: "landmark", toKey: (item) => `id:${item.id}` }, { type: "tree", toKey: (item) => `r${item.recordNumber}` }, { type: "town-tree", toKey: (item) => item.id }, { type: "addedtree", toKey: (item) => item.tag }, { type: "cow", toKey: (cow) => `cow:${cow.serialNo}` }],
     cowKey: (cow) => (cow.serialNo ? `cow:${cow.serialNo}` : `cow:@${cow.latitude.toFixed(5)},${cow.longitude.toFixed(5)}`),
-    setting,
+    setting, always,
     searching: false,
     // 3D navigation (js/nav-3d.js): switched on in Settings by a beta member, off until a test turns it on for what is open.
     localStorage: { getItem: (key) => (key === "ff-3d-saved" ? null : "1"), setItem: () => {} },
@@ -326,6 +327,101 @@ test("the 3D map is used with WebGL2 on real hardware, and stays 2D otherwise", 
     const app = harness(options);
     await app.show("/places/");
     assert.equal(app.calls.some(([name]) => name === "open"), expected, JSON.stringify(options));
+  }
+});
+
+// The pre-existing 3D look journeys above and below are the explicitly chosen Always mode.
+// Auto has separate coverage; it must not inadvertently raise a place or Community just because a forest map is loaded.
+test("Auto uses 3D on forest/town overviews, not a selected location or Community, and preserves Back", async () => {
+  const app = harness({ always: false });
+  await app.enter("loughton");
+  await app.land();
+  assert.equal(app.run("placesMapScreen()"), "town:loughton");
+  assert.equal(app.stage.dataset.mode, "town");
+  const item = { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
+  app.context.goTo("/find/inn/");
+  app.context.state.selected = { type: "landmark", item };
+  await app.settle(); await app.land();
+  assert.equal(app.run("placesMapScreen()"), "none");
+  assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(app.calls.some(([kind]) => kind === "visit"), false);
+  await app.show("/places/loughton/"); await app.land();
+  assert.equal(app.stage.dataset.mode, "town");
+  app.context.communityScreenOpen = () => true;
+  assert.equal(app.run("placesMapScreen()"), "none");
+});
+
+test("Auto retains explicit 3D navigation without making a direct place link a static 3D look", async () => {
+  const app = harness({ always: false });
+  const item = { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
+  app.context.goTo("/find/inn/");
+  app.context.state.selected = { type: "landmark", item };
+  await app.settle();
+  assert.equal(app.run("placesMapScreen()"), "none");
+  await app.navigate(); await app.land();
+  assert.equal(app.run("placesMapScreen()"), "place:loughton:id:inn");
+  assert.equal(app.stage.dataset.mode, "place");
+  app.run("nav3dStop()");
+  await app.settle(); await app.land();
+  assert.equal(app.run("placesMapScreen()"), "none");
+  assert.equal(app.stage.dataset.mode, "hidden");
+});
+
+test("3D preference Auto is default, legacy explicit choices survive, and Auto reset persists", () => {
+  const read = fs.readFileSync(path.join(__dirname, "../js/tilt.js"), "utf8");
+  for (const [stored, expected] of [[null, "auto"], ["0", "always"], ["1", "off"], ["bad", "auto"]]) {
+    const memory = new Map(stored === null ? [] : [["ff-3d-off-v1", stored]]);
+    const c = { localStorage: { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v), removeItem: (k) => memory.delete(k) }, state: { tiltBetaSensor: 55, tiltBetaTarget: 0 }, prefersReducedMotion: () => false, startCompassSmoothing() {}, requestDraw() {} };
+    vm.createContext(c); vm.runInContext(read, c);
+    assert.equal(c.map3dPreferenceMode(), expected);
+    assert.equal(c.map3dPreferenceOn(), expected !== "off");
+    assert.equal(c.map3dPreferenceAlways(), expected === "always");
+    c.setMap3dPreferenceMode("always"); assert.equal(memory.get("ff-3d-off-v1"), "0"); assert.equal(c.state.tiltBetaTarget, 55);
+    c.setMap3dPreferenceMode("off"); assert.equal(memory.get("ff-3d-off-v1"), "1"); assert.equal(c.state.tiltBetaTarget, 0);
+    c.setMap3dPreferenceMode("auto"); assert.equal(memory.has("ff-3d-off-v1"), false); assert.equal(c.state.tiltBetaTarget, 0);
+    assert.equal(c.map3dPreferenceOn(), true); assert.equal(c.map3dPreferenceAlways(), false);
+  }
+});
+
+test("a deliberate destination tap marks one entry and starts 3D only in Always with an eligible fix", async () => {
+  const src = fs.readFileSync(path.join(__dirname, "../js/nav.js"), "utf8");
+  const start = src.indexOf("let tappedPlaceWaitingForFix");
+  const finish = src.indexOf("// The walking chip", start);
+  assert.ok(start >= 0 && finish > start);
+  for (const [always, guide, tooFar, enabled, inTown, expected] of [
+    [false, true, false, true, true, false],
+    [true, true, false, true, true, true],
+    [true, true, false, false, true, false],
+    [true, true, false, true, false, false],
+    [true, false, false, true, true, false],
+    [true, true, true, true, true, false],
+  ]) {
+    const app = harness({ always });
+    const item = { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
+    app.context.state.selected = { type: "landmark", item };
+    app.context.state.userLocation = guide ? { longitude: 1, latitude: 2, point: { x: 1, y: 2 } } : null;
+    app.context.canGuideToPlaces = () => guide;
+    app.context.hasRealLocation = () => guide;
+    app.context.tooFarToWalk = () => tooFar;
+    app.context.townForPoint = () => inTown ? TOWNS[0] : null;
+    if (!enabled) app.run("setNav3dPreference(false)");
+    app.context.history.state = { depth: 4 };
+    const writes = [];
+    app.context.writeHistoryEntry = (method, entry) => { writes.push(method); app.context.history.state = entry; };
+    app.run(src.slice(start, finish));
+    assert.equal(app.run("prepareTappedPlaceNavigation()"), guide && !tooFar);
+    assert.deepEqual(writes, guide && !tooFar ? ["replaceState"] : []);
+    assert.equal(app.context.history.state.depth, 4);
+    assert.equal(Boolean(app.context.history.state.ffWalk), guide && !tooFar);
+    assert.equal(app.run("Boolean(nav3d.key)"), expected);
+    assert.equal(app.run("nav3d.automatic"), expected);
+    // An external nearest link deliberately reuses a selection handler but remains a flat direction.
+    app.run("nav3dStop(); placesMap3d.settingOff = true");
+    writes.length = 0;
+    app.context.history.state = { depth: 5 };
+    assert.equal(app.run("prepareTappedPlaceNavigation()"), false);
+    assert.deepEqual(writes, []);
+    assert.equal(app.run("nav3d.key"), "");
   }
 });
 
