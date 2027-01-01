@@ -11191,7 +11191,9 @@ test.describe("A town come back to is shown whole @desktop", () => {
     const { whole } = await open(page, context);
     await away["a flat place"](page);
     await page.reload();
-    const ticked = (what) => expect.poll(async () => { await page.clock.fastForward(FRAME); return page.evaluate(what); }, { timeout: 30000 }).toBeTruthy();
+    // The paused clock advances one frame per observation. Poll at a bounded frame-like
+    // cadence, not the default one-second backoff which stalls the simulated transition.
+    const ticked = (what) => expect.poll(async () => { await page.clock.fastForward(FRAME); return page.evaluate(what); }, { timeout: 30000, intervals: [17, 33, 50] }).toBeTruthy();
     await ticked(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false && Boolean(state.selected));
     await back(page);
     await ticked(() => placesMap3d.map?.state.up === "loughton");
