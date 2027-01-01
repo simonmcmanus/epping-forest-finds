@@ -5154,6 +5154,9 @@ function armTownRoyal(slug) {
 
 // Redraws the town tab strip in place (the Walks tab when the beta answer changes), without touching the list under it.
 function syncTownTabsStrip() {
+  // Search owns its result tabs, which also use the shared town-tabs styling.
+  // A late feature answer must neither replace nor insert section tabs there.
+  if (state.searchScreenOpen) return;
   const strip = els.inspectorBody && els.inspectorBody.querySelector(".town-tabs");
   if (!strip && !isOverviewScreenActive()) return;
   // At a town's address the generated page has the town's own strip, which the app cannot draw before the towns have come.

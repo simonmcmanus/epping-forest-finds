@@ -29,6 +29,21 @@ test.describe("the shared section tabs", () => {
     });
   }
 
+  test("a feature refresh leaves Search's result tabs in place", async ({ page }) => {
+    await open(page, "/nearby");
+    await page.locator("#searchToggle").click();
+    await page.locator("#mapSearchInput").fill("Turpin");
+    const resultTabs = page.locator("#mapSearchResults nav.search-tabs");
+    await expect(resultTabs.locator("[data-search-tab='places']")).toBeVisible();
+    await expect(resultTabs.locator("[data-search-tab='walks']")).toBeVisible();
+    // This is the section-strip sync called when the server's beta answer arrives.
+    await page.evaluate(() => syncTownTabsStrip());
+    await expect(resultTabs.locator("[data-search-tab='places']")).toBeVisible();
+    await expect(resultTabs.locator("[data-search-tab='walks']")).toBeVisible();
+    await expect(page.locator("#inspectorBody [data-tab-scope='forest']")).toHaveCount(0);
+    await expect(page.locator("#mapSearchInput")).toHaveValue("Turpin");
+  });
+
   test("the forest tabs lead to /nearby, /walks and back to /places/", async ({ page }) => {
     await open(page, "/places/");
     await page.locator("#nearbyToggle").click();
