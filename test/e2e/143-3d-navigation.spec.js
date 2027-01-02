@@ -1514,6 +1514,27 @@ test.describe("the gold boundary on the 3D map", () => {
   }
 });
 
+test("turning 3D view off fades the 3D map away rather than cutting it off", async ({ page }) => {
+  await open(page, "/places/loughton/", { engine: "real", view: "auto" });
+  await page.waitForFunction(() => placesMap3d.map?.state.fade === 1 && !placesMap3d.map.state.moving && !placesMapStanding(), null, { timeout: 60_000, polling: 100 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const seen = await page.evaluate(() => new Promise((done) => {
+    const stage = document.getElementById("placesMapStage");
+    const canvas = stage.querySelector("canvas");
+    const opacities = [];
+    const sample = () => {
+      if (!canvas.isConnected) return done(opacities);
+      opacities.push(getComputedStyle(canvas).visibility === "hidden" ? 0 : Number(getComputedStyle(canvas).opacity));
+      requestAnimationFrame(sample);
+    };
+    sample();
+    setMap3dPreference(false);
+  }));
+  expect(seen.filter((opacity) => opacity > 0.02 && opacity < 0.98).length, "frames part of the way faded").toBeGreaterThan(1);
+  await isFlat(page);
+  await expect(stage(page).locator("canvas")).toHaveCount(0);
+});
+
 // Back into 3D from a 2D map that is turned to the compass or leans back with a raised phone: one move. The flat map does
 // not first turn or lie down by itself, and the 3D camera begins just as that map was seen.
 test.describe("back into 3D from a turned or leaning map", () => {

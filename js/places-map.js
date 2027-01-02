@@ -530,7 +530,7 @@ function placesMapSync({ rising = false } = {}) {
   s.tap = null;
   if (typeof nav3dSync === "function") nav3dSync();
   placesMapWantsLayers();
-  if (!map3dPreferenceOn()) { placesMapAwake(); placesMapStillOff("forest"); placesMapRemove(); return; }
+  if (!map3dPreferenceOn()) { placesMapAwake(); placesMapStillOff("forest"); placesMapRemove({ fade: true }); return; }
   const screen = placesMapScreen();
   // A town raised on Community is kept behind what is opened over it and through a place's page, and dropped on any other screen.
   if (!placesMapMine() && screen !== `town:${s.ownTown}`) s.ownTrees = false;
@@ -1458,19 +1458,22 @@ function placesMapHide(tap, { lean = false } = {}) {
     if (placesMapNavigationOn()) placesMapSchedule();
   };
   const toFlat = matched && !placesMapStanding() ? placesMapHandoffViewport({ tilted: tiltActive() }) : null;
-  Promise.resolve(s.map.hide({ link: tap ? tap.link : undefined, ...(toFlat ? { toFlat } : {}) })).then(gone, gone);
+  const faded = Promise.resolve(s.map.hide({ link: tap ? tap.link : undefined, ...(toFlat ? { toFlat } : {}) })).then(gone, gone);
   if (lean) startCompassSmoothing();
   requestDraw();
+  return faded;
 }
 
 // Falling into the 2D map, or fading off it.
 function placesMapGoingOff() { return placesMap3d.mode === "falling" || (placesMap3d.mode === "hidden" && placesMapStage().dataset.mode === "leaving"); }
 
-function placesMapRemove() {
+// `fade`: the reader turned it off in front of it, so it is let go of only once it has faded from sight.
+function placesMapRemove({ fade = false } = {}) {
   const s = placesMap3d;
   if (!s.map) return;
   const map = s.map;
-  if (s.mode !== "hidden") placesMapHide();
+  const faded = s.mode !== "hidden" ? placesMapHide() : null;
+  const going = fade && Boolean(faded);
   placesMapPinsGone();
   s.map = null;
   s.aside = "";
@@ -1484,12 +1487,18 @@ function placesMapRemove() {
   s.ready = "";
   placesMapKeep(false);
   s.move += 1;
-  map.destroy();
+  const destroy = () => {
+    map.destroy();
+    // Unless another one has been made since.
+    if (going && !s.map) placesMapMark("hidden");
+  };
+  if (going) faded.then(destroy);
+  else destroy();
   forgetCrowd();
   // The next map is at rest where it begins: there is no way back to offer from it.
   Object.assign(s, { whole: null, painted: [], away: null, pill: null });
   syncWalkBackButton();
-  placesMapMark("hidden");
+  placesMapMark(going ? "leaving" : "hidden");
 }
 
 // A move in flight: the 2D map is drawn again when it lands.
