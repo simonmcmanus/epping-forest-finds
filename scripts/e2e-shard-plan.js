@@ -20,6 +20,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const {scopedPaths} = require('../.github/scripts/functional-test-scope.cjs');
 
 const DURATIONS = path.join(__dirname, 'e2e-shard-durations.json');
 
@@ -108,7 +109,7 @@ function planShards(tests, durations, total) {
 }
 
 function main(argv) {
-  const [listPath, project, shardArg, totalArg] = argv;
+  const [listPath, project, shardArg, totalArg, functionalScope=''] = argv;
   const shard = Number(shardArg);
   const total = Number(totalArg);
   if (!listPath || !project || !Number.isInteger(shard) || shard < 1 || shard > total) {
@@ -120,9 +121,16 @@ function main(argv) {
   const {groups, unknown} = locationDurations(tests, durations);
   // stderr, so the plan on stdout stays clean: a growing count says the timings need a refresh.
   process.stderr.write(`e2e-shard-plan: ${project} ${groups.size} locations, ${unknown} without a recorded time\n`);
-  for (const loc of planShards(tests, durations, total)[shard - 1]) {
+  for (const loc of scopedLocations(planShards(tests, durations, total)[shard - 1], functionalScope)) {
     process.stdout.write(`test/e2e/${loc}\n`);
   }
+}
+
+// Filter only after the unchanged full assignment: file:line siblings stay together,
+// the required check names stay fixed, and no other project/shard semantics change.
+function scopedLocations(locations, scope) {
+  const selected = new Set(scopedPaths(scope));
+  return selected.size ? locations.filter(loc=>selected.has('test/e2e/'+loc.slice(0,loc.lastIndexOf(':')))) : locations;
 }
 
 if (require.main === module) {
@@ -134,4 +142,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = {listedTests, locationDurations, planShards, timingKey};
+module.exports = {listedTests, locationDurations, planShards, timingKey, scopedLocations};

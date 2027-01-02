@@ -130,3 +130,23 @@ test('median is robust to one anomalous slow observation and skips non-executed 
   logs.push('✘ 1 [mobile] › test/e2e/a.spec.js:1:1 › case (retry #1) (80s)');
   assert.deepEqual(durationsFromLogs(logs), {[timingKey('mobile', 'a.spec.js', 'case')]: 3});
 });
+
+
+test('functional fixture scope preserves every selected location on its original shard, never siblings',()=>{
+  const {scopedLocations,planShards}=require('../scripts/e2e-shard-plan');
+  const {scopeFromDiff}=require('../.github/scripts/functional-test-scope.cjs');
+  const paths=['148-places-panel-entrance.spec.js','108-visit-log.spec.js','83-section-tabs.spec.js','40-native-shell.spec.js'];
+  for(const project of ['mobile','desktop']) {
+    const cases=paths.flatMap(file=>[1,2,2,3].map(line=>({file,line,project})));
+    const full=planShards(cases,{},project==='mobile'?11:3);
+    const spec='test/e2e/108-visit-log.spec.js test/e2e/83-section-tabs.spec.js';
+    const target=full.flat().filter(x=>x.startsWith(paths[1]+':')||x.startsWith(paths[2]+':')).sort();
+    assert.deepEqual(full.flatMap(x=>scopedLocations(x,spec)).sort(),target);
+    assert.deepEqual(full.flatMap(x=>scopedLocations(x,'')).sort(),full.flat().sort());
+    assert.throws(()=>scopedLocations(full[0],'test/e2e/helpers.js'));
+  }
+  assert.deepEqual(scopeFromDiff('pull_request','M\0test/e2e/148-places-panel-entrance.spec.js\0'),['test/e2e/148-places-panel-entrance.spec.js']);
+  for(const status of ['A','D','R100','T']) assert.deepEqual(scopeFromDiff('pull_request',status+'\0test/e2e/148-places-panel-entrance.spec.js\0'),[]);
+  assert.deepEqual(scopeFromDiff('push','M\0test/e2e/148-places-panel-entrance.spec.js\0'),[]);
+  assert.deepEqual(scopeFromDiff('pull_request','M\0test/e2e/148-places-panel-entrance.spec.js'),[]);
+});
