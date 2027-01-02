@@ -36,7 +36,7 @@ import { busAt, shownAs } from './buses.js';
 import { lineOf, targetsFor, trainAt } from './live.js';
 import { busfleet } from './busfleet.js';
 import { youMarker } from './you.js';
-import { dives, routeTravelTime } from './dive.js';
+import { dives, routeTravelTime, routePoint, routeAnchorPose } from './dive.js';
 import { hands } from './hands.js';
 import { nearness as givenWay, thinned, worthDrawing } from './wayside.js';
 import { changed as otherWay, guide, headed, middleOf, outline as rounds } from './guide.js';
@@ -1753,6 +1753,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   // It is eased back to the ordinary camera with the flight, never the gesture camera.
   let handoffLens = null;
   const focal = (lens) => lens?.focal || size().h / (2 * TAN);
+  const routeOffset = (v, m, lens) => ({ x: m.x * v.free + (lens?.x || 0), y: m.y * v.free + (lens?.y || 0) });
   const mixLens = (from, to, e) => !from && !to ? null : {
     focal: focal(from) * Math.pow(focal(to) / focal(from), e),
     x: lerp(from?.x || 0, to?.x || 0, e), y: lerp(from?.y || 0, to?.y || 0, e),
@@ -3883,7 +3884,27 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     } else opacity(over, 0);
     graze(dt, living, k);
     const seenFrom = swayedView();
-    aim(cam, seenFrom, off, handoffLens);
+    // Keep the actual selected ground point on an eased screen path. Ground-plane
+    // centre/distance alone cannot do this because pitch and panel view-offset
+    // change its projection, especially when the destination is off-centre.
+    const route = dive.routeAnchor || (flight?.routeAnchor && {
+      ...flight.routeAnchor, goal: to, goalHigh: high0(), progress: ease(Math.min(1, flight.t / flight.secs)), lens: flight.lensTo,
+    });
+    if (route) {
+      const end = routePoint(route.goal, route.goalHigh, route.point, focal(route.lens), routeOffset(route.goal, middle(), route.lens), size());
+      const town = pinned() || up;
+      const high = town ? heightOf(town) : 0;
+      if (end) {
+        const pixel = route.from.map((x, i) => lerp(x, end[i], route.progress));
+        const fixed = routeAnchorPose(seenFrom, high, route.point, pixel, focal(handoffLens), routeOffset(seenFrom, off, handoffLens), size());
+        // Remember the actual camera too, in case a second interaction cancels
+        // the flight before it reaches its usual endpoint.
+        view.x += fixed.x - seenFrom.x;
+        view.z += fixed.z - seenFrom.z;
+        camView = fixed;
+      }
+    }
+    aim(cam, camView, off, handoffLens);
     makeRoom(real);
     if (whole && tale.step(dt, veil * (dive.on ? 1 - dive.gone : 1) * (up ? 1 - alone : 1), view.dist, halted)) stir = Math.max(stir, 0.03);
     const { share } = land.sharp;
@@ -4594,6 +4615,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     grip.clear();
   };
   function reset() {
+    // The reader may have changed Reduce Motion since the previous frame.
+    // A new move must use that preference, not the cached animation setting.
+    askedAt = -1e9;
     nextPan = false;
     after = flight = null;
     allUp();
@@ -4775,7 +4799,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     },
     /* One town raised by itself. From the forest, or from another town, it springs up where it was tapped as the camera
        moves in and the others drop away; from the app's map it comes up out of it, or (not `animate`) fades in */
-    enter({ slug, x, y, animate = true, keep = false, stay = false, fromFlat = null, gentle = false, townHandoff = false }) {
+    enter({ slug, x, y, animate = true, keep = false, stay = false, fromFlat = null, gentle = false, townHandoff = false, routeAnchor = null }) {
       const t = townBy(slug);
       const showing = shown || fade;
       /* up among the app's own places, with what is in the middle of the view staying put: its land rises under the camera */
@@ -4851,7 +4875,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
             // The previous, tilted picture is still underneath. The very first
             // textured view has the same projection, then rises to the town.
             fly(routeTravelTime(view, to, S.lift, S.lift));
-            if (flight) Object.assign(flight, { low: true, firstFrame: true });
+            if (flight) {
+              Object.assign(flight, { low: true, firstFrame: true });
+              const point = routeAnchor?.every(Number.isFinite) ? xy(...routeAnchor) : null;
+              const from = point && routePoint(view, S.lift, point, focal(handoffLens), routeOffset(view, off, handoffLens), size());
+              if (from) flight.routeAnchor = { point, from };
+            }
           }
         }
         if (!animate) fade = townHandoff ? 1 : 0;
@@ -4869,15 +4898,18 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     },
     /* Into the app's map: the raised town falls, or from the forest `slug` does. `link` is a page being opened: its building shrinks towards
        its pin and goes */
-    drop({ slug, link, gentle = false } = {}) {
+    drop({ slug, link, gentle = false, routeAnchor = null } = {}) {
       const t = (dive.on && townBy(dive.slug)) || up || visit?.town || townBy(slug);
       if (!t || !shown || (slug && t.slug !== slug) || dive.clear) return Promise.resolve(false);
+      const point = gentle && routeAnchor?.every(Number.isFinite) ? xy(...routeAnchor) : null;
+      const from = point && pr(point[0], heightOf(t), point[1]);
+      const anchor = from && V.z <= 1 ? { point, from } : null;
       reset();
       glass(true);
       const mark = (link && every.find((m) => m.town === t && m.link === link)) || null;
       if (!up && !dive.on) resume = strayed && !visit ? { ...view } : null;
       visit = null;
-      if (!dive.on) dive.go({ slug: t.slug, mark, gentle });
+      if (!dive.on) dive.go({ slug: t.slug, mark, gentle, anchor });
       else {
         if (dive.back) dive.turn();
         dive.focus({ mark });

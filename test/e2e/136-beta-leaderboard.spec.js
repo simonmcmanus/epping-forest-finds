@@ -109,9 +109,18 @@ test.describe("Testers' leaderboard", () => {
 
   test("snapshot: leaderboard, offline", async ({ page, context }) => {
     const asked = await open(page, { path: "/nearby" });
+    // Nearby's map can be ready while the independent sign-in check is still pending.
+    // This is a previously signed-in browser without a loaded board, not a new anonymous one.
+    await page.waitForFunction(() => communityIdentityConfirmed && communityIdentitySettled
+      && communityReadAccount()?.signedIn && communityReadAccount()?.account === "acct-sam");
+    expect(asked.count).toBe(0);
     await context.setOffline(true);
+    await page.waitForFunction(() => !navigator.onLine);
     await page.click("#reportToggle");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam");
+    await expect(section(page)).toBeVisible();
     await expect(section(page)).toContainText("The leaderboard shows when you're back online");
+    await expect(section(page).getByRole("listitem")).toHaveCount(0);
     expect(asked.count).toBe(0);
     await shot(page, "leaderboard-offline.png");
     await context.setOffline(false);
@@ -123,6 +132,7 @@ test.describe("Testers' leaderboard", () => {
     await expect(section(page).getByRole("listitem")).toHaveCount(4);
     await page.click("#settingsToggle");
     await context.setOffline(true);
+    await page.waitForFunction(() => !navigator.onLine);
     await page.click("#reportToggle");
     await expect(section(page)).toContainText("You're offline. This is the last list loaded.");
     await expect(section(page).getByRole("listitem")).toHaveCount(4);

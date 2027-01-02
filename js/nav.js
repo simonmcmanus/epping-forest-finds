@@ -2183,8 +2183,12 @@ function setupSearchAndNavHandlers() {
     const phone = els.inspector.classList.contains("search-keyboard-editing")
       || (isBottomSheetLayout() && window.matchMedia?.("(pointer: coarse)").matches);
     finishSearchEditing();
-    if (phone) return;
     const first = els.inspectorBody.querySelector("[data-search-type][data-search-key]");
+    if (searchTagSelectionNeedsChoice()) {
+      first?.focus();
+      return;
+    }
+    if (phone) return;
     if (first) openSearchResult(first.dataset.searchType, first.dataset.searchKey);
   });
 

@@ -53,6 +53,26 @@ export function routeTrajectory(start, goal, startHigh, goalHigh, progress) {
   const high = lerp(startHigh, goalHigh, e), by = high / Math.tan(pitch);
   return { pose: { x: lerp(a.x, b.x, w) - Math.sin(yaw) * by, z: lerp(a.z, b.z, w) - Math.cos(yaw) * by, dist: far + high / Math.sin(pitch), yaw, pitch, free: lerp(start.free, goal.free, e) }, high, far };
 }
+// Exact projection and inverse on the currently visible ground plane. A route's
+// off-centre destination can otherwise move in the wrong direction as the pitch,
+// distance and panel's optical centre all change together.
+export function routePoint(v, high, point, focal, offset, { w, h }) {
+  const [sp, cp] = [Math.sin(v.pitch), Math.cos(v.pitch)], [sy, cy] = [Math.sin(v.yaw), Math.cos(v.yaw)];
+  const dx = point[0] - v.x - sy * cp * v.dist, dy = high - sp * v.dist, dz = point[1] - v.z - cy * cp * v.dist;
+  const depth = -sy * cp * dx - sp * dy - cy * cp * dz;
+  if (!(depth > 0)) return null;
+  return [w / 2 - offset.x + focal * (dx * cy - dz * sy) / depth, h / 2 - offset.y - focal * (-sy * sp * dx + cp * dy - cy * sp * dz) / depth];
+}
+export function routeAnchorPose(v, high, point, pixel, focal, offset, { w, h }) {
+  const [sp, cp] = [Math.sin(v.pitch), Math.cos(v.pitch)], [sy, cy] = [Math.sin(v.yaw), Math.cos(v.yaw)];
+  const across = (pixel[0] + offset.x - w / 2) / focal, tall = -(pixel[1] + offset.y - h / 2) / focal;
+  const down = tall * cp - sp;
+  if (!(down < -0.001) || high >= sp * v.dist) return v; // a ray above the ground/horizon
+  const far = (high - sp * v.dist) / down, deep = -tall * sp - cp;
+  const x = v.x + sy * cp * v.dist + (across * cy + deep * sy) * far;
+  const z = v.z + cy * cp * v.dist + (deep * cy - across * sy) * far;
+  return { ...v, x: v.x + point[0] - x, z: v.z + point[1] - z };
+}
 // More ground needs a little more time. Short moves still finish in the familiar time.
 export function routeTravelTime(start, goal, startHigh, goalHigh) {
   const a = under(start, startHigh), b = under(goal, goalHigh);
@@ -173,11 +193,11 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
 
   /* ---------- the move ---------- */
   let going = null;
-  let routeGround = null;
+  let routeGround = null, routeAnchor = null;
   /* `mark` is the building whose page is opening */
-  function go({ slug, mark = null, gentle = false }) {
+  function go({ slug, mark = null, gentle = false, anchor = null }) {
     const start = { ...view }, high = gentle ? groundHeight(slug) : 0;
-    going = { slug, mark, p: 0, dir: 1, start, ready: same(drawn, here()), asked: performance.now(), gentle, high, first: gentle };
+    going = { slug, mark, p: 0, dir: 1, start, ready: same(drawn, here()), asked: performance.now(), gentle, high, first: gentle, anchor };
     if (gentle) going.duration = routeTravelTime(start, above(here()), high, 0);
     /* the app has just painted where this goes: take it now, before anything moves */
     if (going.ready) copy();
@@ -210,19 +230,20 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
      got to, and what is left of the picture stays */
   function turn() {
     if (going.out) {
-      Object.assign(going, { start: { ...view }, p: 0, out: false, left: u.tones.value });
+      Object.assign(going, { start: { ...view }, p: 0, out: false, left: u.tones.value, anchor: null });
       if (going.gentle) Object.assign(going, { high: groundHeight(going.slug), duration: routeTravelTime(view, above(here()), groundHeight(going.slug), 0), first: true });
     }
     Object.assign(going, { dir: 1, ready: true, speed: 1, shift: null });
   }
   function stop({ landed = false } = {}) {
     if (!landed) routeGround = null;
+    routeAnchor = null;
     going = null;
     sheet.visible = false;
   }
 
   function step(dt) {
-    routeGround = null;
+    routeGround = routeAnchor = null;
     if (!going) return;
     const o = going;
     if (!o.ready && o.dir > 0 && (same(drawn, here()) || performance.now() - o.asked > PATIENCE * 1000)) {
@@ -278,6 +299,7 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
       const { pose, high } = routeTrajectory(start, goal, o.high, 0, p);
       Object.assign(view, pose);
       routeGround = { slug: o.slug, high };
+      if (o.anchor) routeAnchor = { ...o.anchor, goal, goalHigh: 0, progress: smooth(0, 1, p), lens: goal.optical };
     }
     if (!held) return;
     if (o.out) {
@@ -339,6 +361,7 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
       return !!going;
     },
     get routeGround() { return routeGround; },
+    get routeAnchor() { return routeAnchor; },
     get slug() {
       return going?.slug || null;
     },

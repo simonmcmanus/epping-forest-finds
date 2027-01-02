@@ -75,6 +75,7 @@ const placesMap3d = {
   settingOff: false,
   // The raised town a tapped direction came from, retained through manual 2D/3D toggles.
   routeHandoffTown: "",
+  routeHandoffTarget: null,
   routePitchHeld: false,
   lastRouteFlatPose: null,
   // Places' own sheet on a phone: `before` is what it was when Places opened, `sheet` how Places had it when a town was opened.
@@ -683,15 +684,16 @@ function placesMapSync({ rising = false } = {}) {
   const gentle = !covered && s.routeHandoffTown === slug;
   // A town's fit can temporarily evaluate the destination (level) pitch before it
   // calls moveCamera. The last visible route paint is what the reader actually saw.
-  const fromFlat = gentle && !prefersReducedMotion() && s.lastRouteFlatPose?.optical ? s.lastRouteFlatPose : null;
+  const fromFlat = gentle && !prefersReducedMotion() ? s.lastRouteFlatPose : null;
   placesMapShow(screen);
   // The picture it comes up out of. From 3D the 2D map stays hidden, and is painted when the town falls into it. A town with
   // pins on it comes up out of a picture without any.
   if (!covered && !fromFlat && (!rising || (s.pinned && s.painted.length))) placesMapPaint();
   // A click on the map says where the town was touched; a row in the list has no place.
   const from = tap && tap.slug === slug ? { x: tap.x, y: tap.y } : null;
-  if (gentle) { s.routeHandoffTown = ""; s.lastRouteFlatPose = null; }
-  placesMapMove(s.map.enter({ slug, ...from, ...(gentle ? { gentle } : {}), ...(fromFlat ? { fromFlat, animate: false, townHandoff: true } : {}) }));
+  const routeAnchor = gentle ? s.routeHandoffTarget : null;
+  if (gentle) { s.routeHandoffTown = ""; s.routeHandoffTarget = null; s.lastRouteFlatPose = null; }
+  placesMapMove(s.map.enter({ slug, ...from, ...(gentle ? { gentle } : {}), ...(fromFlat ? { fromFlat, animate: false, townHandoff: true, routeAnchor } : {}) }));
 }
 
 // The GPU memory is given back once neither the forest nor a town's page has been the screen for a while. While one is,
@@ -860,9 +862,13 @@ function placesMapDrop(tap) {
   const s = placesMap3d;
   const from = s.mode === "forest" ? { slug: tap.slug } : {};
   s.aside = from.slug ? window.location.href : "";
-  const gentle = Boolean(typeof history === "object" && history.state?.ffTapDirections && selectedCompassTarget() && !prefersReducedMotion());
+  const target = typeof history === "object" && history.state?.ffTapDirections && selectedCompassTarget();
+  const gentle = Boolean(target && !prefersReducedMotion());
+  const at = gentle && target.point ? unprojectPoint(target.point) : null;
+  const routeAnchor = at && Number.isFinite(at.longitude) && Number.isFinite(at.latitude) ? [at.longitude, at.latitude] : null;
   if (gentle) {
     s.routeHandoffTown = from.slug || placesMapSlug(s.mode);
+    s.routeHandoffTarget = routeAnchor;
     s.lastRouteFlatPose = null;
     // While the town falls to the 2D ground, the flat pitch stays where that
     // plane actually is. The phone's pitch can ease in from it once visible.
@@ -875,7 +881,7 @@ function placesMapDrop(tap) {
   if (gentle && selectedNavigationHeadingUpActive()) nav3dSettleFlat();
   placesMapPaintLanding();
   const move = s.move + 1;
-  const landed = s.map.drop({ ...from, link: tap ? tap.link : undefined, ...(gentle ? { gentle } : {}) });
+  const landed = s.map.drop({ ...from, link: tap ? tap.link : undefined, ...(gentle ? { gentle, routeAnchor } : {}) });
   placesMapMove(landed);
   const gone = () => {
     if (move !== s.move || s.mode !== "falling") return;
@@ -1446,6 +1452,7 @@ function placesMapRemove() {
   s.aside = "";
   s.ownTown = null;
   s.routeHandoffTown = "";
+  s.routeHandoffTarget = null;
   s.routePitchHeld = false;
   s.lastRouteFlatPose = null;
   // The next map is made ready afresh.
@@ -1570,6 +1577,9 @@ function placesMapDrew() {
     s.map.mapDrawn();
     if (s.mode === "hidden" && s.routeHandoffTown && state.selected && typeof history === "object" && history.state?.ffTapDirections) {
       s.lastRouteFlatPose = placesMapHandoffViewport({ tilted: tiltActive() });
+      const target = selectedCompassTarget();
+      const at = target?.point && unprojectPoint(target.point);
+      if (at && Number.isFinite(at.longitude) && Number.isFinite(at.latitude)) s.routeHandoffTarget = [at.longitude, at.latitude];
     }
     if (!s.landing && (placesMapShades() < 1 || (s.dropAt && placesMapPinsMoving()))) requestDraw();
   }
@@ -2745,7 +2755,7 @@ function placesMapStillPlace() {
     picture.replaceChildren(sharp, ...[...picture.children].filter((el) => el !== still.sharp));
     still.sharp = sharp;
   }
-  Object.assign(still, box);
+  Object.assign(still, box, { framedSize: placesMap3d.size });
   for (const [side, value] of [["left", box.x], ["top", box.y], ["width", box.w], ["height", box.h]]) picture.style[side] = `${value}px`;
   placesMapWakePlace();
 }
@@ -2840,7 +2850,11 @@ function placesMapStillTake(up) {
 // The panel has changed size: the picture goes where the live town is going to be now.
 function placesMapStillFollow() {
   const { still } = placesMap3d;
-  if (!still.up || performance.now() < still.up || !placesMapMeasure()) return;
+  if (!still.up || performance.now() < still.up) return;
+  placesMapMeasure();
+  // Layout is shared by the map, panel and still. Another caller can already have consumed
+  // the size change; compare the picture's own last framing with the latest measured size.
+  if (still.framedSize === placesMap3d.size) return;
   const { x, y, w } = still;
   placesMapStillPlace();
   if (prefersReducedMotion() || Math.hypot(x - still.x, y - still.y, w - still.w) < 1) return;
