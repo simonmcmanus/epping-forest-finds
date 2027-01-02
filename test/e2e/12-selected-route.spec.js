@@ -164,11 +164,16 @@ test.describe("Selected route line follows the road/path network", () => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
 
+    // Boot may already have completed the idle graph build. Start a real new
+    // build deterministically rather than erase the finished graph and then
+    // wait on an idle callback that has already run.
+    await page.waitForFunction(() => state.routingGraphReady && !state.routingGraphBuilding, undefined, { timeout: 20_000 });
     const whileBuilding = await page.evaluate(() => {
       // Put the app back into the state it boots into: graph not built, selection made.
       state.routingGraphReady = false;
       state.routingGraph = null;
       state.selectedRouteCache = null;
+      ensureRoutingGraph();
       const moves = [];
       const noop = () => {};
       const probe = {
@@ -177,8 +182,10 @@ test.describe("Selected route line follows the road/path network", () => {
         lineTo: noop, stroke: noop, fill: noop, setLineDash: noop,
       };
       drawSelectedRoute(probe);
-      return { moves: moves.length, isFallback: selectedRouteIsFallback(state.selected.item) };
+      return { moves: moves.length, isFallback: selectedRouteIsFallback(state.selected.item),
+        building: state.routingGraphBuilding && !state.routingGraphReady };
     });
+    expect(whileBuilding.building, "the actual asynchronous graph build is pending").toBe(true);
     expect(whileBuilding.isFallback, "there is no route yet, so anything drawn would be a fallback").toBe(true);
     expect(whileBuilding.moves, "so nothing is drawn").toBe(0);
 

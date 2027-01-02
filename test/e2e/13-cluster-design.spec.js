@@ -746,7 +746,17 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     const painted = await page.evaluate(`((point) => {
       const events = [];
       const proto = CanvasRenderingContext2D.prototype;
-      const fill = proto.fill, face = drawClusterMarker, real = markerFootprints;
+      const fill = proto.fill, face = drawClusterMarker, paintGroups = drawGroupFootprints;
+      let without, footprintPainted;
+      // Adaptive canvas resolution can change between draw() calls. Sample the same
+      // backing pixel immediately before and after the real footprint paint, in one frame.
+      const sample = ctx => Array.from(ctx.getImageData(Math.round(point.x), Math.round(point.y), 1, 1).data);
+      drawGroupFootprints = function (ctx, ...args) {
+        without = sample(ctx);
+        const result = paintGroups.call(this, ctx, ...args);
+        footprintPainted = sample(ctx);
+        return result;
+      };
       // The colours a footprint outline could be drawn in, as the canvas reports them.
       const probe = document.createElement('canvas').getContext('2d');
       const outlines = new Set(CLUSTER_KINDS.concat('_mixed').map((kind) => { probe.strokeStyle = clusterKindStroke(kind); return probe.strokeStyle; }));
@@ -760,23 +770,15 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
         return fill.apply(this, args);
       };
       drawClusterMarker = (...args) => { events.push('face'); return face(...args); };
-      const sample = () => {
-        const c = els.canvas.getContext('2d');
-        return Array.from(c.getImageData(Math.round(point.x), Math.round(point.y), 1, 1).data);
-      };
       try {
         draw();
-        const withFootprint = sample();
-        const order = events.slice();
-        markerFootprints = () => [];
-        draw();
-        const without = sample();
-        return { order, withFootprint, without };
+        const withFootprint = sample(els.canvas.getContext('2d'));
+        return { order: events.slice(), withFootprint, without, footprintPainted };
       } finally {
         proto.fill = fill;
         proto.stroke = stroke;
         drawClusterMarker = face;
-        markerFootprints = real;
+        drawGroupFootprints = paintGroups;
       }
     })(${JSON.stringify(scene.point)})`);
     expect(painted.order.filter(e => e === 'outline'), 'no unopened footprint is outlined').toEqual([]);
@@ -784,6 +786,8 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(painted.order.filter(e => e === 'footprint').length).toBeGreaterThanOrEqual(2);
     expect(firstFace).toBeGreaterThan(-1);
     expect(painted.order.lastIndexOf('footprint'), 'every footprint is painted before the first face').toBeLessThan(firstFace);
+    expect(painted.without, 'the real footprint paint was sampled').toHaveLength(4);
+    expect(painted.withFootprint, 'the footprint tint remains visible after the faces paint').toEqual(painted.footprintPainted);
     const channelSum = px => px[0] + px[1] + px[2];
     // Each kind is tinted in its own hue, so the ground changes colour rather than only darkening: it must change, and only a little.
     expect(Math.abs(channelSum(painted.without) - channelSum(painted.withFootprint)), 'the ground inside the footprint is tinted').toBeGreaterThan(0);

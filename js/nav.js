@@ -2117,13 +2117,17 @@ function setupSearchAndNavHandlers() {
     if (event.key !== "Enter") return;
     const input = event.target.closest("#mapSearchInput");
     if (!input) return;
-    // Enter on a phone dismisses the keyboard and commits the first result, which is the
-    // one the list is already sorted to put under the user's thumb.
+    // Enter on a phone dismisses the keyboard and usually commits the first result.
+    // Repeated physical tag numbers need a deliberate choice of register record instead.
     event.preventDefault();
     input.blur();
     // The rows on screen may still be the last query's.
     finishPendingSearch();
     const first = els.inspectorBody.querySelector("[data-search-type][data-search-key]");
+    if (searchTagSelectionNeedsChoice()) {
+      first?.focus();
+      return;
+    }
     if (first) openSearchResult(first.dataset.searchType, first.dataset.searchKey);
   });
 
