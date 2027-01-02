@@ -344,8 +344,8 @@ test("snapshot: map setup category list opened from Settings", async ({ page }) 
   await expect(page).toHaveScreenshot("map-setup-from-settings.png", { fullPage: false });
 });
 
-test("snapshot: usage analytics card on the map", async ({ page }) => {
-  // A returning visitor who has never answered: asked once the map is up, in the inspector chrome.
+test("snapshot: usage data notice on the map", async ({ page }) => {
+  // A returning visitor who has never answered: told once the map is up, in the inspector chrome.
   await page.addInitScript(() => {
     localStorage.removeItem("ff-track-v1");
     localStorage.setItem("ff-location-v1", "declined");
@@ -356,12 +356,11 @@ test("snapshot: usage analytics card on the map", async ({ page }) => {
   await mockCowApi(page);
   await gotoAndWaitForMap(page, "/nearby/search");
   const card = page.locator("#consentBanner");
-  await expect(card).toContainText("Help improve the map?");
+  await expect(card).toContainText("Usage data is on");
   await settle(page);
   await expect(card).toBeVisible();
   await expect(card).toBeInViewport({ ratio: 1 });
-  await expect(card.getByRole("button", { name: "Share usage data" })).toBeInViewport({ ratio: 1 });
-  await expect(card.getByRole("button", { name: "No thanks" })).toBeInViewport({ ratio: 1 });
+  await expect(card.getByRole("button", { name: "OK" })).toBeInViewport({ ratio: 1 });
   await expect(page).toHaveScreenshot("analytics-card.png", { fullPage: false });
 });
 
