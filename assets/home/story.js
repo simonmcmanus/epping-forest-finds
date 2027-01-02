@@ -715,11 +715,14 @@
   }
 
   /* ---------- the camera ---------- */
+  let zoom = null;
   const ease = (u) => u * u * (3 - 2 * u);
   /* stacked, the land in the opening is a little smaller than its room, clear of the words above it and of the "Scroll to explore" cue below */
   function seen(i) {
     const s = now(beats[i]);
     if (beats[i] === journey && riding()) return onRails();
+    /* the town chosen from the filters' list has the camera to itself */
+    if (s === STOPS.filters && zoom && zoom === over) return { towns: [zoom], yaw: 0, pitch: 0.75, share: [0.92, 0.9] };
     if (i === step && sight()) return { mark: sight(), ...SIGHT, trace: walked() };
     if (i === step && alights()) return STOPS.cows.at;
     if (!s.look && !stacked && !i && calm.matches) return { share: [...WIDE.share.slice(0, 2), 0] };
@@ -945,12 +948,14 @@
         chosen.dispatchEvent(new Event("change"));
       });
     }
-    over = slug || null;
+    over = zoom = slug || null;
     if (over || lit) rest(beats[step]);
     else letOn(beats[step]);
     if (over) pictureAhead(over);
     api?.point(over);
     words();
+    /* the camera stands here, so it is asked for the view of the town at once */
+    if (live) steer();
     say(`${total.textContent} ${totalWords.textContent}`);
   });
   function words() {
@@ -1691,7 +1696,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     off = true;
     /* what is picked in the filters is put away */
     if ((beat.picked || stopped) && now().free && (over || lit)) {
-      over = lit = null;
+      over = lit = zoom = null;
       api.point(null);
       words();
       signs();
@@ -1800,7 +1805,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     flown = !grown || calm.matches || stays ? 1 : 0;
     /* the town pointed at is let go only as the camera leaves: from nature to food it stays, but for the room that a lower card gives it, and so does the name */
     if (!alike(2)) {
-      over = null;
+      over = zoom = null;
       api?.point(null);
     }
     stroll();
@@ -3082,6 +3087,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
         if (slug) pictureAhead(slug);
         if (slug === over || !now().free) return;
         over = slug;
+        zoom = null;
         handle(beats[step]);
         words();
       },

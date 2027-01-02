@@ -1022,12 +1022,15 @@ test.describe("the homepage story", () => {
     await scrollToBeat(page, "filters");
     const filters = stop(page, "filters");
     const list = filters.getByRole("combobox", { name: "Figures for" });
+    const framed = () => page.evaluate(() => window.__forest.look.mix[0][0].towns ?? null);
     await list.selectOption("Epping");
     await expect(filters.getByRole("link", { name: "Go into Epping" })).toHaveAttribute("href", "/places/epping/");
+    await expect.poll(framed, "the camera goes in to the town").toEqual(["epping"]);
     await filters.getByRole("button", { name: /Food/ }).click();
     await expect(filters.getByRole("link", { name: "Go into Epping" })).toBeVisible();
     await list.selectOption("The whole forest");
     await expect(filters.getByRole("link", { name: "See food on the map" })).toHaveAttribute("href", "/nearby/food/");
+    await expect.poll(framed).toBeNull();
     await list.selectOption("Loughton");
     const flown = page.waitForFunction(() => document.querySelector(".story.is-leaving") && window.__forest.look.mix[1][0].app === "loughton");
     await filters.getByRole("link", { name: "Go into Loughton" }).click();

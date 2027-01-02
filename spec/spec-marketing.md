@@ -542,6 +542,10 @@ has where there is no way to any of them. While it is pastures that are found, i
 cow and the distance and time of its nearest. All are measured from the one station, so that they
 can be compared. The rows have their places, still empty, while the word is typed, so the card stays as high.
 
+**The tagged tree's card is in two parts** (owner: “split the tree tags into two parts”): 1, look up a tag number to find its age and the monarch, above the record; 2, verify it to earn a coin, above the check.
+
+**A town chosen from the filters' list** (“Figures for”) is zoomed to on the map, as well as changing the figures and the button to go into it (owner: “the figures for drop down doesnt do anything that I can tell - should it zoom into the area?”). Choosing the whole forest goes back. Pointing at a town with a mouse does not zoom, and the way into the app stays on the button, so that choosing from a list never leaves the page.
+
 The nearest is then picked: its tile is marked, its sign turns to the colours of the other time of
 day, and the way to it is drawn in the dashes and colours of the app's own route. The camera comes in
 with the line, in one move and once only, until it has all of the way and the herd in view with the
