@@ -14,7 +14,8 @@ const vm = require("vm");
 const SOURCE = fs.readFileSync(path.join(__dirname, "..", "js", "tracker.js"), "utf8");
 
 function loadTracker({ consent = true, respond = () => ({ ok: true, status: 200 }), state: appState } = {}) {
-  const storage = new Map(consent ? [["ff-track-v1", "1"]] : []);
+  // consent null is a new visitor: nothing stored.
+  const storage = new Map(consent === null ? [] : [["ff-track-v1", consent ? "1" : "0"]]);
   const listeners = { window: new Map(), document: new Map() };
   const on = (map) => (type, fn) => { if (!map.has(type)) map.set(type, []); map.get(type).push(fn); };
   const sent = [];
@@ -39,6 +40,7 @@ function loadTracker({ consent = true, respond = () => ({ ok: true, status: 200 
     window: { addEventListener: on(listeners.window) },
     crypto: globalThis.crypto,
     setTimeout: (fn) => { fn(); return 0; },
+    clearTimeout() {},
     setInterval: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
     clearInterval() {},
     fetch: async (url, options) => {
@@ -49,7 +51,7 @@ function loadTracker({ consent = true, respond = () => ({ ok: true, status: 200 
   };
   context.globalThis = context;
   vm.createContext(context);
-  vm.runInContext(`${SOURCE}\nglobalThis.api = { trackClick, trackLocation, initTracker, trackerFlushQueue, setTrackingConsent, startLocationTracking, stopLocationTracking };`, context);
+  vm.runInContext(`${SOURCE}\nglobalThis.api = { trackSearchResults, trackSearchPick, trackSearchCleared, trackTagLookup, trackSearchClosed, trackTagDrop, trackWalkOpen, trackFeature, trackViewSoon, trackClick, trackLocation, initTracker, trackerFlushQueue, setTrackingConsent, startLocationTracking, stopLocationTracking };`, context);
   const queued = () => JSON.parse(storage.get("ff-track-queue") || "[]");
   const fire = (target, type) => Promise.all((listeners[target].get(type) || []).map((fn) => fn({ type })));
   return { api: context.api, sent, queued, timers, context, fire, clock };
@@ -399,4 +401,220 @@ test("in the app, no position is sent while it is hidden or the phone is locked 
   context.document.visibilityState = "visible";
   for (const timer of timers) timer.fn();
   assert.equal(queued().filter((e) => e.type === "location").length, 1);
+});
+
+test("a new visitor's usage events are recorded without being asked", () => {
+  const { api, queued } = loadTracker({ consent: null });
+  trackN(api, 1);
+  assert.equal(queued().length, 1);
+});
+
+// --- Search, walk opened and feature use ---
+
+const tracking = require("../netlify/functions/lib/tracking-store.js");
+const insights = require("../js/admin-insights.js");
+
+test("without consent, searches, walk opens and feature use record nothing", async () => {
+  const { api, queued, context } = loadTracker({ consent: false });
+  api.trackSearchResults("oak", 3);
+  api.trackSearchPick("oak", "tree", { tagNumber: "12" });
+  api.trackWalkOpen("w1", "list");
+  api.trackFeature("3d", "on");
+  api.trackViewSoon();
+  assert.deepEqual(queued(), []);
+  assert.equal(context.localStorage.getItem("ff-uid"), null);
+});
+
+test("a search is recorded once it settles, lower-cased with emails and coordinates taken out, and with no position", () => {
+  const { api, queued } = loadTracker({ state: { userLocation: { latitude: 51.65, longitude: 0.04 } } });
+  api.trackSearchResults("  Hollow OAK bob@example.com 51.6612, 0.0456 ", 0);
+  const [event, ...rest] = queued();
+  assert.deepEqual(rest, []);
+  assert.deepEqual(Object.keys(event).sort(), ["query", "resultCount", "ts", "type", "uid"]);
+  assert.equal(event.query, "hollow oak");
+  assert.equal(event.resultCount, 0);
+});
+
+test("a search made only of things that are scrubbed records nothing", () => {
+  const { api, queued } = loadTracker();
+  api.trackSearchResults("TQ 41234 98765", 0);
+  api.trackSearchResults("IG10 4AE", 0);
+  api.trackSearchResults("a@b.co", 0);
+  assert.deepEqual(queued(), []);
+});
+
+test("redrawing the same results records one search; clearing the field makes the next one new", () => {
+  const { api, queued } = loadTracker();
+  api.trackSearchResults("oak", 30);
+  api.trackSearchResults("oak", 30);
+  api.trackSearchCleared();
+  api.trackSearchResults("oak", 30);
+  assert.equal(queued().filter((e) => e.type === "search").length, 2);
+});
+
+test("picking a result records the pending search first, then what was picked", () => {
+  const app = loadTracker();
+  app.context.setTimeout = () => 0; // the settle pause has not passed yet
+  app.context.clearTimeout = () => {};
+  app.api.trackSearchResults("oak", 3);
+  assert.equal(app.queued().length, 0);
+  app.api.trackSearchPick("Oak", "tree", { tagNumber: "1234", commonName: "English Oak" });
+  assert.deepEqual(app.queued().map((e) => [e.type, e.query, e.itemId ?? null]), [["search", "oak", null], ["search_pick", "oak", "1234"]]);
+});
+
+test("a view is read from the address and recorded when it changes; other screens are not views", () => {
+  const { api, queued, context } = loadTracker();
+  const visit = (pathname, hash = "") => { context.window.location = { pathname, hash }; api.trackViewSoon(); };
+  visit("/nearby");
+  visit("/nearby", "#near=51.6,0.04");
+  visit("/walks");
+  visit("/walks/save-the-forest");
+  visit("/walks");
+  visit("/places/loughton/walks/");
+  visit("/places/");
+  visit("/settings");
+  visit("/nearby", "#tree=r1");
+  visit("/community");
+  assert.deepEqual(queued().map((e) => e.value), ["Nearby", "Walks", "Places", "Community"]);
+});
+
+const NOW_ISO = "2026-11-06T09:00:00.000Z";
+const NOW_MS = Date.parse(NOW_ISO);
+const clean = (event) => tracking.sanitizeEvent({ uid: "u1", ts: NOW_ISO, userLat: 51.6, userLng: 0.04, lat: 51.6, lng: 0.04, ...event }, { now: NOW_MS });
+
+test("the server keeps only the listed fields of the new events, never a position, and stores unknown features as other", () => {
+  assert.deepEqual(clean({ type: "search", query: "Oak me@x.org 51.6612,0.0456", resultCount: 2 }), { type: "search", uid: "u1", ts: NOW_ISO, query: "oak", resultCount: 2 });
+  assert.equal(clean({ type: "search", query: "x".repeat(200), resultCount: 0 }).query.length <= 80, true);
+  assert.equal(clean({ type: "search", query: "oak" }), null);
+  assert.equal(clean({ type: "search", query: "51.6612", resultCount: 0 }), null);
+  assert.deepEqual(Object.keys(clean({ type: "search_pick", query: "oak", itemType: "tree", itemId: "1", itemName: "Oak" })).sort(), ["itemId", "itemName", "itemType", "query", "ts", "type", "uid"]);
+  assert.deepEqual(clean({ type: "walk_open", walkId: "w1", source: "list" }), { type: "walk_open", uid: "u1", ts: NOW_ISO, walkId: "w1", source: "list" });
+  assert.equal(clean({ type: "walk_open", walkId: "w1", source: "51.6,0.04" }).source, undefined);
+  assert.deepEqual(clean({ type: "feature", feature: "3d", value: "on" }), { type: "feature", uid: "u1", ts: NOW_ISO, feature: "3d", value: "on" });
+  assert.equal(clean({ type: "feature", feature: "3d", value: "51.6,0.04" }).value, "other");
+  assert.deepEqual([clean({ type: "feature", feature: "__proto__", value: "x" }).feature, clean({ type: "feature", feature: "constructor" }).value], ["other", "other"]);
+});
+
+test("the new events survive packing, and walk rows stored before walk_open still read", () => {
+  const events = [
+    clean({ type: "search", query: "oak", resultCount: 2 }),
+    clean({ type: "search_pick", query: "oak", itemType: "tree", itemId: "1", itemName: "Oak" }),
+  ];
+  assert.deepEqual(tracking.unpackEvents(tracking.packEvents("search", events)), events.map((e) => ({ ...e, ...(e.type === "search" ? { itemType: null, itemId: null, itemName: null } : { resultCount: null }) })));
+  const features = [clean({ type: "feature", feature: "view", value: "Walks" }), clean({ type: "feature", feature: "3d", value: "off" })];
+  assert.deepEqual(tracking.unpackEvents(tracking.packEvents("feature", features)), features);
+  assert.equal(tracking.mergeEvents(features).length, 2, "two features in the same millisecond are both kept");
+  const opened = clean({ type: "walk_open", walkId: "w1", source: "search" });
+  const [back] = tracking.unpackEvents(tracking.packEvents("walk", [opened]));
+  assert.deepEqual([back.type, back.walkId, back.source], ["walk_open", "w1", "search"]);
+  const old = tracking.unpackEvents({ v: 2, type: "walk", uids: ["u1"], rows: [[0, NOW_MS, "w1", 1, 4, "stage"]] });
+  assert.deepEqual([old[0].type, old[0].stageIndex, old[0].source], ["walk_stage", 1, undefined]);
+});
+
+test("new events are stored by day and read back for the admin", async () => {
+  const data = new Map();
+  const adapter = {
+    getJSON: async (k) => data.get(k) ?? null,
+    setJSON: async (k, v) => { data.set(k, v); },
+    delete: async (k) => { data.delete(k); },
+    listKeys: async (prefix) => [...data.keys()].filter((k) => k.startsWith(prefix)),
+    firstPageKeys: async () => [],
+  };
+  await tracking.storeBatch(adapter, [
+    clean({ type: "search_pick", query: "oak", itemType: "tree" }),
+    clean({ type: "feature", feature: "report", value: "feedback" }),
+    clean({ type: "walk_open", walkId: "w1" }),
+  ], { now: NOW_MS });
+  await tracking.compact(adapter, { now: NOW_MS });
+  const read = await tracking.readWindow(adapter, { windowDays: 1, now: NOW_MS });
+  assert.deepEqual([read.searches.map((e) => e.type), read.features.map((e) => e.value), read.walks.map((e) => e.type)], [["search_pick"], ["feedback"], ["walk_open"]]);
+});
+
+test("every filter the app offers can be recorded by name", () => {
+  const context = {};
+  vm.createContext(context);
+  vm.runInContext(`${fs.readFileSync(path.join(__dirname, "..", "js", "categories.js"), "utf8")}\nglobalThis.keys = [...FILTER_SUBFILTERS_BY_KEY.keys()];`, context);
+  const known = require("../js/tracker.js").TRACKER_FEATURES.filter;
+  assert.deepEqual([...context.keys].filter((key) => !known.includes(key)), []);
+});
+
+test("search and feature summaries count picks, misses and people", () => {
+  const ev = (type, uid, extra) => ({ type, uid, ts: NOW_ISO, ...extra });
+  const rows = insights.summariseSearches([
+    ev("search", "a", { query: "oak", resultCount: 5 }), ev("search_pick", "a", { query: "oak" }), ev("search_pick", "a", { query: "oak" }),
+    ev("search", "b", { query: "oak", resultCount: 5 }), ev("search", "b", { query: "yew", resultCount: 0 }),
+    ev("search_pick", "c", { query: "ash" }),
+  ]);
+  assert.deepEqual(rows.map((r) => [r.query, r.searches, r.picked, r.noResults, r.people]), [["oak", 2, 2, 0, 2], ["yew", 1, 0, 1, 1]]);
+  const features = insights.summariseFeatures([ev("feature", "a", { feature: "3d", value: "on" }), ev("feature", "a", { feature: "3d", value: "on" }), ev("feature", "b", { feature: "report", value: "feedback" })]);
+  assert.deepEqual(features.map((r) => [r.feature, r.value, r.count, r.people]), [["3d", "on", 2, 1], ["report", "feedback", 1, 1]]);
+  const [walk] = insights.summariseWalks([ev("walk_open", "a", { walkId: "w1" }), ev("walk_open", "b", { walkId: "w1" })]);
+  assert.deepEqual([walk.opened, walk.started, walk.completed, walk.completionRate], [2, 0, 0, null]);
+});
+
+const scrubQuery = require("../js/tracker.js").trackerScrubQuery;
+
+test("phone numbers are taken out of a search, however they are written", () => {
+  for (const number of ["07700 900123", "07700900123", "020 7946 0958", "(020) 7946-0958", "+44 (0)20 7946 0958", "+1 (212) 555-0199", "020.7946.0958", "555-0199"]) {
+    assert.equal(scrubQuery(`oak ${number}`), "oak", number);
+  }
+});
+
+test("insurance numbers, postal codes, and anything with an @ or looking like a web address are taken out of a search", () => {
+  for (const private_ of ["QQ 12 34 56 C", "qq123456c", "IG10 4AE", "ig104ae", "IG10", "K1A 0B1", "1234 AB", "bob@home", "@bobsmith", "bob@example.com", "https://example.com/a?b=1", "www.example.org", "example.co.uk/me"]) {
+    assert.equal(scrubQuery(`oak ${private_} pub`), "oak pub", private_);
+  }
+});
+
+test("a search that is only or mostly digits is never kept", () => {
+  for (const query of ["1234", "123456", "#1234", "ef 1234", "12 34 a", "51"]) assert.equal(scrubQuery(query), "", query);
+});
+
+test("an ordinary search is kept, and stays capped at 80 characters", () => {
+  assert.equal(scrubQuery("Oak near Chingford"), "oak near chingford");
+  for (const query of ["st. mary's church", "a104", "m11", "high beach", "tree 12"]) assert.equal(scrubQuery(query), query);
+  assert.equal(scrubQuery("oak ".repeat(60)).length <= 80, true);
+});
+
+const tagQuery = require("../js/tracker.js").trackerTagQuery;
+
+test("a tree tag is read from what was typed, and longer or phone-like numbers are not tags", () => {
+  assert.deepEqual(["#0042", "42", "EF 1234", "ef-21500", "#0", "9"].map(tagQuery), ["42", "42", "1234", "21500", "0", "9"]);
+  for (const query of ["07700900123", "07700 900123", "123456", "0123456", "a104", "m11", "oak 42"]) assert.equal(tagQuery(query), null, query);
+});
+
+test("a tag lookup waits for a pick or for Search to close, and carries no position", () => {
+  for (const finish of [(api) => api.trackSearchClosed(), (api) => api.trackSearchPick("42", "tree", { tagNumber: "42" })]) {
+    const { api, queued } = loadTracker({ state: { userLocation: { latitude: 51.65, longitude: 0.04 } } });
+    api.trackTagLookup("42", true); // this harness runs every timer at once: the pause has passed
+    assert.deepEqual(queued(), []);
+    finish(api);
+    const [event] = queued();
+    assert.deepEqual(Object.keys(event).sort(), ["matched", "tagNumber", "ts", "type", "uid"]);
+  }
+});
+
+test("a pause part way through a phone number records nothing, even when Search is then closed", () => {
+  const { api, queued } = loadTracker();
+  api.trackTagLookup("7700", false); // "07700", then a pause
+  assert.deepEqual(queued(), []);
+  api.trackTagDrop(); // the next digit is typed
+  api.trackSearchResults("07700900123", 0);
+  api.trackSearchClosed();
+  assert.deepEqual(queued(), []);
+});
+
+test("tag lookups are kept by the server, survive packing and are summarised for the admin", () => {
+  const event = clean({ type: "tag", tagNumber: "42", matched: false });
+  assert.deepEqual(event, { type: "tag", uid: "u1", ts: NOW_ISO, tagNumber: "42", matched: false });
+  for (const bad of [{ tagNumber: "7700900123", matched: true }, { tagNumber: "0042", matched: true }, { tagNumber: "42" }]) assert.equal(clean({ type: "tag", ...bad }), null);
+  assert.deepEqual(tracking.unpackEvents(tracking.packEvents("tag", [event])), [event]);
+  const rows = insights.summariseTags([event, { ...event, uid: "u2" }, clean({ type: "tag", tagNumber: "7", matched: true })]);
+  assert.deepEqual(rows.map((r) => [r.tagNumber, r.lookups, r.matched, r.people]), [["42", 2, false, 2], ["7", 1, true, 1]]);
+});
+
+test("a number starting with 0 is a tag only when written with #", () => {
+  assert.equal(tagQuery("07700"), null);
+  assert.equal(tagQuery("#0042"), "42");
+  assert.equal(tagQuery("1234"), "1234");
 });

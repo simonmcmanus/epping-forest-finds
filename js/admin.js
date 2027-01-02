@@ -229,7 +229,7 @@ function shortUid(uid) {
 // ---- State ----
 
 // rawData is what the server returned; allData is what the dashboard shows (rawData, or only beta members' events when the beta filter is on).
-let rawData = { locations: [], clicks: [], navigation: [], walks: [], errors: [] };
+let rawData = { locations: [], clicks: [], navigation: [], walks: [], errors: [], searches: [], tags: [], features: [] };
 let allData = rawData;
 let lastMeta = null;
 let selectedUid = null; // null = show all users
@@ -3171,6 +3171,9 @@ const PACKED_FIELDS = {
   navigation: ["navId", "navName", "navType", "targetLat", "targetLng", "userLat", "userLng", "routeM", "walkedM", "remainingM", "reason"],
   walk: ["walkId", "stageIndex", "stageCount"],
   error: ["message", "source", "line", "column", "screen", "appVersion", "device"],
+  search: ["query", "resultCount", "itemType", "itemId", "itemName"],
+  tag: ["tagNumber", "matched"],
+  feature: ["feature", "value"],
 };
 
 function unpackTrackingEvents(packed) {
@@ -3184,8 +3187,12 @@ function unpackTrackingEvents(packed) {
     fields.forEach((field, i) => { event[field] = row[i + 2]; });
     // A navigation row ends with its kind (start, arrive or end); it becomes navigation_<kind>.
     if (packed.type === "navigation") event.type = `navigation_${row[fields.length + 2]}`;
-    // A walk row ends with its kind (start, stage or complete); it becomes walk_<kind>.
-    if (packed.type === "walk") event.type = `walk_${row[fields.length + 2]}`;
+    // A walk row has its kind (open, start, stage or complete) after its fields, then an open's source if it has one.
+    if (packed.type === "walk") {
+      event.type = `walk_${row[fields.length + 2]}`;
+      if (row[fields.length + 3]) event.source = row[fields.length + 3];
+    }
+    if (packed.type === "search") event.type = row[fields.length + 2] === "pick" ? "search_pick" : "search";
     if (packed.type === "error") event.type = "app_error";
     if (packed.type === "location") {
       const target = row[fields.length + 2];
@@ -3241,6 +3248,9 @@ async function loadData(requested = requestedWindow) {
   data.navigation = unpackTrackingEvents(data.navigation);
   data.walks = unpackTrackingEvents(data.walks); // absent from an older server: no walks
   data.errors = unpackTrackingEvents(data.errors); // likewise
+  data.searches = unpackTrackingEvents(data.searches);
+  data.tags = unpackTrackingEvents(data.tags);
+  data.features = unpackTrackingEvents(data.features);
   data.loadedWindow = loaded;
   return data;
 }
@@ -3260,7 +3270,7 @@ function userHasData(uid) {
 
 function applyDataFilter() {
   allData = betaOnly
-    ? { ...rawData, locations: AdminTools.onlyBeta(rawData.locations), clicks: AdminTools.onlyBeta(rawData.clicks), navigation: AdminTools.onlyBeta(rawData.navigation), walks: AdminTools.onlyBeta(rawData.walks || []), errors: AdminTools.onlyBeta(rawData.errors || []) }
+    ? { ...rawData, locations: AdminTools.onlyBeta(rawData.locations), clicks: AdminTools.onlyBeta(rawData.clicks), navigation: AdminTools.onlyBeta(rawData.navigation), walks: AdminTools.onlyBeta(rawData.walks || []), errors: AdminTools.onlyBeta(rawData.errors || []), searches: AdminTools.onlyBeta(rawData.searches || []), tags: AdminTools.onlyBeta(rawData.tags || []), features: AdminTools.onlyBeta(rawData.features || []) }
     : rawData;
   // A selected user the filter or the new window hides would leave an empty map with no way to see why: clear the selection.
   if (selectedUid && !userHasData(selectedUid)) selectedUid = null;
@@ -3602,16 +3612,16 @@ function loadWalkNames() {
 function walksViewHtml() {
   const rows = AdminInsights.summariseWalks(allData.walks || [], { names: walkNames, knownIds: walkIds }).filter((r) => !selectedUid || (allData.walks || []).some((e) => e.uid === selectedUid && e.walkId === r.walkId));
   if (!rows.length) return `<p class="nav-empty nav-empty-state">${betaOnly && !selectedUid ? "No beta user walks in this window yet. Activity from before beta users were marked isn't counted here." : `No walks started in this window${selectedUid ? " for the selected user" : ""}.`}</p>`;
-  const totals = rows.reduce((t, r) => ({ started: t.started + r.started, completed: t.completed + r.completed }), { started: 0, completed: 0 });
+  const totals = rows.reduce((t, r) => ({ opened: t.opened + r.opened, started: t.started + r.started, completed: t.completed + r.completed }), { opened: 0, started: 0, completed: 0 });
   const rate = (r) => (r === null ? "—" : `${Math.round(r * 100)}%`);
   const rateSr = (r) => (r === null ? "no walks started" : `${Math.round(r * 100)} percent`);
-  const body = rows.map((r) => `<tr><th scope="row">${escapeHtml(r.name)}</th><td class="num">${r.started}</td><td class="num">${r.completed}</td>`
+  const body = rows.map((r) => `<tr><th scope="row">${escapeHtml(r.name)}</th><td class="num">${r.opened}</td><td class="num">${r.started}</td><td class="num">${r.completed}</td>`
     + `<td class="num"><span aria-hidden="true">${rate(r.completionRate)}</span><span class="sr-only">${rateSr(r.completionRate)}</span></td>`
     + `<td class="num">${r.avgStagesReached === null ? "—" : `${(Math.round(r.avgStagesReached * 10) / 10).toString()}${r.stageCount ? ` of ${r.stageCount}` : ""}`}</td></tr>`).join("");
-  return ppChips([["Walks started", String(totals.started)], ["Walks completed", String(totals.completed)], ["Completion", rate(totals.started ? Math.min(1, totals.completed / totals.started) : null)]])
-    + `<p class="nav-note">Started and completed count walks, not people. A walk started before this time frame can finish inside it.</p>`
-    + `<div class="pp-table-wrap" tabindex="0" role="region" aria-label="Walks, scrollable"><table class="pp-table walks-table"><caption class="sr-only">Walks started in this time frame, most started first, ${rows.length} shown</caption>`
-    + `<thead><tr><th scope="col">Walk</th><th scope="col" class="num">Started</th><th scope="col" class="num">Completed</th><th scope="col" class="num">Completion</th><th scope="col" class="num">Typical stops reached</th></tr></thead>`
+  return ppChips([["Walks opened", String(totals.opened)], ["Walks started", String(totals.started)], ["Walks completed", String(totals.completed)], ["Completion", rate(totals.started ? Math.min(1, totals.completed / totals.started) : null)]])
+    + `<p class="nav-note">Opened, started and completed count walks, not people. A walk started before this time frame can finish inside it.</p>`
+    + `<div class="pp-table-wrap" tabindex="0" role="region" aria-label="Walks, scrollable"><table class="pp-table walks-table"><caption class="sr-only">Walks in this time frame, most started first, ${rows.length} shown</caption>`
+    + `<thead><tr><th scope="col">Walk</th><th scope="col" class="num">Opened</th><th scope="col" class="num">Started</th><th scope="col" class="num">Completed</th><th scope="col" class="num">Completion</th><th scope="col" class="num">Typical stops reached</th></tr></thead>`
     + `<tbody>${body}</tbody></table></div><p class="ov-scroll-hint" aria-hidden="true">Scroll for more →</p>`;
 }
 
@@ -3622,8 +3632,55 @@ function refreshWalksView() {
   loadWalkNames();
   body.innerHTML = walksViewHtml();
   const sub = document.getElementById("adminWalksSub");
-  if (sub) sub.textContent = `Walks started and completed over ${AdminTools.windowPhrase(loadedDays())}, for ${audienceText()}.${selectedUid ? " Choose another user, or all users, on the Map." : ""}`;
+  if (sub) sub.textContent = `Walks opened, started and completed over ${AdminTools.windowPhrase(loadedDays())}, for ${audienceText()}.${selectedUid ? " Choose another user, or all users, on the Map." : ""}`;
   refreshScrollCues();
+}
+
+// ---- Searches (Places page) and feature use (Overview) ----
+
+const USAGE_COVERAGE_TEXT = "Only people who agreed to usage tracking are covered.";
+const SEARCH_ROWS = 25;
+const FEATURE_NAMES = { view: "View opened", "3d": "3D map", "offline-save": "Save for offline", report: "Report sent", "tree-photo": "Tree photo", "tree-alerts": "Tree alerts", filter: "Filter changed", other: "Other" };
+
+function usagePanel(cls, title, note, content) {
+  return `<section class="nav-panel ${cls}"><h3>${escapeHtml(title)}</h3>${note ? `<p class="nav-note">${escapeHtml(note)}</p>` : ""}${content}</section>`;
+}
+
+function searchPanelsHtml() {
+  const rows = AdminInsights.summariseSearches(allData.searches || []);
+  if (!rows.length) return usagePanel("nav-panel-wide admin-searches", "Searches", USAGE_COVERAGE_TEXT, `<p class="nav-empty">No searches recorded in this time frame.</p>`);
+  const missed = rows.filter((r) => !r.picked).sort((a, b) => (b.noResults - a.noResults) || (b.searches - a.searches) || a.query.localeCompare(b.query));
+  const top = navTable("Most searched terms", "Searches, scrollable", ["Search", "Times", "Result picked", "People"],
+    rows.slice(0, SEARCH_ROWS).map((r) => [r.query, String(r.searches), String(r.picked), String(r.people)]));
+  const miss = missed.length
+    ? navTable("Searches with no result picked, those with no results first", "Searched, nothing picked, scrollable", ["Search", "Times", "Results shown", "People"],
+      missed.slice(0, SEARCH_ROWS).map((r) => [r.query, String(r.searches), r.resultCount ? String(r.resultCount) : "None", String(r.people)]))
+    : `<p class="nav-empty">Every search had a result picked.</p>`;
+  return usagePanel("nav-panel-wide admin-searches", "Searches", USAGE_COVERAGE_TEXT, top)
+    + usagePanel("nav-panel-wide admin-searches-missed", "Searched, nothing picked", "", miss);
+}
+
+function tagPanelsHtml() {
+  const rows = AdminInsights.summariseTags(allData.tags || []);
+  if (!rows.length) return usagePanel("nav-panel-wide admin-tags-missed", "Tag lookups that matched nothing", USAGE_COVERAGE_TEXT, `<p class="nav-empty">No tree tags searched in this time frame.</p>`);
+  const missed = rows.filter((r) => !r.matched);
+  const miss = missed.length
+    ? navTable("Tree tag numbers searched that matched no tree", "Tag lookups that matched nothing, scrollable", ["Tag", "Lookups", "People"],
+      missed.slice(0, SEARCH_ROWS).map((r) => [r.tagNumber, String(r.lookups), String(r.people)]))
+    : `<p class="nav-empty">Every tag searched matched a tree.</p>`;
+  const all = navTable("Tree tag numbers searched", "Tags searched, scrollable", ["Tag", "Lookups", "Matched a tree", "People"],
+    rows.slice(0, SEARCH_ROWS).map((r) => [r.tagNumber, String(r.lookups), r.matched ? "Yes" : "No", String(r.people)]));
+  return usagePanel("nav-panel-wide admin-tags-missed", "Tag lookups that matched nothing", USAGE_COVERAGE_TEXT, miss)
+    + usagePanel("nav-panel-wide admin-tags", "Tags searched", "", all);
+}
+
+function featurePanelHtml() {
+  const rows = AdminInsights.summariseFeatures(allData.features || []);
+  const table = rows.length
+    ? navTable("Feature use", "Feature use, scrollable", ["Feature", "Value", "Times", "People"],
+      rows.map((r) => [FEATURE_NAMES[r.feature] || r.feature, r.value, String(r.count), String(r.people)]))
+    : `<p class="nav-empty">No feature use recorded in this time frame.</p>`;
+  return usagePanel("admin-features", "Feature use", USAGE_COVERAGE_TEXT, table);
 }
 
 // ---- Errors page: uncaught app errors, grouped ----
@@ -3936,7 +3993,7 @@ function overviewHtml(now) {
   const partial = lastMeta?.partial
     ? `<p class="nav-note ov-partial">Partial: too much data for one read, newest shown${lastMeta.oldestDay ? ` (back to ${escapeHtml(lastMeta.oldestDay)}${lastMeta.oldestDayIncomplete ? ", that day only in part" : ""})` : ""}.</p>`
     : "";
-  if (!hasActivity) return `${partial}${overviewEmptyHtml()}`;
+  if (!hasActivity) return `${partial}${overviewEmptyHtml()}${(allData.features || []).length ? featurePanelHtml() : ""}`;
 
   const kpis = AdminInsights.overviewKpis(input);
   const days = AdminInsights.dailyPeople(input);
@@ -3987,7 +4044,8 @@ function overviewHtml(now) {
     + `</div><div class="ov-two">`
     + `<section class="nav-panel" aria-labelledby="ovPlacesTitle"><div class="ov-panel-head"><h3 id="ovPlacesTitle">Most tapped places</h3><a class="ov-see-all" href="#places">See all places <span aria-hidden="true">→</span></a></div>${overviewPlacesHtml(places)}</section>`
     + `<section class="nav-panel" aria-labelledby="ovPeopleTitle"><div class="ov-panel-head"><h3 id="ovPeopleTitle">Most active people</h3><a class="ov-see-all" href="#people">See all people <span aria-hidden="true">→</span></a></div>${overviewPeopleHtml(people, now)}</section>`
-    + `</div>`;
+    + `</div>`
+    + featurePanelHtml();
 }
 
 function bindLonger(id) {
@@ -4262,7 +4320,7 @@ function placesListHtml(now) {
   const st = ppState.places;
   st.rows = rows;
   st.now = now;
-  if (!rows.length) return `<div class="ov-empty"><p>No places tapped in this time frame yet. Try a longer time frame.</p></div>`;
+  if (!rows.length) return `<div class="ov-empty"><p>No places tapped in this time frame yet. Try a longer time frame.</p></div>${tagPanelsHtml()}${searchPanelsHtml()}`;
   const types = [...new Set(rows.map((r) => r.type).filter(Boolean))].sort();
   if (st.type && !types.includes(st.type)) st.type = "";
   const taps = rows.reduce((a, r) => a + r.taps, 0);
@@ -4271,7 +4329,9 @@ function placesListHtml(now) {
     + `<input id="adminPlacesSearch" type="search" class="admin-select" autocomplete="off" spellcheck="false" placeholder="Search by place name" value="${escapeHtml(st.search)}"></label>`
     + `<label class="pp-search" for="adminPlacesType"><span>Type</span><select id="adminPlacesType" class="admin-select"><option value="">All types</option>`
     + `${types.map((t) => `<option value="${escapeHtml(t)}"${st.type === t ? " selected" : ""}>${escapeHtml(upFirst(t))}</option>`).join("")}</select></label></div>`
-    + `<div id="adminPlacesTable" class="ov-card pp-card">${placesTableHtml()}</div>`;
+    + `<div id="adminPlacesTable" class="ov-card pp-card">${placesTableHtml()}</div>`
+    + tagPanelsHtml()
+    + searchPanelsHtml();
 }
 
 function placeProfileHtml(key, now) {

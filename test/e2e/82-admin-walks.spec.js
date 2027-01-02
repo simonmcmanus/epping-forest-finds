@@ -12,6 +12,9 @@ const META = { storeName: "tracking-test", context: "test", windowDays: 30 };
 const walk = (type, uid, ts, walkId, stageIndex, stageCount) => ({ type, uid, ts, walkId, stageIndex, stageCount });
 const WALKS = {
   walks: [
+    walk("walk_open", "aaaaaaaa-1", "2026-10-21T09:59:00Z", "save-the-forest"),
+    walk("walk_open", "bbbbbbbb-2", "2026-10-21T10:59:00Z", "save-the-forest"),
+    walk("walk_open", "cccccccc-3", "2026-10-21T11:59:00Z", "save-the-forest"),
     walk("walk_start", "aaaaaaaa-1", "2026-10-21T10:00:00Z", "save-the-forest", 0, 4),
     walk("walk_stage", "aaaaaaaa-1", "2026-10-21T10:00:01Z", "save-the-forest", 0, 4),
     walk("walk_stage", "aaaaaaaa-1", "2026-10-21T10:30:00Z", "save-the-forest", 3, 4),
@@ -50,9 +53,10 @@ test.describe("Admin Walks", () => {
     await expect(table).not.toContainText("unlisted-walk");
     const named = table.locator("tbody tr").nth(0);
     await expect(named.locator("th")).toHaveText("Save the forest");
-    await expect(named.locator("td").nth(0)).toHaveText("2");
-    await expect(named.locator("td").nth(1)).toHaveText("1");
-    await expect(named.locator("td").nth(2)).toContainText("50%");
+    await expect(named.locator("td").nth(0)).toHaveText("3");
+    await expect(named.locator("td").nth(1)).toHaveText("2");
+    await expect(named.locator("td").nth(2)).toHaveText("1");
+    await expect(named.locator("td").nth(3)).toContainText("50%");
     await expect(page.locator("#adminWalks .pp-table-wrap")).toHaveAttribute("tabindex", "0");
   });
 

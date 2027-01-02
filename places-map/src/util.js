@@ -47,6 +47,28 @@ export function inland(p, poly, by) {
 }
 export const box = (p) =>
   p.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [1e9, 1e9, -1e9, -1e9]);
+/* Which squares of a grid `wide` across are marked, among those round `lines` (each a list of [x, y]) and `pad` squares past them.
+   Planting a town marks and asks about hundreds of thousands, which as entries of a Set held up the page */
+export function squares(lines, wide, pad = 3) {
+  const [x0, y0, x1, y1] = lines.reduce(([a, b, c, d], p) => {
+    const [e, f, g, h] = box(p);
+    return [Math.min(a, e), Math.min(b, f), Math.max(c, g), Math.max(d, h)];
+  }, [1e9, 1e9, -1e9, -1e9]);
+  const [left, top] = [Math.floor(x0 / wide) - pad, Math.floor(y0 / wide) - pad];
+  const across = Math.max(0, Math.floor(x1 / wide) + pad - left + 1), down = Math.max(0, Math.floor(y1 / wide) + pad - top + 1);
+  const marked = new Uint8Array(across * down);
+  const at = (x, y) => {
+    const i = Math.floor(x / wide) - left, j = Math.floor(y / wide) - top;
+    return i >= 0 && j >= 0 && i < across && j < down ? j * across + i : -1;
+  };
+  return {
+    mark(x, y) {
+      const k = at(x, y);
+      if (k >= 0) marked[k] = 1;
+    },
+    has: (x, y) => marked[at(x, y)] === 1,
+  };
+}
 /* inPoly for a ring that is asked about thousands of places in one frame: its sides are kept by how far down they are, so only the few level with a place are gone through */
 const ROWS = 64;
 export function insideOf(p) {

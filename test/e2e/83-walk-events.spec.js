@@ -40,6 +40,7 @@ test.describe("walk events", () => {
     await openForestWalk(page, { consent: true });
     await reachCurrentStop(page);
     await expect.poll(() => walkEvents(page)).toEqual([
+      { type: "walk_open", walkId: FOREST, extra: ["source", "ts", "uid"] },
       { type: "walk_start", walkId: FOREST, stageIndex: 0, stageCount: 3, extra: ["ts", "uid"] },
       { type: "walk_stage", walkId: FOREST, stageIndex: 0, stageCount: 3, extra: ["ts", "uid"] },
     ]);
@@ -48,7 +49,7 @@ test.describe("walk events", () => {
     await page.evaluate(() => walkSelectStop(2));
     await reachCurrentStop(page);
     const events = await walkEvents(page);
-    expect(events.map((e) => e.type)).toEqual(["walk_start", "walk_stage", "walk_stage", "walk_stage", "walk_complete"]);
+    expect(events.map((e) => e.type)).toEqual(["walk_open", "walk_start", "walk_stage", "walk_stage", "walk_stage", "walk_complete"]);
     expect(events.at(-1)).toMatchObject({ walkId: FOREST, stageIndex: 2, stageCount: 3 });
     // Reaching an already reached stop again adds nothing.
     await page.evaluate(() => walkReachCurrentStop());
@@ -60,5 +61,39 @@ test.describe("walk events", () => {
     await reachCurrentStop(page);
     await expect(page.locator(".walk-stop-panel")).toBeVisible();
     expect(await walkEvents(page)).toEqual([]);
+  });
+});
+
+const queued = (page, type) => page.evaluate((t) => JSON.parse(localStorage.getItem("ff-track-queue") || "[]").filter((e) => e.type === t), type);
+const views = async (page) => (await queued(page, "feature")).filter((e) => e.feature === "view").map((e) => e.value);
+
+test.describe("view and link recording", () => {
+  test.beforeEach(async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.route(/\/api\/track/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+    await page.addInitScript(() => localStorage.setItem("ff-track-v1", "1"));
+  });
+
+  test("Nearby, Walks, Back and Walks again are each recorded as a view", async ({ page }) => {
+    await gotoAndWaitForMap(page, "/nearby");
+    await page.waitForFunction(() => loadedWalks() && walksEnabled());
+    await expect.poll(() => views(page)).toEqual(["Nearby"]);
+    await page.evaluate(() => openWalksPage());
+    await expect.poll(() => views(page)).toEqual(["Nearby", "Walks"]);
+    await page.goBack();
+    await expect.poll(() => views(page)).toEqual(["Nearby", "Walks", "Nearby"]);
+    await page.goForward();
+    await expect.poll(() => views(page)).toEqual(["Nearby", "Walks", "Nearby", "Walks"]);
+  });
+
+  test("a walk link whose walks arrive after boot is still recorded as opened from a link", async ({ page }) => {
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route(/data\/walks\.json/, async (route) => { await held; await route.continue(); });
+    await page.goto(`/walks/${FOREST}`);
+    await page.waitForFunction(() => !routerBooting);
+    release();
+    await expect.poll(async () => (await queued(page, "walk_open")).map((e) => [e.walkId, e.source])).toEqual([[FOREST, "link"]]);
   });
 });

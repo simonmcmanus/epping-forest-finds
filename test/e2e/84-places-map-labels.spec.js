@@ -49,9 +49,9 @@ test.describe("places map town names", () => {
     });
   }
 
-  // The question about location, where it is asked, answered "Not now".
+  // The first-visit card, where it shows, closed.
   async function dismissCard(page) {
-    const later = page.locator("#consentBanner button", { hasText: "Not now" });
+    const later = page.locator("#consentBanner button", { hasText: "OK" });
     if (await later.isVisible()) await later.click();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);

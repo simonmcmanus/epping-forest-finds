@@ -222,7 +222,9 @@ test.describe("Design system page", () => {
     await open(page, "light");
     await page.getByRole("button", { name: "Expand all" }).click();
     const banners = page.locator("#banners .update-banner");
-    await expect(banners.getByText("Saved for offline")).toBeVisible();
+    const savedTick = page.locator("#banners .corner-tick");
+    await expect(savedTick).toBeVisible();
+    await expect(savedTick).toHaveText("Saved for offline");
     await expect(banners.getByText("Update ready")).toBeVisible();
     await expect(page.locator("#filters .chip", { hasText: "Base chip" })).toBeVisible();
     await expect(page.locator("#headings .section-heading")).toHaveCSS("text-transform", "uppercase");

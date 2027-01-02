@@ -947,6 +947,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     await Promise.all(W.towns.map(raise));
     if (land.wanted) await sharpen();
     if (!up && (!shown || growth)) {
+      /* the names get their places for the view that is there now: the homepage's page has settled since it last said where that is */
+      await host.settled?.();
       frame();
       await kit.label.prepare(turn);
     }

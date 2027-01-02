@@ -887,6 +887,7 @@ function searchResultsHtml(query, found, { refit = true } = {}) {
   const noticeHtml = mapDataNoticeHtml();
   const needle = normalizeSearchText(query);
   if (!needle) {
+    if (typeof trackSearchCleared === "function") trackSearchCleared();
     updateSearchHighlight([]);
     return `${noticeHtml}${loadingHtml}<div class="empty"><p>Search for a tree tag or species, a shop, pub or café, a road, a trail, or anywhere else on the map.</p>${searchExamplesHtml()}</div>`;
   }
@@ -895,10 +896,19 @@ function searchResultsHtml(query, found, { refit = true } = {}) {
     return `${noticeHtml}${loadingHtml}<p class="empty">Keep typing — search needs at least ${SEARCH_MIN_QUERY_LENGTH} characters.</p>`;
   }
 
+  // A tag number is recorded as a tag lookup, not as search text. A miss while trees are still arriving, or have failed, is
+  // not a miss yet.
+  const tagLookup = typeof trackerTagQuery === "function" ? trackerTagQuery(query) : null;
+  if (tagLookup !== null) {
+    const matched = (state.trees || []).some((tree) => trackerTagQuery(String(tree.tagNumber ?? "")) === tagLookup);
+    if (matched || !(treesLoading() || treesOrPlacesLoading() || mapDataMissingFor(["trees"]))) trackTagLookup(tagLookup, matched);
+  }
+
   // Walks have their own tab, so the places and trees list is not pushed down by walk cards (which are costly to draw).
   const walks = searchWalkHits(needle);
   const tabsHtml = searchTabsHtml(walks.length);
   if (searchResultsTab === "walks") {
+    if (tagLookup === null && walks.length && typeof trackSearchResults === "function") trackSearchResults(query, walks.length);
     updateSearchHighlight(walks.map(item => ({ type: "walk", item, key: item.id })));
     const list = walks.length ? `<ul class="walk-list search-walks">${walks.map((walk) => walkCardTileHtml(walk)).join("")}</ul>` : `<p class="empty">No walks match “${escapeHtml(query.trim())}”.</p>`;
     return `${noticeHtml}${loadingHtml}${tabsHtml}${list}`;
@@ -914,6 +924,9 @@ function searchResultsHtml(query, found, { refit = true } = {}) {
   const towns = tagMatches.length || searchPhysicalTagKey(needle).length === 1 ? [] : searchTownHits(needle);
   updateSearchHighlight([...towns.map(item => ({ type: "town", item, key: item.slug })), ...results], { refit });
   const townsHtml = searchTownsHtml(towns);
+  // A miss while data is still arriving, or has failed, is not a miss yet.
+  const matchCount = results.length + towns.length + walks.length;
+  if (tagLookup === null && (matchCount || !(loading || failed)) && typeof trackSearchResults === "function") trackSearchResults(query, matchCount);
   if (!results.length && townsHtml) return `${noticeHtml}${loadingHtml}${tabsHtml}<div class="nearby-heading"><strong>Places</strong></div>${townsHtml}`;
   if (!results.length && walks.length) return `${noticeHtml}${loadingHtml}${tabsHtml}<p class="empty">No places or trees match “${escapeHtml(query.trim())}”. Walks do.</p>`;
   if (!results.length) {
@@ -1181,6 +1194,7 @@ function setSearchQuery(value) {
     searchCameraAppliedKey = "";
   }
   state.searchQuery = next;
+  if (typeof trackTagDrop === "function") trackTagDrop();
   searchQueryRetarget = true;
   syncLiveQueryStringForScreen();
   // A new query always supersedes the fit pending for the old one, and the next render arms a fresh fit for it
@@ -1200,9 +1214,11 @@ function setSearchQuery(value) {
 // A search result opens exactly the screen a deep link or a map tap would, through the same
 // SELECTION_ROUTES table -- which is also what lets roads and railway lines, neither of which
 // the Nearby list can offer, be navigated to from here.
-function openSearchResult(type, key) {
+// `picked`: false where a link opens the result itself, which nobody chose (spec-admin.md "search_pick").
+function openSearchResult(type, key, { picked = true } = {}) {
   document.getElementById("mapSearchInput")?.blur?.();
   if (type === "town" || type === "walk") {
+    if (picked && typeof trackSearchPick === "function") trackSearchPick(state.searchQuery, type, { id: key });
     const path = type === "town" ? townPagePathFor(key) : walkPagePathFor(key);
     navigateInApp(path);
     return;
@@ -1221,6 +1237,7 @@ function openSearchResult(type, key) {
     if (point) { item.point = point; Object.assign(item, unprojectPoint(point)); }
   }
   rememberSearchResultsView();
+  if (picked && typeof trackSearchPick === "function") trackSearchPick(state.searchQuery, type, item);
   state.clusterZoomed = false;
   exitClusterExpansion();
   state.searchScreenOpen = false;

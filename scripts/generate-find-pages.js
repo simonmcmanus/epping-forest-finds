@@ -33,7 +33,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { buildInventory, loadAppRules } = require("./report/map-inventory.js");
-const { escapeHtml, replaceOnce, customizeConsentBannerText, pageTitle, clampDescription, withoutShellNoscript } = require("./lib/html-template.js");
+const { escapeHtml, replaceOnce, pageTitle, clampDescription, withoutShellNoscript } = require("./lib/html-template.js");
 const { staticNearestTileHtml } = require("./lib/static-nearest-tile.js");
 const { listBusinessesForFilterKey, loadEvents, entryPagePath } = require("./generate-business-pages.js");
 const { slugFor } = require("./lib/category-slug.js");
@@ -584,8 +584,7 @@ function renderPage(page, appHtml, enrichment = {}) {
   // read as boilerplate filler once a real list (business, tree or water) already sat right
   // below it -- dropped there; kept only for the categories with neither (transport, history,
   // locations, stories), which would otherwise show nothing but pills and a sibling-links
-  // paragraph. "Enable location..." moves out entirely: customizeConsentBannerText below folds
-  // it into #consentBanner's own copy instead of repeating it as a second, separate ask.
+  // paragraph.
   const hasItemizedList = Boolean(businessListHtml || enrichedListHtml);
   const summarySentence = hasItemizedList
     ? ""
@@ -641,7 +640,6 @@ function renderPage(page, appHtml, enrichment = {}) {
   );
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, page.label, typeLine);
-  html = customizeConsentBannerText(html, `Enable location to get walking directions and see what's near ${escapeHtml(page.title)}`);
   return titleAsH1(html);
 }
 
@@ -696,7 +694,6 @@ function renderEventsPage(appHtml, events, rules = loadAppRules()) {
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, "Events", "Nearest Events around High Beach");
-  html = customizeConsentBannerText(html, "Enable location to get walking directions and see what's near you");
   return titleAsH1(html);
 }
 
@@ -737,7 +734,6 @@ function renderCowsPage(appHtml, rules = loadAppRules()) {
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, "Cows", "Nearest Cows around High Beach");
-  html = customizeConsentBannerText(html, "Enable location to get walking directions and see what's near you");
   return titleAsH1(html);
 }
 
@@ -919,7 +915,6 @@ function renderTownCategoryPage(appHtml, context) {
     // The breadcrumb is the first thing in the panel header, above the heading (the live app puts it in the same place).
     html = withCrumb(html, townCrumbHtml(town, rules));
   }
-  html = customizeConsentBannerText(html, `Enable location to see how far each is from you and get walking directions`);
   // The Nearby page is a tab of the town page, so the app keeps it as it does the town page itself, not behind placeholders.
   return titleAsH1(markExploreNav(nearby ? markServerRenderedTown(html, town) : html));
 }
@@ -1081,7 +1076,6 @@ function renderTownHubPage(appHtml, context) {
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = townSheetHeader(html, town, rules);
-  html = customizeConsentBannerText(html, `Enable location to see how far each place is from you`);
   return titleAsH1(markExploreNav(markServerRenderedTown(html, town)));
 }
 

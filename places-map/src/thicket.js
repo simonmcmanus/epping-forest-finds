@@ -2,7 +2,7 @@
    than life, for those round it. From near a tree is as large as it is (treeSize, stature.js), and these come up between, or a wood would be
    a lawn with trees on it. They are planted here, as the file would be four times as long with them. */
 import { AGAINST } from './constants.js';
-import { lerp, rnd } from './util.js';
+import { lerp, rnd, squares } from './util.js';
 
 /* one in each square of a grid this wide, and no nearer than this to another tree. A wood goes this far on past its last tree */
 const CELL = 0.215;
@@ -24,15 +24,23 @@ export async function thicken(plan, poly, turn, wet = () => false) {
     for (let i = 1; i < p.length; i++) {
       const [a, b] = [p[i - 1], p[i]];
       const parts = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / wide) || 1;
-      for (let k = 0; k <= parts; k++) for (const [u, v] of [[0, 0], [wide, 0], [-wide, 0], [0, wide], [0, -wide]]) into.add(key(lerp(a[0], b[0], k / parts) + u, lerp(a[1], b[1], k / parts) + v, wide));
+      for (let k = 0; k <= parts; k++) {
+        const x = lerp(a[0], b[0], k / parts), y = lerp(a[1], b[1], k / parts);
+        into.mark(x, y);
+        into.mark(x + wide, y);
+        into.mark(x - wide, y);
+        into.mark(x, y + wide);
+        into.mark(x, y - wide);
+      }
     }
   };
-  const [kept, edge] = [new Set(), new Set()];
+  const ring = [...poly, poly[0]];
+  const [kept, edge] = [squares(ways.map((v) => v.p), FINE), squares([ring], EDGE)];
   for (const [i, v] of ways.entries()) {
     along(kept, v.p, FINE);
     if (i % 10 === 9) await turn();
   }
-  along(edge, [...poly, poly[0]], EDGE);
+  along(edge, ring, EDGE);
   await turn();
   const near = new Map();
   const rows = [];
@@ -67,7 +75,7 @@ export async function thicken(plan, poly, turn, wet = () => false) {
         if (seen.has(square)) continue;
         seen.add(square);
         const [x, y] = [(u + a + 0.2 + rnd(u + a, v + b) * 0.6) * CELL, (v + b + 0.2 + rnd(v + b, u + a) * 0.6) * CELL];
-        if (kept.has(key(x, y, FINE)) || edge.has(key(x, y, EDGE))) continue;
+        if (kept.has(x, y) || edge.has(x, y)) continue;
         const [by, off] = beside(x, y);
         if (by < 0 || off < ROOM || !w.wood[by] || wet(x, y, FINE) || against(x, y)) continue;
         more.x.push(x);

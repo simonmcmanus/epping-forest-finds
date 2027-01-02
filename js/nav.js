@@ -1000,27 +1000,24 @@ function stopOfflineSavePolling() {
   offlineSavePollTimer = null;
 }
 
-// The first time everything is saved on this device: one calm, non-blocking line in the update banner's card
-// (a polite status, no action needed beyond closing it). Never again after that, in any later session.
+// The first time everything is saved on this device: a small tick in a corner (a polite status) that fades out by
+// itself, never takes focus or a tap, and is never shown again, in this or any later session.
+const OFFLINE_SAVED_TICK_MS = 2500;
+
 function showOfflineSavedToastOnce() {
   if (Native.isNative || document.getElementById("offlineSavedBanner")) return;
   try {
     if (localStorage.getItem(OFFLINE_SAVED_TOAST_KEY)) return;
     localStorage.setItem(OFFLINE_SAVED_TOAST_KEY, "1");
   } catch { return; }
-  const banner = offlineSavedBannerEl();
-  document.body.appendChild(banner);
-  // Never takes focus and never blocks: it fades out by itself, and the X closes it sooner.
-  let autoCloseTimer = null;
-  const close = () => {
-    clearTimeout(autoCloseTimer);
-    banner.classList.remove("is-visible");
-    banner.classList.add("is-exiting");
-    setTimeout(() => banner.remove(), 260);
-  };
-  banner.querySelector("button").addEventListener("click", close);
-  autoCloseTimer = setTimeout(close, 8000);
-  requestAnimationFrame(() => banner.classList.add("is-visible"));
+  const tick = offlineSavedBannerEl();
+  document.body.appendChild(tick);
+  requestAnimationFrame(() => tick.classList.add("is-visible"));
+  setTimeout(() => {
+    tick.classList.replace("is-visible", "is-exiting");
+    // Removed once the --motion-slow fade has finished.
+    setTimeout(() => tick.remove(), 300);
+  }, OFFLINE_SAVED_TICK_MS);
 }
 
 // Browsers only look for a new sw.js on navigation (and at most daily), which an installed app that
@@ -1840,6 +1837,7 @@ function unfoldPanel() {
 
 // To Nearby: the permanent primary Nearby destination, and the forest panel's own Nearby tab.
 function goToNearby({ folds = false } = {}) {
+  offerLocationOnNearbyTap();
   // Search or Settings opened over Explore may have their own URL while the forest picker is still
   // underneath. Leave that picker as well as the screen, so the route opens the real Nearby list.
   if (onTownsPage() || state.townChoosing) {
@@ -2261,6 +2259,8 @@ function setupSearchAndNavHandlers() {
       setSearchQuery(searchExample.dataset.searchExample);
       return;
     }
+    const searchTown = event.target.closest("[data-search-town]");
+    if (searchTown && typeof trackSearchPick === "function") trackSearchPick(state.searchQuery, "town", { id: searchTown.dataset.searchTown });
     const searchResult = event.target.closest("[data-search-type][data-search-key]");
     if (searchResult) {
       // iOS leaves focus in the field when a button is tapped, which keeps the keyboard up over
@@ -2340,7 +2340,12 @@ function setupSearchAndNavHandlers() {
     const walkRow = event.target.closest("[data-walk-open]");
     if (walkRow) { if (walkRow.tagName === "A") { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); } openWalk(walkRow.dataset.walkId); return; }
     const walkCard = event.target.closest(".walk-card[data-walk-id]");
-    if (walkCard) { openWalk(walkCard.dataset.walkId); return; }
+    if (walkCard) {
+      const fromSearch = state.searchScreenOpen;
+      if (fromSearch && typeof trackSearchPick === "function") trackSearchPick(state.searchQuery, "walk", { id: walkCard.dataset.walkId });
+      openWalk(walkCard.dataset.walkId, { source: fromSearch ? "search" : "list" });
+      return;
+    }
     if (event.target.closest("[data-nearby-more]")) { loadMoreTownListRows(); return; }
     if (event.target.closest("[data-nearby-show-everything]")) { showEverythingFromNearbyList(); return; }
     const widen = event.target.closest("[data-nearby-widen-radius]");

@@ -15,7 +15,8 @@ const SOURCE = fs.readFileSync(path.join(__dirname, "..", "js", "tracker.js"), "
 const M_PER_DEG_LAT = 111_195;
 
 function load({ consent = true, extra = {} } = {}) {
-  const storage = new Map(consent ? [["ff-track-v1", "1"]] : []);
+  // Usage data is on by default: "no consent" means the person switched it off in Settings ("0").
+  const storage = new Map([["ff-track-v1", consent ? "1" : "0"]]);
   const timers = [];
   const clock = { now: Date.UTC(2026, 10, 6, 9, 0) };
   class FakeDate extends Date {

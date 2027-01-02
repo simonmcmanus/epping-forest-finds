@@ -214,6 +214,8 @@ body[data-raised-town="coming"] .consent-banner:not(#bootFailed) {
 .consent-banner-copy {
   flex: 999 1 180px;
   min-width: 0;
+  /* A tester's long name in the welcome's title breaks rather than running off the card. */
+  overflow-wrap: anywhere;
 }
 
 .consent-banner-copy strong {

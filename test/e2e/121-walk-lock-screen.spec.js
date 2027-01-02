@@ -265,7 +265,7 @@ test.describe("a walk on the iPhone lock screen", () => {
     await expect(startButton(page)).toHaveText(/Continue the walk/);
     await resume(page);
     await page.evaluate(() => window.__walk.announce());
-    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("ff-track-queue") || "[]").filter((e) => e.type.startsWith("walk_")).map((e) => e.type)))
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("ff-track-queue") || "[]").filter((e) => e.type.startsWith("walk_") && e.type !== "walk_open").map((e) => e.type)))
       .toEqual(["walk_start", "walk_stage"]);
     // The lock screen is sent the walk as it now stands.
     await expect.poll(async () => (await calls(page, "update")).at(-1)?.snapshot.items.filter((item) => item.reached).length).toBe(2);

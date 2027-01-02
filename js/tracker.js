@@ -1,5 +1,5 @@
 // User analytics & location tracking module.
-// Consent must be given (see setTrackingConsent) before any data is sent.
+// Usage data is on unless the person has turned it off (see analyticsChoice).
 
 const TRACKER_UID_KEY = "ff-uid";
 const TRACKER_CONSENT_KEY = "ff-track-v1";
@@ -26,27 +26,24 @@ function trackerGetOrCreateUserId() {
 // --- Consent ---
 
 function hasTrackingConsent() {
-  try {
-    return localStorage.getItem(TRACKER_CONSENT_KEY) === "1";
-  } catch {
-    return false;
-  }
+  return analyticsChoice() === "granted";
 }
 
-// Usage analytics is one consent covering the anonymous usage events below (positions while the
-// app is open, navigation, taps) and the Google Analytics cookies cookie-consent.js controls. On
-// first run it is presented with location as one combined decision; Settings can change the two
-// controls separately later. Stored "1" given, "0" declined, absent never asked.
+// Usage data is one switch covering the anonymous usage events below (positions while the app is
+// open, navigation, taps) and the Google Analytics cookies cookie-consent.js controls. It is on by
+// default and turned off in Settings. Stored "1" on, "0" off, absent never changed.
 function analyticsChoice() {
   try {
     const stored = localStorage.getItem(TRACKER_CONSENT_KEY);
     if (stored === "1") return "granted";
     if (stored === "0") return "denied";
-    // Before the two were one question, a refusal could only be recorded as the cookie half:
-    // honour it rather than ask the same person again.
+    // A refusal of cookies on the website, made before or without the app's own switch, is honoured.
     if (localStorage.getItem("ff-cookie-consent") === "denied") return "denied";
-  } catch {}
-  return "undecided";
+  } catch {
+    // With no storage an answer could never be remembered, so nothing is collected.
+    return "denied";
+  }
+  return "granted";
 }
 
 // The device id the usage data was sent under, for an access or erasure request (terms.html § 7),
@@ -217,6 +214,191 @@ function trackWalkEvent(kind, walkId, stageIndex, stageCount) {
     stageIndex: Number.isInteger(stageIndex) ? stageIndex : null,
     stageCount: Number.isInteger(stageCount) ? stageCount : null,
   });
+}
+
+// --- Search, walk opened and feature use ---
+//
+// What people look for, which walks they open and which features they use, for the admin (spec-admin.md).
+// They go through trackerSendEvent like everything else, and never carry a position.
+
+const TRACKER_QUERY_MAX = 80;
+// How long the results must stay unchanged before a search is recorded.
+const TRACKER_SEARCH_SETTLE_MS = 2000;
+
+// Lower-cased and trimmed, with anything that could say who or where taken out, and nothing at all kept when what is left
+// is mostly digits. Safe to run twice.
+function trackerScrubQuery(value) {
+  if (typeof value !== "string") return "";
+  const text = value.slice(0, 500).toLowerCase()
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(/\S*@\S*/g, " ") // email addresses and handles
+    .replace(/(?:\b[a-z][a-z0-9+.-]*:\/\/|\bwww\.)\S*/g, " ") // web addresses
+    .replace(/\S*[a-z0-9-]\.(?:com|net|org|uk|io|co|app|info|biz|me|dev|gov|edu|eu|ie|fr|de|nl|us|ca|au)\b\S*/g, " ")
+    .replace(/-?\d+(?:[.]\d+)?\s*°[\s\d'"′″.nsew]*/g, " ") // degrees
+    .replace(/\b[a-z]{2}[\s-]?\d{2}[\s-]?\d{2}[\s-]?\d{2}(?:[\s-]?[a-d])?\b/g, " ") // national insurance numbers
+    .replace(/\bt[ql]\s?\d{2,5}\s?\d{2,5}\b/g, " ") // Ordnance Survey grid references
+    .replace(/\+?\(?\d(?:[\s().\/-]*\d){6,}\)?/g, " ") // phone numbers and other long runs
+    .replace(/-?\d+[.]\d+/g, " ") // decimal coordinates
+    .replace(/\b[a-z]{1,2}\d[a-z\d]?\s?\d[a-z]{2}\b/g, " ") // UK postcodes
+    .replace(/\b(?:e|ig|en|cm|rm)\d{1,2}\b/g, " ") // the forest's postcode districts on their own
+    .replace(/\b[a-z]\d[a-z]\s?\d[a-z]\d\b/g, " ") // Canadian postal codes
+    .replace(/\b\d{4}\s?[a-z]{2}\b/g, " ") // Dutch postal codes
+    .replace(/\s+/g, " ")
+    .replace(/^[\s,;]+|[\s,;]+$/g, "")
+    .slice(0, TRACKER_QUERY_MAX)
+    .trim();
+  const digits = (text.match(/\d/g) || []).length;
+  const letters = (text.match(/\p{L}/gu) || []).length;
+  // A road number (A104, M11) is mostly digits but says nothing about anyone.
+  return /^[abm]\d{1,4}$/.test(text) || (letters && digits <= letters) ? text : "";
+}
+
+// A number that can be a tree tag, as typed ("1234", "#0042", "EF 1234"): the tag without leading zeros, else null.
+// Tags run to five digits; anything longer may be a phone number and is not a tag. No tree's tag starts with 0, and phone
+// numbers do, so a leading 0 counts only when written with #.
+function trackerTagQuery(value) {
+  if (typeof value !== "string" || /^\s*0/.test(value)) return null;
+  const digits = /^\s*(?:ef[\s-]*)?#?\s*(\d{1,6})\s*$/i.exec(value)?.[1];
+  if (!digits) return null;
+  const tag = digits.replace(/^0+(?=\d)/, "");
+  return tag.length <= 5 ? tag : null;
+}
+
+let _trackerSearchPending = null;
+let _trackerSearchTimer = null;
+let _trackerSearchSent = "";
+
+function trackerSearchFlush() {
+  clearTimeout(_trackerSearchTimer);
+  _trackerSearchTimer = null;
+  const pending = _trackerSearchPending;
+  _trackerSearchPending = null;
+  if (!pending) return;
+  _trackerSearchSent = pending.key;
+  trackerSendEvent({ ts: new Date().toISOString(), ...pending.event });
+}
+
+// The newest typed query replaces whatever was waiting; `key` is null when it is not to be recorded. A `held` one is not
+// sent on the pause: only a pick, or Search closing, says it is finished.
+function trackerSearchSettle(key, event, { held = false } = {}) {
+  if (!hasTrackingConsent()) return;
+  clearTimeout(_trackerSearchTimer);
+  _trackerSearchTimer = null;
+  _trackerSearchPending = key && key !== _trackerSearchSent ? { key, event } : null;
+  if (_trackerSearchPending && !held) _trackerSearchTimer = setTimeout(trackerSearchFlush, TRACKER_SEARCH_SETTLE_MS);
+}
+
+// Called each time results are drawn for a typed query; one event goes once they stop changing.
+function trackSearchResults(query, resultCount) {
+  const text = trackerScrubQuery(query);
+  trackerSearchSettle(text || null, { type: "search", query: text, resultCount });
+}
+
+// A tree tag looked up: `matched` says whether a tree on the map carries that number. Held back, since a pause part way
+// through typing a phone number leaves digits that look like a tag.
+function trackTagLookup(tagNumber, matched) {
+  trackerSearchSettle(`tag:${tagNumber}`, { type: "tag", tagNumber, matched }, { held: true });
+}
+
+// The field has changed: the number that was in it is not what is being looked up.
+function trackTagDrop() {
+  if (_trackerSearchPending?.event.type === "tag") _trackerSearchPending = null;
+}
+
+// Search is no longer open, so a number still held is final.
+function trackSearchClosed() {
+  if (_trackerSearchPending?.event.type === "tag") trackerSearchFlush();
+}
+
+// The field was emptied: the same words typed again are a new search.
+function trackSearchCleared() {
+  _trackerSearchSent = "";
+}
+
+function trackSearchPick(query, itemType, item) {
+  trackerSearchFlush();
+  const text = trackerScrubQuery(query);
+  if (!text) return;
+  trackerSendEvent({
+    type: "search_pick",
+    ts: new Date().toISOString(),
+    query: text,
+    itemType,
+    itemId: trackerItemId(item),
+    itemName: trackerItemName(item),
+  });
+}
+
+const TRACKER_WALK_SOURCES = ["list", "search", "link"];
+
+function trackWalkOpen(walkId, source) {
+  if (typeof walkId !== "string" || !walkId) return;
+  trackerSendEvent({
+    type: "walk_open",
+    ts: new Date().toISOString(),
+    walkId,
+    ...(TRACKER_WALK_SOURCES.includes(source) ? { source } : {}),
+  });
+}
+
+// Every feature and value that may be recorded; anything else is stored as "other".
+const TRACKER_FEATURES = {
+  view: ["Nearby", "Places", "Walks", "Community"],
+  "3d": ["on", "off"],
+  "offline-save": ["start"],
+  report: ["feedback", "location-issue", "missing-from-nearby", "tree-check", "place-check"],
+  "tree-photo": ["add"],
+  "tree-alerts": ["on", "off"],
+  filter: [
+    "setup", "nature", "trees", "cows", "ponds_streams", "food", "pubs", "restaurants", "cafes", "shops", "transport", "bus",
+    "underground", "national_rail", "parking", "history", "historic", "plaques", "monuments", "ww2", "locations", "churches",
+    "education", "medicine", "campsites", "courts", "gyms", "leisure", "stories", "legends", "literature", "film_tv", "art",
+    "events", "walks",
+  ],
+};
+
+function trackerFeatureFields(feature, value) {
+  const known = Object.prototype.hasOwnProperty.call(TRACKER_FEATURES, feature);
+  return { feature: known ? feature : "other", value: known && TRACKER_FEATURES[feature].includes(value) ? value : "other" };
+}
+
+function trackFeature(feature, value) {
+  trackerSendEvent({ type: "feature", ts: new Date().toISOString(), ...trackerFeatureFields(feature, value) });
+}
+
+// --- Views ---
+//
+// The views counted in the first-party usage data are read from the address, so that a button, a link, Back and the launch
+// all count alike. A town is part of Places. Anything else (a selection, a walk, Search, Settings) is not a view and leaves
+// the last one standing.
+
+function trackerViewFor(pathname, hash) {
+  if (hash && !hash.startsWith("#near=")) return null;
+  const path = pathname.replace(/\/+$/, "");
+  if (path === "/walks") return "Walks";
+  if (path === "/community") return "Community";
+  if (path === "/places" || path.startsWith("/places/")) return "Places";
+  if (path === "/nearby/search" || path === "/nearby/filter") return null;
+  return path === "/nearby" || path.startsWith("/nearby/") || path === "/app" || path === "/app.html" ? "Nearby" : null;
+}
+
+let _trackerView = null;
+let _trackerViewDue = false;
+
+// Called wherever the address changes. Read on the next turn: one move can write more than one address on its way.
+function trackViewSoon() {
+  if (_trackerViewDue || typeof window === "undefined") return;
+  _trackerViewDue = true;
+  setTimeout(() => {
+    _trackerViewDue = false;
+    if (typeof state !== "undefined" && !state.searchScreenOpen) trackSearchClosed();
+    // The launch is recorded when boot ends (routerBootFinished), and nothing is remembered without consent.
+    if ((typeof routerBooting !== "undefined" && routerBooting) || !hasTrackingConsent()) return;
+    const view = trackerViewFor(window.location.pathname, window.location.hash);
+    if (!view || view === _trackerView) return;
+    _trackerView = view;
+    trackFeature("view", view);
+  }, 0);
 }
 
 // --- Nav target (resolved from state.selected at event time) ---
@@ -766,9 +948,11 @@ function initTracker() {
   });
   if (!_trackerFlushTimer) _trackerFlushTimer = setInterval(trackerFlushQueue, TRACKER_FLUSH_INTERVAL_MS);
   if (hasTrackingConsent()) trackerFlushQueue();
+  // Turned off elsewhere (a Decline on the website): what was kept for it goes too.
+  else if (analyticsChoice() === "denied") setTrackingConsent(false);
 }
 
 // The server shares the message scrub and the allow-lists.
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { trackerScrubMessage, TRACKER_SCREENS, TRACKER_DEVICES, TRACKER_SCRIPT_NAME };
+  module.exports = { trackerScrubMessage, trackerScrubQuery, trackerTagQuery, trackerFeatureFields, TRACKER_FEATURES, TRACKER_WALK_SOURCES, TRACKER_SCREENS, TRACKER_DEVICES, TRACKER_SCRIPT_NAME };
 }

@@ -4,18 +4,18 @@
 //  1. "You're in the beta": shown once after /beta/<code> redeems an invite. beta.html leaves
 //     localStorage "ff-beta-welcome-v1" = "pending" (and "ff-beta-name-v1" when it has a name) just before it
 //     sends the person to /nearby; the next boot shows the welcome and sets the key to "shown", so it never
-//     comes back. It shows before the first-run location and cookies card, which waits for it to close.
+//     comes back. It is the first part of the first-visit card (#consentBanner, js/permission-asks.js): one
+//     card, not a dialog, that also says usage data is on when that has not been said yet.
 //  2. "Sign-in didn't work": /api/auth/callback sets the short-lived cookie ff_signin_result=failed and
 //     redirects back to the screen the person was on; the app reads and clears it on boot and says so.
 //
-// A third, native-app-only card (the first-launch sign-in invitation) lives at the end of this file: see below.
 // A classic script loaded before js/app.js (see app.html). Declarations only: nothing runs until
 // app.js boot() calls betaNoticesBoot(). See spec/spec-community.md "Beta hand-off notices".
 
 const BETA_WELCOME_KEY = "ff-beta-welcome-v1";
 const BETA_NAME_KEY = "ff-beta-name-v1";
 const BETA_NAME_MAX = 30;
-// Both waits are bounded: the first-run card is held behind the welcome, so the welcome must never hang.
+// Both waits are bounded: the first-visit card is held for the welcome, so the welcome must never hang.
 const BETA_WELCOME_MAP_WAIT_MS = 2500;
 // Just longer than the feature request's own 6 s timeout: giving up sooner would leave Community out of the welcome
 // on a slow signal. Counted from the start, alongside the map wait, not after it.
@@ -27,6 +27,7 @@ const SIGNIN_FAILED_COPY = "Sign-in didn’t work. Please try again.";
 let betaMapReady = null;
 let betaOnboardingPending = false; // first-run onboarding is still to finish on this page (in memory, never storage)
 let betaWelcomeDone = false; // shown (or could not be) on this page, whatever storage accepted
+let betaWelcomeUp = false; // the welcome is the card on screen
 let betaHeldCard = null; // the first-run card waiting for the welcome to close
 let betaTreeWish = null; // "Find my nearest tree", waiting for a position and the trees (in memory only)
 
@@ -122,64 +123,75 @@ function betaWelcomeReleaseCard() {
 }
 
 function showBetaWelcome({ community, name = "" }) {
-  if (document.getElementById("betaWelcomeOverlay")) return;
-  const opener = document.activeElement;
-  const { overlay, card, close } = uiModalCard({ id: "betaWelcomeOverlay", overlayClass: "beta-welcome-overlay", cardClass: "beta-welcome-card", labelledBy: "betaWelcomeTitle", describedBy: "betaWelcomeBody" });
-  const title = uiEl("h2", "beta-welcome-title", { id: "betaWelcomeTitle" });
-  title.textContent = name ? `You’re in the beta, ${name}` : "You’re in the beta";
-  const body = uiEl("p", "beta-welcome-body", { id: "betaWelcomeBody" });
-  body.textContent = community
+  const banner = els.consentBanner;
+  const accept = els.consentBannerAccept;
+  const decline = els.consentBannerDecline;
+  if (!banner || betaWelcomeUp) return;
+  // The card also says usage data is on, when that has not been said yet.
+  const withNotice = usageNoticeDue();
+  const title = name ? `You’re in the beta, ${name}` : "You’re in the beta";
+  const welcome = community
     ? "Check trees and places, follow walks and earn coins as you explore. Start with the tree closest to you."
     : "Thanks for helping test Epping Forest Finds. New features will turn on for you as they are ready.";
-  const actions = uiEl("div", "beta-welcome-actions");
-  const find = uiEl("button", "button", { id: "betaWelcomeFindTree", type: "button" });
-  find.textContent = "Find my nearest tree";
-  const second = uiEl("button", "onboarding-skip-btn", { id: community ? "betaWelcomeOpenCommunity" : "betaWelcomeGotIt", type: "button" });
-  second.textContent = community ? "Open Community" : "Got it";
-  actions.append(find, second);
-  card.append(close, title, body, actions);
-  overlay.append(card);
+  tearDownConsentCard();
+  if (typeof banner.cancelPendingHide === "function") banner.cancelPendingHide();
+  els.consentBannerTitle.textContent = title;
+  els.consentBannerText.textContent = withNotice ? `${welcome} ${USAGE_NOTICE_TITLE}. ${USAGE_NOTICE_TEXT}` : welcome;
+  if (withNotice) els.consentBannerText.insertAdjacentHTML("beforeend", PRIVACY_LINK_HTML);
 
-  // Escape, the backdrop, the Tab loop, and focus brought back if something outside took it (js/ui.js).
-  const modal = uiModalBehaviour(overlay, { dismiss: () => dismiss(), home: () => find });
-  // Closes the welcome, then hands the card slot on: the held first-run card first, then the sign-in card and
-  // the 3D offer. `before` changes screen first, so the card arrives on the screen the person chose.
-  const teardown = (before = null) => {
-    modal.close();
-    try { if (before) before(); } catch (error) { console.error(error); }
+  const cleanup = () => {
+    betaWelcomeUp = false;
+    firstCardDismiss = null;
+    accept.removeEventListener("click", onFind);
+    decline.removeEventListener("click", dismiss);
+    banner.removeEventListener("keydown", onKeydown);
+  };
+  // Closes the card and hands the slot on. `replaced` when something else takes the slot at once.
+  function close({ replaced = false } = {}) {
+    tearDownConsentCard();
+    hideNoticeCard(banner);
+    if (replaced) banner.cancelPendingHide();
+    if (withNotice) {
+      betaHeldCard = null; // the notice waiting behind the welcome has now been said
+      markFirstRunSeen();
+    }
     betaWelcomeReleaseCard();
-    nativeSigninCardOffer(() => { if (typeof showMotionPrompt === "function") showMotionPrompt(); });
-  };
-  const restoreFocus = () => {
-    // At boot the opener is usually <body>: land on the current nav tab, a stable place to Tab on from.
-    const usable = opener && opener !== document.body && typeof opener.focus === "function" && document.contains(opener);
-    const target = usable ? opener : document.querySelector('.inspector-actions [aria-current="page"]') || document.getElementById("nearbyToggle");
-    if (target && typeof target.focus === "function") target.focus();
-  };
-  const dismiss = () => {
-    teardown();
-    restoreFocus();
-  };
-  close.addEventListener("click", dismiss);
-  find.addEventListener("click", () => {
-    teardown();
-    restoreFocus();
+  }
+  function dismiss() { close(); }
+  function onFind() {
+    close({ replaced: true });
     betaFindNearestTree();
-  });
-  second.addEventListener("click", community
-    ? () => teardown(() => { if (typeof openCommunityOrFeedback === "function") openCommunityOrFeedback(); })
-    : dismiss);
-  modal.open();
-  find.focus();
+    // A Nearby entry point like the tab: location is offered here too.
+    offerLocationOnNearbyTap();
+  }
+  function onKeydown(event) {
+    if (event.key === "Escape") { event.preventDefault(); close(); }
+  }
+
+  accept.textContent = "Find my nearest tree";
+  accept.hidden = false;
+  accept.addEventListener("click", onFind);
+  decline.textContent = "Got it";
+  decline.removeAttribute("aria-label");
+  decline.removeAttribute("title");
+  decline.addEventListener("click", dismiss);
+  banner.addEventListener("keydown", onKeydown);
+  consentCardTeardown = cleanup;
+  firstCardDismiss = () => close({ replaced: true });
+  banner.setAttribute("aria-label", title);
+  banner.dataset.question = "notice";
+  banner.classList.remove("fading-out");
+  betaWelcomeUp = true;
+  banner.hidden = false;
 }
 
 // True while the beta welcome is on screen or still due on this boot, so a floating card holds back.
 function betaWelcomeBlocksCards() {
-  if (document.getElementById("betaWelcomeOverlay")) return true;
+  if (betaWelcomeUp) return true;
   return betaMapReady !== null && !betaWelcomeDone && betaWelcomeState() === "pending";
 }
 
-// The first-run ask or Map setup has ended. Called from betaWelcomeAfterFirstRun() in permission-asks.js;
+// The first-visit card or Map setup has ended. Called from betaWelcomeAfterFirstRun() in permission-asks.js;
 // clears the in-memory first-run flag and shows a welcome that Map setup was holding.
 function betaWelcomeAfterOnboarding() {
   betaOnboardingPending = false;
@@ -187,11 +199,11 @@ function betaWelcomeAfterOnboarding() {
 }
 
 // Shows the welcome once the map is usable or a short wait is over. If it is not due, or cannot be built, the
-// held first-run card is let go: nobody is left without the ask.
+// held first-visit card is let go: nobody is left without the notice.
 async function betaWelcomeMaybeShow(mapReady = betaMapReady) {
   if (betaMapReady === null) return false; // boot has not started; its own call follows
   const notDue = () => betaWelcomeDone || betaWelcomeState() !== "pending";
-  const letGo = () => { if (!document.getElementById("betaWelcomeOverlay")) betaWelcomeReleaseCard(); };
+  const letGo = () => { if (!betaWelcomeUp) betaWelcomeReleaseCard(); };
   if (notDue()) { letGo(); return false; }
   try {
     const after = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -205,6 +217,16 @@ async function betaWelcomeMaybeShow(mapReady = betaMapReady) {
     // Map setup is a dialog of its own: closing it calls back here.
     const setup = document.getElementById("onboardingOverlay");
     if (setup && setup._onboardingActive) return false;
+    // So is a location invite the person has already asked for: the welcome follows it.
+    const invite = els.locationInviteBanner;
+    if (invite && !invite.hidden) {
+      new MutationObserver((_records, observer) => {
+        if (!invite.hidden) return;
+        observer.disconnect();
+        betaWelcomeMaybeShow().catch((error) => console.error(error));
+      }).observe(invite, { attributes: true, attributeFilter: ["hidden"] });
+      return false;
+    }
     showBetaWelcome({ community: communityEnabled(), name: betaWelcomeName() });
     betaWelcomeDone = true;
     betaWelcomeSetState("shown");
@@ -213,7 +235,8 @@ async function betaWelcomeMaybeShow(mapReady = betaMapReady) {
   } catch (error) {
     console.error(error);
     betaWelcomeDone = true;
-    document.getElementById("betaWelcomeOverlay")?.remove();
+    tearDownConsentCard();
+    if (els.consentBanner) els.consentBanner.hidden = true;
     betaWelcomeReleaseCard();
     return false;
   }
@@ -250,10 +273,10 @@ function betaTreeWishOrigin(wish) {
     || (wish.permission !== "granted" && storedLocationChoice() === "declined")) return DEFAULT_LOCATION;
   if (wish.permission === null) return null;
   // The clock starts once the location question is answered, however long that takes.
-  const banner = els.consentBanner;
-  const asking = wish.permission !== "granted" && storedLocationChoice() === null
-    && (betaFirstRunCardHeld() || Boolean(banner && !banner.hidden));
-  if (asking) return null;
+  const invite = els.locationInviteBanner;
+  // The clock does not run while the invite is up.
+  const asking = wish.permission !== "granted" && storedLocationChoice() === null && Boolean(invite && !invite.hidden);
+  if (asking) { wish.deadline = 0; return null; }
   wish.deadline = wish.deadline || Date.now() + LOCATION_REQUEST_ABANDON_MS;
   return Date.now() >= wish.deadline ? DEFAULT_LOCATION : null;
 }
@@ -329,141 +352,6 @@ function betaFindNearestTree() {
   Promise.resolve(betaMapReady).then((data) => data && data.treePromise)
     .catch(() => {}).then(() => { wish.treesSettled = true; });
   betaTreeWishTick(wish);
-}
-
-// --- First-launch sign-in card (native app only) -------------------------------------------------------
-// One invitation, once per install, for someone who is already in the beta: "Sign in" starts Native.auth,
-// "Not now" is remembered. It borrows the floating #consentBanner slot like the 3D offer, so it never stacks on
-// another ask, and it waits for map setup, the beta welcome and any other card to be gone. The app cannot know
-// whether the person signed in on the website, so the copy only asks. See spec/spec-native.md "First-launch sign-in card".
-const NATIVE_SIGNIN_CARD_KEY = "ff-native-signin-card-v1";
-const NATIVE_SIGNIN_CARD_COPY = {
-  title: "Already in the beta?",
-  body: "Sign in to continue as you.",
-  signIn: "Sign in",
-  notNow: "Not now",
-  signingIn: "Signing in…",
-  cancel: "Cancel",
-  tryAgain: "Try again",
-  failed: "Sign-in didn’t work. Please try again.",
-};
-let nativeSigninCardDone = false; // answered or dismissed on this page (in memory, for storage that cannot be written)
-
-function nativeSigninCardAnswered() {
-  if (nativeSigninCardDone) return true;
-  try { return localStorage.getItem(NATIVE_SIGNIN_CARD_KEY) !== null; } catch { return false; }
-}
-
-function nativeSigninCardRemember() {
-  nativeSigninCardDone = true;
-  try { localStorage.setItem(NATIVE_SIGNIN_CARD_KEY, "1"); } catch {}
-}
-
-// No other first-run ask or card holds the slot: setup finished, welcome closed, no consent, invite or OK card up.
-function nativeSigninCardSlotFree() {
-  const banner = els.consentBanner;
-  if (!banner || !banner.hidden) return false;
-  if (els.locationInviteBanner && !els.locationInviteBanner.hidden) return false;
-  if (betaOnboardingPending || betaWelcomeBlocksCards()) return false;
-  const setup = document.getElementById("onboardingOverlay");
-  return !(setup && (!setup.hidden || setup._onboardingActive));
-}
-
-// Called wherever the card slot may have just come free (boot's end, the end of first-run setup, a card leaving).
-// Shows the card only when it is due and the slot is free now. `next` (the 3D offer, which wants the same slot)
-// runs once afterwards: at once when there is nothing to wait for, so the web path stays synchronous.
-function nativeSigninCardOffer(next = null) {
-  const done = () => { if (typeof next === "function") next(); };
-  if (typeof Native === "undefined" || !Native.auth || nativeSigninCardAnswered()) { done(); return; }
-  Promise.resolve(Native.auth.ready).catch(() => {}).then(() => {
-    if (!nativeSigninCardAnswered() && Native.auth.status === "signedOut" && nativeSigninCardSlotFree()) showNativeSigninCard();
-  }).catch((error) => console.error(error)).then(done);
-}
-
-function showNativeSigninCard() {
-  const banner = els.consentBanner;
-  const accept = els.consentBannerAccept;
-  const decline = els.consentBannerDecline;
-  const copy = NATIVE_SIGNIN_CARD_COPY;
-  const auth = Native.auth;
-  const opener = document.activeElement;
-  tearDownConsentCard();
-
-  const render = () => {
-    const progress = auth.status === "inProgress";
-    const failed = auth.status === "failed";
-    banner.setAttribute("aria-label", copy.title);
-    if (els.consentBannerTitle) els.consentBannerTitle.textContent = copy.title;
-    if (els.consentBannerText) {
-      const note = failed && typeof communityNativeSigninNote === "function" ? communityNativeSigninNote() : "";
-      els.consentBannerText.textContent = failed ? (note || copy.failed) : copy.body;
-    }
-    accept.hidden = false;
-    accept.disabled = progress;
-    accept.textContent = progress ? copy.signingIn : failed ? copy.tryAgain : copy.signIn;
-    decline.hidden = progress && auth.exchanging; // once the link is back there is nothing left to cancel
-    decline.textContent = progress ? copy.cancel : copy.notNow;
-    decline.removeAttribute("aria-label");
-    decline.removeAttribute("title");
-  };
-  // Focus never falls to <body> while the card is up: the tapped primary is disabled while the browser is open and
-  // Cancel goes once the code is being traded, so it moves to Cancel, else the primary, else the card itself.
-  const keepFocus = () => {
-    const at = document.activeElement;
-    const usable = (el) => el === at && !el.hidden && !el.disabled;
-    if (banner.contains(at) && (at === banner || usable(accept) || usable(decline))) return;
-    if (!decline.hidden && auth.status === "inProgress") decline.focus();
-    else if (!accept.disabled) accept.focus();
-    else banner.focus();
-  };
-  const cleanup = () => {
-    unsubscribe();
-    accept.removeEventListener("click", onAccept);
-    decline.removeEventListener("click", onDecline);
-    banner.removeEventListener("keydown", onKeydown);
-    accept.disabled = false;
-    decline.hidden = false;
-    for (const el of [accept, decline]) el.removeAttribute("aria-describedby");
-    banner.removeAttribute("tabindex");
-    consentCardTeardown = null;
-  };
-  const close = () => {
-    cleanup();
-    hideNoticeCard(banner);
-    const usable = opener && opener !== document.body && typeof opener.focus === "function" && document.contains(opener);
-    const target = usable ? opener : document.querySelector('.inspector-actions [aria-current="page"]') || document.getElementById("nearbyToggle");
-    if (target && typeof target.focus === "function") target.focus();
-  };
-  function onAccept() {
-    nativeSigninCardRemember();
-    auth.start();
-  }
-  function onDecline() {
-    if (auth.status === "inProgress") { auth.cancel(); return; }
-    nativeSigninCardRemember();
-    close();
-  }
-  function onKeydown(event) {
-    if (event.key === "Escape") { event.preventDefault(); onDecline(); }
-  }
-  const unsubscribe = auth.onChange((event) => {
-    if (event.status === "signedIn") { nativeSigninCardRemember(); close(); return; }
-    render();
-    if (event.status === "failed") accept.focus(); // "Try again" is where the person's hands already were
-    else keepFocus();
-  });
-
-  consentCardTeardown = cleanup; // another card taking the slot (an OK notice) clears this one without answering it
-  accept.addEventListener("click", onAccept);
-  decline.addEventListener("click", onDecline);
-  banner.addEventListener("keydown", onKeydown);
-  banner.classList.remove("fading-out");
-  // The card's words are read with whichever button holds focus (the banner is not a live region: it is shared).
-  for (const el of [accept, decline]) el.setAttribute("aria-describedby", "consentBannerText");
-  banner.setAttribute("tabindex", "-1");
-  render();
-  banner.hidden = false;
-  accept.focus();
 }
 
 function betaNoticesBoot(mapReady, { onboardingPending = false } = {}) {

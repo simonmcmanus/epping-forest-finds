@@ -726,7 +726,7 @@
   }
   /* what there is to see at a beat, `u` of the way through it. Where stops take turns the time is theirs, and the camera is still */
   function view(i, u) {
-    if (!i && stacked && made && !mouse.matches) return asStill();
+    if (!i && stacked && !mouse.matches) return asStill();
     const far = beats[i] === journey && riding() ? along(stretch()) : i === step && now() === STOPS.cows ? searched() : beats[i].tabs.length ? 0 : now(beats[i]).even ? u : ease(u);
     return { mix: [seen(i), far, i === step && sight() ? showcase(clear(i), sight()) : clear(i)], names: calledAt(i) };
   }
@@ -3030,6 +3030,9 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       ahead: takeEarly,
       /* there is only a still picture to see yet, so it is made in longer pieces, but not under a finger that scrolls the page */
       waiting: () => performance.now() - scrolled > 300,
+      /* asked as the towns' names are given their places: the words and the still picture have moved since the forest was first told of its view, and a
+         view that differs at all by the time that it opens gives the names new places, which they would go from and come back to */
+      settled: steer,
       insets: () => insets,
       room: () => (stacked && !step && !mouse.matches ? (roomy ||= roomForNames()) : null),
       viewport: () => ({ scale: 1000, tx: 0, ty: 0 }),

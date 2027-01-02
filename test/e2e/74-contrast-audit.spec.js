@@ -127,7 +127,7 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
         await expect(page.locator("#consentBanner")).toBeVisible();
         await waitForUiToSettle(page);
         const consent = await auditPageContrast(page, { theme });
-        await page.locator("#consentBannerAccept").click();
+        await page.locator("#consentBannerDecline").click();
         await openMapSetup(page);
         await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
         const dialog = await auditPageContrast(page, { theme });

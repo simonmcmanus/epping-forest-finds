@@ -15,6 +15,7 @@ test.describe("Onboarding", () => {
     test.beforeEach(async ({ page }) => {
       await mockCowApi(page);
       await page.addInitScript(() => {
+        localStorage.removeItem("ff-track-v1");
         const originalQuery = navigator.permissions?.query?.bind(navigator.permissions);
         if (!originalQuery) return;
         navigator.permissions.query = (descriptor) => descriptor && descriptor.name === "geolocation"
@@ -23,7 +24,7 @@ test.describe("Onboarding", () => {
       });
     });
 
-    test("the map remains usable and the first-run ask sits in the inspector", async ({ page }) => {
+    test("the map remains usable and no category dialog opens on a first visit", async ({ page }) => {
       await page.goto("/nearby");
       await expect(page.locator("#consentBanner")).toBeVisible();
       await expect(page.locator("#onboardingOverlay")).toBeHidden();
@@ -31,7 +32,7 @@ test.describe("Onboarding", () => {
 
     test("the guided dialog is announced after the reader asks for setup", async ({ page }) => {
       await page.goto("/nearby");
-      await page.locator("#consentBannerAccept").click();
+      await page.locator("#consentBannerDecline").click();
       await openMapSetup(page);
       const dialog = page.getByRole("dialog", { name: "Map setup" });
       await expect(dialog).toBeVisible();
@@ -41,11 +42,9 @@ test.describe("Onboarding", () => {
 
     test.describe("with location available", () => {
       test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
-      test("accepting location on a first visit shows no Choose what you see banner, and Nearby with its rail is usable", async ({ page }) => {
+      test("closing the first-visit notice leaves Nearby and its rail usable, with no further banner", async ({ page }) => {
         await page.goto("/nearby");
-        await page.locator("#consentBannerAccept").click();
-        await expect.poll(() => page.evaluate(() => state.userLocation && !state.userLocation.isDefault)).toBe(true);
-        await expect(page.locator("#consentBannerAccept")).toBeHidden();
+        await page.locator("#consentBannerDecline").click();
         await expect(page.locator("#consentBanner")).toBeHidden();
         await expect(page.getByText("Choose what you see")).toHaveCount(0);
         await expect(page.locator("#onboardingOverlay")).toBeHidden();
@@ -57,20 +56,16 @@ test.describe("Onboarding", () => {
         await expect(icon).toBeVisible();
         // Unfolding opens the first group's chip row with the strip.
         await expect(icon).toHaveAttribute("aria-expanded", "true");
-        // The one-time nudge counts as met, so a reload does not bring any card back.
+        // The first run counts as met, so a reload does not bring any card back.
         expect(await page.evaluate(() => localStorage.getItem("forest-finds-onboarding-v1"))).toBe("declined");
       });
 
-      test("accepting the first-visit card while Search is open leaves Search on screen", async ({ page }) => {
+      test("closing the first-visit notice while Search is open leaves Search on screen", async ({ page }) => {
         await page.goto("/nearby");
         await expect(page.locator("#consentBanner")).toBeVisible();
         await page.locator("#searchToggle").click();
         await expect(page.locator("#mapSearchInput")).toBeVisible();
-        await page.locator("#consentBannerAccept").click();
-        // Wait for the settled post-accept state (the ask answered, the location fix in, the card's
-        // accept button gone) so the negative checks below cannot pass before the hint would be drawn.
-        await expect.poll(() => page.evaluate(() => state.userLocation && !state.userLocation.isDefault)).toBe(true);
-        await expect(page.locator("#consentBannerAccept")).toBeHidden();
+        await page.locator("#consentBannerDecline").click();
         await expect(page.locator("#consentBanner")).toBeHidden();
         await expect(page.locator("#mapSearchInput")).toBeVisible();
       });
@@ -87,13 +82,7 @@ test.describe("Onboarding", () => {
       expect(await page.evaluate(() => state.overviewFilters.length)).toBeGreaterThan(0);
     });
 
-    test("the non-blocking first-run card explains location and cookies", async ({ page }) => {
-      await page.goto("/nearby");
-      await expect(page.locator("#consentBanner")).toBeVisible();
-      await expect(page.locator("#consentBanner")).toContainText("cookies");
-    });
-
-    test("map data loads in the background while the first-run ask is visible", async ({ page }) => {
+    test("map data loads in the background while the first-visit notice is visible", async ({ page }) => {
       await page.goto("/nearby");
       await expect(page.locator("#consentBanner")).toBeVisible();
       // The map data loads behind the card, which stays in the inspector while the map remains usable.
@@ -102,26 +91,6 @@ test.describe("Onboarding", () => {
         return step && /done|error/.test(step.className);
       });
       await expect(page.locator("#consentBanner")).toBeVisible();
-    });
-
-    test("one first-run action records location and analytics together", async ({ page }) => {
-      await page.goto("/nearby");
-      await expect(page.locator("#consentBanner")).toBeVisible();
-      await expect(page.locator("#consentBannerAccept")).toHaveText("Enable location & cookies");
-      await page.locator("#consentBannerAccept").click();
-      await expect(page.locator("#consentBannerAccept")).toBeHidden();
-      // The harness refuses the system dialog, so the location answer is recorded as refused;
-      // cookies still follow the same tap.
-      expect(await page.evaluate(() => localStorage.getItem("ff-location-v1"))).toBe("declined");
-      expect(await page.evaluate(() => localStorage.getItem("ff-track-v1"))).toBe("1");
-    });
-
-    test("the first-run actions remain available without blocking the map", async ({ page }) => {
-      await page.goto("/nearby");
-      await expect(page.locator("#consentBanner")).toContainText("Allow location & cookies");
-      await page.locator("#consentBannerAccept").click();
-      await expect(page.locator("#consentBannerAccept")).toBeHidden();
-      await expect(page.locator("#consentBannerTitle")).not.toHaveText("Choose what you see");
     });
 
     test("Map setup keeps its whole question on screen", async ({ page }) => {
@@ -155,7 +124,9 @@ test.describe("Onboarding", () => {
 
     test("the Location is off notice steps aside while Map setup is open", async ({ page }) => {
       await page.goto("/nearby");
-      await page.locator("#consentBannerDecline").click();
+      await expect(page.locator("#consentBanner")).toBeVisible();
+      await page.locator("#nearbyToggle").click();
+      await page.locator("#locationInviteDismiss").click();
       await expect(page.locator("#consentBanner")).toContainText("Location is off");
       await openMapSetup(page);
       const dialog = page.getByRole("dialog", { name: "Map setup" });
@@ -167,7 +138,6 @@ test.describe("Onboarding", () => {
 
     test("the close button dismisses the setup invitation across visits", async ({ page }) => {
       await page.goto("/nearby");
-      await page.locator("#consentBannerDecline").click();
       await page.locator("#consentBannerDecline").click();
       await expect(page.locator("#consentBanner")).toBeHidden();
       expect(await page.evaluate(() => localStorage.getItem("forest-finds-onboarding-v1"))).toBe("declined");
