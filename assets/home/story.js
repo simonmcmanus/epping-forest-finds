@@ -66,11 +66,11 @@
      sight. Where there is less room than that, its foot is behind the card or the cookie banner */
   const least = (h) => h * 0.33 + 16;
 
-  /* The walks go by one after another, in milliseconds. Only the first of them and that by the veteran trees have their route on the map, so that it can take its time. The first is drawn from stop to stop: it comes to the
+  /* The walks go by one after another, in milliseconds. Only the first of them and that by the veteran trees are taken stop by stop, so that it can take its time; each of the others has its line drawn whole, in `whole` of the usual time. The first is drawn from stop to stop: it comes to the
      first name `come` after the camera has set out, to another in every `each`, and the finished round is seen until the walk's `drawn` are over, which begin once the camera is nearly there. For the others the
      camera goes back once to the ground of all of them, for which the first of these has `back` and any after it `by`, and only the name of each comes up there: `named` after the camera has set out for them, and `soon` where it is there already. The line by the
      veteran trees sets out after `sets` and is all there after `ends`. Its card is picked after `picks`, and it is there for `last` */
-  const RAIL = { come: 1500, each: 2000, drawn: 5400, back: 2400, by: 1500, named: 1300, soon: 200, sets: 1400, ends: 3900, picks: 4200, last: 5000 };
+  const RAIL = { come: 1500, each: 2000, drawn: 5400, back: 2400, by: 1500, named: 1300, soon: 200, sets: 1400, ends: 3900, picks: 4200, last: 5000, whole: 0.35 };
   /* to a walk, and from one to the next, the camera takes so long, and goes closely (`follow`) */
   const TO_WALK = { ms: 1800 };
   /* The map keeps so much clear for a walk and its pins: at the top there is room for a name over the highest of them under the buttons in the corner. A name goes no nearer to the edge than `edge` */
@@ -115,7 +115,7 @@
     /* The tree beside the herd is looked up: its number is typed in, and its record comes (`LOOKS`). The coin is paid in the time that is left (`more`), and `rest` of that is for a look at the card */
     tag: { ms: 3300, more: 3100, rest: 1000, short: true, look: { tagged: true, yaw: -0.45, pitch: 0.26, tall: 0.6, train: ["main", "Loughton"] }, streets: ["loughton", "high-beach"] },
     /* The walks go by on their rail, and the last of them, by the veteran trees, is picked (`goBy`), each in its own time (`starts`). One whose route is shown is seen from above by itself (`near`), with all of its
-       stops, as that by the veteran trees is, and `look` is for the others, whose names come up over the ground of all of them (`walkLook`), and for as long as nothing of them has come */
+       stops, as that by the veteran trees is, and `look` is for the others, whose lines and names come up over the ground of all of them (`walkLook`), and for as long as nothing of them has come */
     walks: { ms: 0, short: true, even: true, look: { box: ALL_WALKS, yaw: -0.3, pitch: 0.95, share: [0.96, 0.94] }, near: { yaw: [-0.9, 0.3], pitch: 0.75, share: [0.94, 0.94] }, streets: ["loughton", "high-beach", "chingford"] },
     /* All of the app's own walk by the veteran trees is seen from above, and stays: its line, which was picked at the walks, and its eight trees. One after another they are checked and pay their coins, the
        first after `first` ms and then one in each `each` (`checked`), while the card tells of three of them for three seconds or more (`telling`) */
@@ -387,7 +387,7 @@
   const turnMarks = piece("div", "walk-turns", ...walkBeat.tabs);
   turnMarks.setAttribute("aria-hidden", "true");
 
-  /* The rail: a card for each walk with its badge, its name and what there is to see on it, one in the middle and the next to be seen beside it. The map has the route of the one in the middle, or only its name over the ground of all of them (`RAIL`). There is nothing more of a walk to open here: they are what a list has to choose from, and the one in the middle is chosen. The last is the walk that the
+  /* The rail: a card for each walk with its badge, its name and what there is to see on it, one in the middle and the next to be seen beside it. The map has the route of the one in the middle, and for one not taken stop by stop its name too, over the ground of all of them (`RAIL`). There is nothing more of a walk to open here: they are what a list has to choose from, and the one in the middle is chosen. The last is the walk that the
      journey goes on with: it is picked in the end, and a press on it goes there at once */
   const railed = () => beats[step] === walkBeat;
   const LAST_WALK = lists.length - 1;
@@ -556,7 +556,7 @@
     const room = [stacked ? NAMED.edge : left - 24 + NAMED.edge, back.clientWidth - NAMED.edge];
     if (onlyNamed(i)) {
       const names = numbers.slice(0, i + 1).filter((n, k) => onlyNamed(k));
-      return api.stroll(-1, { names, from: (onlyNamed(before) ? RAIL.soon : RAIL.named) / 1000, room });
+      return api.stroll(numbers[i], { names, from: (onlyNamed(before) ? RAIL.soon : RAIL.named) / 1000, room, quick: RAIL.whole });
     }
     const [from, each] = i < LAST_WALK ? [RAIL.come, RAIL.each] : [RAIL.sets, RAIL.ends - RAIL.sets];
     api.stroll(numbers[i], { bare, again, from: from / 1000, each: each / 1000, begins: RAIL.sets / 1000, room });

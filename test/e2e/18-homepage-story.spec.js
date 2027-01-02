@@ -2155,7 +2155,7 @@ test.describe("the homepage story", () => {
   });
 
   for (const [how, stops] of [["while they go by", false], ["with the movement stopped", true]]) {
-    test(`a card that is pressed or swiped to ${how} has the camera set out at once: for the route of its walk, or for the ground of all of them, where only its name comes up`, async ({ page }) => {
+    test(`a card that is pressed or swiped to ${how} has the camera set out at once: for its walk alone, or for the ground of all of them, where its route and its name come up`, async ({ page }) => {
       await railAt(page, 1);
       if (stops) await stopTurns(page).evaluate((el) => el.click());
       await page.clock.runFor(300);
@@ -2169,6 +2169,8 @@ test.describe("the homepage story", () => {
       await page.clock.runFor(2200);
       expect(await nearTo(page)).toMatchObject({ from: "all" });
       expect(await lineOn(page)).toBe(SECOND);
+      const how = await page.evaluate(() => window.__forest.hows.at(-1));
+      expect([how.i, how.bare], "its route is drawn, and not from stop to stop").toEqual([SECOND, undefined]);
       await railOf(page).press("ArrowRight");
       await page.clock.runFor(100);
       expect([(await nearTo(page)).from, await lineOn(page)], "from there on it stays, and the next name comes up").toEqual(["all", THIRD]);

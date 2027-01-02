@@ -335,12 +335,12 @@ test("the homepage's visit stamp is the app's own, what it says and how it looks
   }
 });
 
-test("the forest is handed the route of the walk that it draws, with the places of its stops and their short names, and of the others only the name, the badge and where each sets out", () => {
+test("the forest is handed the route of the walk that it draws, with the places of its stops and their short names, and of the others the route too, with the name, the badge and where each sets out", () => {
   const names = ["Lopping Hall", "Willingale plaque", "Loughton Camp"];
   const drawn = json("assets/home/story/walks.json");
   assert.deepEqual(drawn, JSON.parse(JSON.stringify(storyWalks().map(({ id, name, stops, line }) => (id === "save-the-forest"
     ? { id, stops: stops.map(([lon, lat], i) => [lon, lat, names[i]]), line }
-    : { id, name, at: stops[0].slice(0, 2), cell: story.BADGE_CELLS[id] })))));
+    : { id, name, at: stops[0].slice(0, 2), cell: story.BADGE_CELLS[id], line })))));
   assert.match(told().get("save-the-forest"), / data-names="3"/, "the page knows how many names there are");
 });
 

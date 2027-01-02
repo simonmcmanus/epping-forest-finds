@@ -6,7 +6,7 @@
  * index.html) and the files its 3D forest reads once it starts, in assets/home/story/:
  *   grid.json   the places, veteran trees (also by type and by estimated age) and water in a compact grid, for the signs
  *   towns.json  each town's places by filter group, and its public and protected trees, for the filters' figures of a town
- *   walks.json  the lines that the forest draws, in the order of STORY_WALKS: { id, stops, line } for one whose route is shown (DRAWN; to within 3 m, and round the ponds as they are drawn), and { id, name, at, cell } for the others.
+ *   walks.json  the lines that the forest draws, in the order of STORY_WALKS (to within 3 m, and round the ponds as they are drawn): { id, stops, line } for one that is drawn stop by stop (DRAWN), and { id, name, at, cell, line } for the others.
  *               All else of the walks is in index.html
  *   stills.json where the town lies in each of the app's still pictures of one, copied from js/places-town-still.js, so that the
  *               page can end on the very picture that the app begins with
@@ -420,8 +420,8 @@ function shortNames({ id, stops }) {
   if (left.size) throw new Error(`The walk "${id}" has no stop "${[...left.keys()].join('", "')}" (SHORT, scripts/build-home-story.js)`);
   return names;
 }
-/** What the forest needs of them. One that it draws: its line, and the places of its stops, each with its short name. Of any other it shows only the name, with its badge, where it sets out. */
-const drawnWalks = (walks) => walks.map((w) => (!DRAWN.includes(w.id) ? { id: w.id, name: w.name, at: w.stops[0].slice(0, 2), cell: BADGE_CELLS[w.id] } : { id: w.id, stops: ownStops(w).map(([lon, lat], i) => [lon, lat, ...(shortNames(w)[i] ? [shortNames(w)[i]] : [])]), line: w.line }));
+/** What the forest needs of them. One that it draws stop by stop: its line, and the places of its stops, each with its short name. Of any other it draws the line as a whole, and shows the name, with its badge, where it sets out. */
+const drawnWalks = (walks) => walks.map((w) => (!DRAWN.includes(w.id) ? { id: w.id, name: w.name, at: w.stops[0].slice(0, 2), cell: BADGE_CELLS[w.id], line: w.line } : { id: w.id, stops: ownStops(w).map(([lon, lat], i) => [lon, lat, ...(shortNames(w)[i] ? [shortNames(w)[i]] : [])]), line: w.line }));
 
 /** The app's own walking routes to the pastures (js/routing.js over the local paths and roads). */
 function buildCowRoutes(root) {
