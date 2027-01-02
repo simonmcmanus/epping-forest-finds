@@ -258,6 +258,20 @@ test.describe("Searching the map", () => {
     }
   });
 
+  test("Escape in Settings opened over Places leaves Settings open at the same address", { tag: "@desktop" }, async ({ page }) => {
+    await page.goto("/places/");
+    await page.waitForFunction(() => townsPageMapShowing());
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    const address = page.url();
+
+    await page.keyboard.press("Escape");
+
+    expect(page.url()).toBe(address);
+    await expect(page.locator("#inspectorTitle")).toHaveText("Settings");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+  });
+
   test("the search icon opens Search, with its glyph, focus ring and example searches", async ({ page }) => {
     await test.step("the search icon in the main navigation opens the search screen", async () => {
       await expect(page.locator("#searchToggle")).toBeVisible();
