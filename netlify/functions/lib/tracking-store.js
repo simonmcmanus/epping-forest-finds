@@ -168,7 +168,7 @@ function sanitizeEvent(event, { now = Date.now(), maxAgeMs = MAX_EVENT_AGE_MS } 
 
   if (event.type === "tag") {
     const { tagNumber, matched } = event;
-    if (typeof matched !== "boolean" || errorRules.trackerTagQuery(tagNumber) !== tagNumber) return null;
+    if (typeof matched !== "boolean" || typeof tagNumber !== "string" || errorRules.trackerTagQuery(`#${tagNumber}`) !== tagNumber) return null;
     return { ...base, tagNumber, matched };
   }
 

@@ -257,9 +257,11 @@ function trackerScrubQuery(value) {
 }
 
 // A number that can be a tree tag, as typed ("1234", "#0042", "EF 1234"): the tag without leading zeros, else null.
-// Tags run to five digits; anything longer may be a phone number and is not a tag.
+// Tags run to five digits; anything longer may be a phone number and is not a tag. No tree's tag starts with 0, and phone
+// numbers do, so a leading 0 counts only when written with #.
 function trackerTagQuery(value) {
-  const digits = typeof value === "string" ? /^\s*(?:ef[\s-]*)?#?\s*(\d{1,6})\s*$/i.exec(value)?.[1] : null;
+  if (typeof value !== "string" || /^\s*0/.test(value)) return null;
+  const digits = /^\s*(?:ef[\s-]*)?#?\s*(\d{1,6})\s*$/i.exec(value)?.[1];
   if (!digits) return null;
   const tag = digits.replace(/^0+(?=\d)/, "");
   return tag.length <= 5 ? tag : null;

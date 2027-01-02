@@ -572,7 +572,7 @@ test("an ordinary search is kept, and stays capped at 80 characters", () => {
 const tagQuery = require("../js/tracker.js").trackerTagQuery;
 
 test("a tree tag is read from what was typed, and longer or phone-like numbers are not tags", () => {
-  assert.deepEqual(["#0042", "42", "EF 1234", "ef-21500", "0", "9"].map(tagQuery), ["42", "42", "1234", "21500", "0", "9"]);
+  assert.deepEqual(["#0042", "42", "EF 1234", "ef-21500", "#0", "9"].map(tagQuery), ["42", "42", "1234", "21500", "0", "9"]);
   for (const query of ["07700900123", "07700 900123", "123456", "0123456", "a104", "m11", "oak 42"]) assert.equal(tagQuery(query), null, query);
 });
 
@@ -604,4 +604,10 @@ test("tag lookups are kept by the server, survive packing and are summarised for
   assert.deepEqual(tracking.unpackEvents(tracking.packEvents("tag", [event])), [event]);
   const rows = insights.summariseTags([event, { ...event, uid: "u2" }, clean({ type: "tag", tagNumber: "7", matched: true })]);
   assert.deepEqual(rows.map((r) => [r.tagNumber, r.lookups, r.matched, r.people]), [["42", 2, false, 2], ["7", 1, true, 1]]);
+});
+
+test("a number starting with 0 is a tag only when written with #", () => {
+  assert.equal(tagQuery("07700"), null);
+  assert.equal(tagQuery("#0042"), "42");
+  assert.equal(tagQuery("1234"), "1234");
 });
