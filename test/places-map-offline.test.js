@@ -124,9 +124,9 @@ function page({ native = false, nav = true, failed = false, connection = { effec
   context.turnNav = (on) => { nav = on; };
   const wire = () => { context.window.addEventListener = () => {}; context.document.addEventListener = () => {}; run("wirePlacesMapOffline()"); run("clearTimeout(offline3d.timer)"); };
   // A worker that keeps what it is asked for waiting until it is answered.
-  const holding = () => {
+  const holding = (onAsked = () => {}) => {
     const ports = new Map();
-    context.navigator.serviceWorker.controller = { postMessage: ({ url }, [port]) => { asked.push(url.replace(ORIGIN, "")); port.other.heard = (data) => told.push(`${data} ${url.replace(ORIGIN, "")}`); ports.set(url.replace(ORIGIN, ""), port); } };
+    context.navigator.serviceWorker.controller = { postMessage: ({ url }, [port]) => { asked.push(url.replace(ORIGIN, "")); port.other.heard = (data) => told.push(`${data} ${url.replace(ORIGIN, "")}`); ports.set(url.replace(ORIGIN, ""), port); onAsked(url.replace(ORIGIN, "")); } };
     return ports;
   };
   const mark = () => run("offline3dMark()");
@@ -438,7 +438,12 @@ test("the base set on the list: the engine's usual pictures, every town and one 
   const { base, files } = committed();
   const all = base.all.map((file) => file.replace("data/places-map/", ""));
   const towns = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((t) => `towns/${t.slug}.bin`);
-  assert.deepEqual([...towns, "buildings.json", "trees.webp", "cows.webp", "bushes.webp", "london.webp", "edge/cliff.webp", "close/fronts.webp", "church-loughton.webp", "pub-kings-oak.webp", "lopping-hall.webp"].filter((file) => !all.includes(file)), []);
+  assert.deepEqual([...towns, "buildings.json", "trees.webp", "cows.webp", "bushes.webp", "london.webp", "edge/cliff.webp", "close/fronts.webp", "far/church-loughton.webp", "far/pub-kings-oak.webp", "lopping-hall.webp"].filter((file) => !all.includes(file)), []);
+  for (const far of all.filter((name) => name.startsWith("far/"))) {
+    const normal = far.slice(4);
+    assert.ok(!all.includes(normal), "base must not save both sizes");
+    assert.ok(files[`data/places-map/${normal}`] > files[`data/places-map/${far}`], "complete set retains larger original");
+  }
   /* The station and distant gatehouse stand over the forest; the others come with their towns. */
   assert.ok(all.includes("shaped/station-loughton.webp"));
   assert.ok(all.includes("shaped/historic-bancrofts-school.webp"));
@@ -474,9 +479,13 @@ test("an update about to take over stops what is being saved, and nothing more i
   }
 });
 
-test("a 3D map that starts to open stops the base saves that it does not begin on, which are saved afterwards", async () => {
+test("a 3D map that starts to open stops the base saves that it does not begin on, which are saved afterwards", { timeout: 10000 }, async () => {
   const app = page({ nav: false });
-  const ports = app.holding();
+  let ready;
+  const retried = new Promise((resolve) => { ready = resolve; });
+  const ports = app.holding((file) => {
+    if (file === "data/places-map/a.webp" && app.asked.filter((url) => url === file).length === 2) ready();
+  });
   const saving = app.save();
   await later();
   app.context.placesMap3d.loading = true;
@@ -487,8 +496,11 @@ test("a 3D map that starts to open stops the base saves that it does not begin o
   app.run("offline3dAside()");
   await later();
   assert.deepEqual(app.told, ["abort data/places-map/a.webp"]);
+  assert.equal(app.asked.filter((file) => file.endsWith("a.webp")).length, 1, "not retried while opening");
   app.context.placesMap3d.loading = false;
-  await later(1100);
+  // The saver polls every 500ms and waits for 1000ms of quiet. A busy runner can
+  // delay a poll, so wait for the actual worker request rather than a fixed sleep.
+  await retried;
   assert.equal(app.asked.filter((file) => file.endsWith("a.webp")).length, 2, "asked for again, and not counted as a failure");
   ports.get("data/places-map/a.webp").reply({ ok: true });
   ports.get("js/places-map-3d.js?v=v7").reply({ ok: true });

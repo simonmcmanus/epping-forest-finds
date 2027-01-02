@@ -1253,11 +1253,12 @@ test("the glade in front of the tagged oak opens to the side that it is seen fro
   assert.deepEqual([...mesh.geometry.attributes.room.array], [0, 0.5, 1]);
 });
 
-test("from near a wood has a tree wherever there is room for one, none of them in a path or a pond, and further off only those of the file", async () => {
-  const [W, { distLine, xy }, { TAGGED }, { treeGap }] = await Promise.all([forest(), engine("util.js"), engine("constants.js"), engine("stature.js")]);
+test("woodland candidates and low groves keep paths and ponds clear, and further off only the file supplies trees", async () => {
+  const [W, { distLine, xy }, { TAGGED }, { treeGap }, { groveScales }] = await Promise.all([forest(), engine("util.js"), engine("constants.js"), engine("stature.js"), engine("groves.js")]);
   for (const { lon, lat, yaw, least } of [{ lon: 0.0428472, lat: 51.665398, yaw: 0.3, least: 3000 }, { ...TAGGED, yaw: 0.75, least: 300 }]) {
     const [ox, oy] = xy(lon, lat);
-    const { trees, ways: all1 } = await streetsOf(W.townOf([ox, oy]).slug);
+    const plan = await streetsOf(W.townOf([ox, oy]).slug);
+    const { trees, ways: all1 } = plan;
     const ways = all1.filter((way) => way.box[0] < ox + 6 && way.box[2] > ox - 6 && way.box[1] < oy + 6 && way.box[3] > oy - 6);
     const all = Array.from({ length: trees.n }, (_, i) => [trees.x[i], trees.y[i]]);
     const more = all.slice(trees.first, trees.near);
@@ -1270,15 +1271,17 @@ test("from near a wood has a tree wherever there is room for one, none of them i
       assert.ok(ways.every((way) => distLine(x, y, way.p) > 0.03), `${x},${y} is in a path`);
       assert.ok(here.filter(([a, b]) => Math.hypot(a - x, b - y) < 0.07).length === 1, `${x},${y} is in another tree`);
     }
-    /* behind an oak there: how far it is from anywhere in the wood to a tree */
-    const bare = [];
-    for (let back = 0.5; back < 4; back += 0.1) for (let side = -1.5; side <= 1.5; side += 0.1) {
-      const p = [ox + Math.sin(yaw) * back + Math.cos(yaw) * side, oy - Math.cos(yaw) * back + Math.sin(yaw) * side];
-      if (W.inWater(...p, 0.15) || ways.some((way) => distLine(...p, way.p) < 0.15)) continue;
-      bare.push(Math.min(...here.map(([x, y]) => Math.hypot(x - p[0], y - p[1]))));
+    // Only a sparse subset remains raised in the low-grove treatment; the woodland ground
+    // provides the background instead of requiring dense model coverage.
+    const factors = groveScales(plan, W.inWater);
+    const candidates = all.map(([x, y], i) => ({ x, y, i })).filter(({ x, y, i }) => trees.wood[i] && !trees.own?.[i] && !trees.row[i] && Math.hypot(x - ox, y - oy) < 5);
+    const visible = candidates.filter(({ i }) => factors[i] > 0);
+    assert.ok(visible.length > 0 && visible.length < candidates.length, "low groves remain sparse");
+    for (const { x, y, i } of visible) {
+      assert.ok(factors[i] >= 0.27 && factors[i] <= 0.43, "a decorative grove stays low");
+      assert.ok(!W.inWater(x, y, 0.22), "raised scenery does not cover water");
+      assert.ok(ways.every((way) => distLine(x, y, way.p) > 0.03), "raised scenery does not cover a path");
     }
-    bare.sort((a, b) => a - b);
-    assert.ok(bare[Math.floor(bare.length * 0.95)] < 0.24, `95% of it is within ${bare[Math.floor(bare.length * 0.95)]} of a tree`);
   }
 });
 
@@ -1305,9 +1308,10 @@ test("the ride goes from station to station, and from a landmark or the tagged t
 });
 
 test("the tagged oak stands in a wood, with no house near it, and the camera looks into that", async () => {
-  const [W, { xy }, { TAGGED }] = await Promise.all([forest(), engine("util.js"), engine("constants.js")]);
+  const [W, { xy, inPoly }, { TAGGED }] = await Promise.all([forest(), engine("util.js"), engine("constants.js")]);
   const [x, y] = xy(TAGGED.lon, TAGGED.lat);
   assert.equal(W.townOf([x, y])?.slug, "loughton");
+  assert.ok(W.forest.some((wood) => inPoly(x, y, wood)), "the tagged oak lies in the actual forest");
   const { yaw } = LOOKS.tag;
   /* a hundred metres to each side of it and in front of it, and three hundred behind */
   const all = [];
@@ -1315,10 +1319,8 @@ test("the tagged oak stands in a wood, with no house near it, and the camera loo
   const { buildings } = JSON.parse(require("node:zlib").gunzipSync(fs.readFileSync(path.join(ROOT, "places-map/data/osm-towns.json.gz"))));
   const near = buildings.map(([, , [lon, lat]]) => xy(lon / 1e5, lat / 1e5)).filter(([a, b]) => Math.hypot(a - x, b - y) < 0.9);
   assert.deepEqual(near, []);
-  const { trees } = await streetsOf("loughton");
-  const stand = Array.from({ length: trees.n }, (_, i) => [trees.x[i], trees.y[i]]);
-  const bare = all.filter(([a, b]) => W.townOf([a, b])?.slug === "loughton" && !W.inWater(a, b, 0.4) && !stand.some(([u, v]) => Math.hypot(u - a, v - b) < 0.6));
-  assert.ok(bare.length < all.length * 0.1, `${bare.length} of ${all.length} places have no tree near them`);
+  const woodland = all.filter(([a, b]) => W.forest.some((wood) => inPoly(a, b, wood)));
+  assert.ok(woodland.length > all.length / 2, "the story camera is looking mainly into woodland, regardless of its decorative tree density");
 });
 
 test("none of the trees that come up in a wood from near stands against a row of trees along a road, in any town", async () => {

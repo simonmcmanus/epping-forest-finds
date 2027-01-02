@@ -181,9 +181,7 @@ function openMapHit(hit) {
   } else if (hit.type === "cow") {
     state.selected = { type: "cow", item: hit.item };
     syncHashFromSelection();
-    showCowDetails(hit.item, distanceFromUser(hit.item));
-    startCompassNavigation();
-    zoomToSelection();
+    showPicked((item) => showCowDetails(item, distanceFromUser(item)));
   } else if (hit.type === "landmark") {
     state.selected = { type: "landmark", item: hit.item };
     syncHashFromSelection();
@@ -226,7 +224,6 @@ function openMapHit(hit) {
     trackSelectionClick(hit.type, hit.item, "map");
   }
   requestDraw();
-  walkToTappedTree();
 }
 
 function trackSelectionClick(itemType, item, source) {
@@ -779,9 +776,9 @@ function historyClaimLabel(place) {
 }
 
 function showLandmarkDetails(place, distance) {
-  // The detail heading has room for the natural walker; the map pin and nearby rows keep their original glyph.
+  // Titles use the well-fitted outline, not the Everything card’s natural figure.
   const emoji = COMPACT_WALKING_ICONS.has(placeIconSlug(place))
-    ? appIconHtml("walking-detail", "app-icon title-icon")
+    ? appIconHtml("walking-large", "app-icon title-icon")
     : landmarkEmoji(place);
   // A redraw of the place already on screen (fresh data arriving) is no navigation: it neither slides nor cuts a slide short.
   const placeKey = placeHashKey(place);
@@ -1657,7 +1654,7 @@ function selectOverview(animate = false) {
     : appIconHtml("epping-forest-sign", "app-icon title-icon title-sign");
   setInspectorSelectionChrome({ emoji: townSheet ? townSheetIconHtml(townSheet) : headerIcon, titleLink: townSheet ? null : NEARBY_PATH, showBack: Boolean(state.nearbyAnchor) || canGoBackInApp(), captureSnapshot: animate, keepSlide: preserveScroll, preserveNavHighlight: true, preserveHeaderAction: true });
   els.inspector.classList.add("nearby-overview");
-  setNavScreenActive(els.nearbyToggle);
+  setNavScreenActive(forestView || townSheet || headerScope || state.walksPage || onTownsPage() ? els.exploreToggle : els.nearbyToggle);
   els.inspectorTools.hidden = false;
   // The overview keeps the tools row in the shared shell, but it is normally empty because the
   // install prompt is hidden. Collapse that empty row so the Nearby heading starts immediately
@@ -3278,7 +3275,6 @@ function focusOverviewItem(type, key) {
     syncHashFromSelection();
     showPicked((item) => showTreeDetails(item, metres, "Nearest tree"));
     trackSelectionClick("tree", tree, "overview");
-    walkToTappedTree();
     requestDraw();
     return;
   }
@@ -3290,7 +3286,6 @@ function focusOverviewItem(type, key) {
     state.selected = { type: "town-tree", item: tree };
     syncHashFromSelection();
     showPicked((item) => showTownTreeDetails(item, distanceFromUser(item)));
-    walkToTappedTree();
     requestDraw();
     return;
   }
@@ -3315,9 +3310,7 @@ function focusOverviewItem(type, key) {
     springInspectorBack({ reframe: false });
     state.selected = { type: "cow", item: cow };
     syncHashFromSelection();
-    showCowDetails(cow, metres);
-    startCompassNavigation();
-    zoomToSelection();
+    showPicked((item) => showCowDetails(item, metres));
     trackSelectionClick("cow", cow, "overview");
     requestDraw();
     return;
@@ -3400,6 +3393,7 @@ function frameSelection() {
 
 // Draws the page of what has just been picked from the map or a list, and moves the camera to it.
 function showPicked(show) {
+  prepareTappedPlaceNavigation();
   if (typeof openOnRaisedTown === "function" && openOnRaisedTown((item) => { show(item); updateCompassOverlay(); }, () => frameSelection())) return;
   show(state.selected.item);
   startCompassNavigation();
@@ -3461,7 +3455,10 @@ function walkInfoHtml(distance) {
   // Where there is somewhere to set off to, the figure is the button that does (startWalking, js/nav.js).
   if (!selectedCompassTarget()) return `<span class="walk-chip walk-chip--ready">${inside}</span>`;
   const said = walkTime.replace(/< 1 min/, "under a minute").replace(/(\d+)h/, (_, n) => `${n} ${n === "1" ? "hour" : "hours"}`).replace(/(\d+) ?min/, (_, n) => `${n} ${n === "1" ? "minute" : "minutes"}`);
-  return `<button class="walk-chip walk-chip--ready walk-chip-btn walk-chip-go" type="button" data-action="start-walking" aria-label="Start walking there, ${said}">${inside}</button>`;
+  // A tapped place is already being walked to. The figure is still a convenient recentre action,
+  // without telling the reader to start a second time. Direct static/shared links retain Start walking.
+  const action = typeof history === "object" && history.state?.ffTapDirections ? "Recentre directions" : "Start walking there";
+  return `<button class="walk-chip walk-chip--ready walk-chip-btn walk-chip-go" type="button" data-action="start-walking" aria-label="${action}, ${said}">${inside}</button>`;
 }
 
 // Nearby, Search and place-neighbour rows carry walking distance as passive metadata, not as the
@@ -3593,7 +3590,7 @@ function nearbyWithinWalkHtml(lat, lon, name = null) {
   return `<li>${nearestTileHtml({
     attrs: `data-action="walk-radius" data-lat="${Number(lat)}" data-lon="${Number(lon)}"${nameAttr}`,
     classes: "nearest-item--everything",
-    iconHtml: appIconHtml("walking"),
+    iconHtml: appIconHtml("walking-detail"),
     name: "Everything",
     metaParts: [escapeHtml(copy)],
   })}</li>`;

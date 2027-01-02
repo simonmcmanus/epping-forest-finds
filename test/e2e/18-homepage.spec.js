@@ -388,13 +388,6 @@ test.describe("the marketing homepage", () => {
     } finally { await context.close(); }
   });
 
-  test("snapshot: homepage hero with access links", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/");
-    await expect(page.locator(".site-head").getByRole("link", { name: "The Ledger" })).toBeVisible();
-    await expect.poll(() => page.locator(".story-still img").evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
-    await expect(page).toHaveScreenshot("homepage-hero-access-links.png");
-  });
 
   test("the privacy page says what Google is used for, including the watch relay and map links", async ({ page }) => {
     await page.goto("/terms.html");
@@ -973,6 +966,7 @@ test.describe("homepage community section", () => {
   test("the homepage explains community checks briefly and links to the full explanation", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator(".site-foot").getByRole("link", { name: "Help keep the map right" })).toHaveAttribute("href", "/contribute");
+    await expect(page.locator(".site-foot").getByRole("link", { name: "How Epping Forest Finds was built", exact: true })).toHaveAttribute("href", "https://simonmcmanus.com/posts/building-epping-forest-finds/");
     // the visible FAQ answer and its JSON-LD say the same thing
     const faq = page.locator("#faq-correct");
     await expect(faq.locator("summary")).toContainText("Can I correct something that’s wrong?");

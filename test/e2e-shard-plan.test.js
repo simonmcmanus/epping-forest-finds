@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {listedTests, locationDurations, planShards} = require('../scripts/e2e-shard-plan.js');
+const {listedTests, locationDurations, planShards, timingKey} = require('../scripts/e2e-shard-plan.js');
 const {durationsFromLogs} = require('../scripts/e2e-shard-durations.js');
 
 const t = (file, line, project = 'mobile') => ({file, line, project});
@@ -80,7 +80,7 @@ test('the Playwright list report is read for the requested project only', () => 
   assert.deepEqual(listedTests(report, 'desktop'), [t('a.spec.js', 3, 'desktop')]);
 });
 
-test('timings are read from CI list-reporter logs, first attempts only, and averaged across runs', () => {
+test('timings are read from CI list-reporter logs, first attempts only, and medians across runs', () => {
   const run1 = [
     '2026-12-11T04:09:45.6Z   ✓    1 [desktop] › test/e2e/34-admin.spec.js:1090:3 › Admin › signs in (1.9s)',
     '2026-12-11T04:09:46.0Z   ✓    2 [desktop] › test/e2e/34-admin.spec.js:1090:3 › Admin › signs in again (100ms)',
@@ -90,7 +90,43 @@ test('timings are read from CI list-reporter logs, first attempts only, and aver
   ].join('\n');
   const run2 = '   ✓    9 [desktop] › test/e2e/34-admin.spec.js:1090:3 › Admin › signs in (4.0s)\n';
   assert.deepEqual(durationsFromLogs([run1, run2]), {
-    'desktop|34-admin.spec.js:1090': 3,
-    'mobile|66-pan.spec.js:707': 90,
+    [timingKey('desktop', '34-admin.spec.js', 'Admin › signs in')]: 3,
+    [timingKey('desktop', '34-admin.spec.js', 'Admin › signs in again')]: 0.1,
+    [timingKey('mobile', '66-pan.spec.js', 'Pan › far')]: 90,
   });
+});
+
+
+test('moved cases keep their timings, including distinct loop cases on the new source line', () => {
+  const cases = [
+    {...t('a.spec.js', 900), title: 'suite › first'},
+    {...t('a.spec.js', 900), title: 'suite › second'},
+    {...t('b.spec.js', 4), title: 'new'},
+  ];
+  const timings = {
+    [timingKey('mobile', 'a.spec.js', 'suite › first')]: 8,
+    [timingKey('mobile', 'a.spec.js', 'suite › second')]: 20,
+  };
+  const {groups, unknown} = locationDurations(cases, timings);
+  assert.equal(groups.get('a.spec.js:900'), 28);
+  assert.equal(groups.get('b.spec.js:4'), 14);
+  assert.equal(unknown, 1);
+  assert.deepEqual(planShards(cases, timings, 2).flat().sort(), ['a.spec.js:900', 'b.spec.js:4']);
+});
+
+test('full list title excludes file suite but includes describes and reporter extra tags', () => {
+  const report = {suites: [{title: 'a.spec.js', suites: [{title: 'outer', suites: [{title: 'inner', specs: [
+    {title: 'case @slow', tags: ['slow', 'desktop'], file: 'a.spec.js', line: 99, tests: [{projectName: 'mobile'}]},
+  ]}]}]}]};
+  const cases = listedTests(report, 'mobile');
+  assert.deepEqual(cases, [{...t('a.spec.js',99), title: 'outer › inner › case @slow @desktop'}]);
+  const timings = durationsFromLogs(['  ✓  1 [mobile] › test/e2e/a.spec.js:1:1 › outer › inner › case @slow @desktop (2s)']);
+  assert.equal(locationDurations(cases, timings).groups.get('a.spec.js:99'), 2);
+});
+
+test('median is robust to one anomalous slow observation and skips non-executed cases', () => {
+  const logs = [2, 3, 90].map(n => `✓ 1 [mobile] › test/e2e/a.spec.js:1:1 › case (${n}s)`);
+  logs.push('- 1 [mobile] › test/e2e/a.spec.js:1:1 › skipped (0ms)');
+  logs.push('✘ 1 [mobile] › test/e2e/a.spec.js:1:1 › case (retry #1) (80s)');
+  assert.deepEqual(durationsFromLogs(logs), {[timingKey('mobile', 'a.spec.js', 'case')]: 3});
 });

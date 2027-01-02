@@ -1819,6 +1819,17 @@
       ]
     },
     {
+      "id": "data/icons/motion/walking-detail-sprite-v1.webp",
+      "kind": "icon",
+      "name": "walking-detail-sprite-v1",
+      "group": "walks",
+      "file": "data/icons/motion/walking-detail-sprite-v1.webp",
+      "slugs": [],
+      "width": 768,
+      "height": 384,
+      "usedIn": []
+    },
+    {
       "id": "data/icons/national-rail.png",
       "kind": "icon",
       "name": "national-rail",
@@ -2168,11 +2179,9 @@
         "321x321",
         "329x329",
         "330x330",
-        "339x339",
         "342x342",
         "345x345",
         "346x346",
-        "349x349",
         "350x350",
         "359x359",
         "374x374",
@@ -6047,7 +6056,6 @@
       "width": 256,
       "height": 256,
       "usedIn": [
-        "js/categories.js",
         "js/icon-motion.js",
         "js/inspector.js"
       ]
@@ -6115,8 +6123,7 @@
       "width": 256,
       "height": 256,
       "usedIn": [
-        "js/categories.js",
-        "js/inspector.js"
+        "js/categories.js"
       ]
     },
     {

@@ -15,7 +15,7 @@ const IconMotion = (() => {
     "landmark-memorial": "stone",
     "blue-plaques": "sweep",
     "landmark-parking": "roll",
-    "walking-detail": "stride",
+    "walking-detail": "sprite",
     event: "date",
     "landmark-museum": "sweep",
     gate: "lift",
@@ -47,6 +47,7 @@ const IconMotion = (() => {
     beer: "liquid",
     loading: "spin",
     // Keep the original small icon images. Only their active motion is shared.
+    walking: "small-walker",
     "walking-large": "small-walker",
     "walking-small": "small-walker",
     "walks-walking": "small-walker",
@@ -112,6 +113,46 @@ const IconMotion = (() => {
   const cache = new Map();
   const effectBuffers = [];
   let effectIndex = 0;
+  // The approved natural walk is eight full-body poses, not cut layers.
+  // Load this 61 KB atlas only when that icon is actually asked to animate.
+  const WALK_CYCLE = Object.freeze({ file: "motion/walking-detail-sprite-v1.webp", size: 192, columns: 4, frames: 8, seconds: .14 });
+  let walkCycleSheet = null;
+  function walkingSheetFor(image) {
+    let url;
+    try { url = new URL(WALK_CYCLE.file, image.currentSrc || image.src).href; }
+    catch { return null; }
+    if (walkCycleSheet?.url === url && (!walkCycleSheet.retryAt || Date.now() < walkCycleSheet.retryAt)) return walkCycleSheet;
+    const sheet = new Image(), entry = { url, sheet, loaded: false, retryAt: 0 };
+    walkCycleSheet = entry;
+    entry.ready = new Promise(resolve => {
+      sheet.onload = () => {
+        entry.loaded = sheet.naturalWidth === WALK_CYCLE.size * WALK_CYCLE.columns
+          && sheet.naturalHeight === WALK_CYCLE.size * WALK_CYCLE.frames / WALK_CYCLE.columns;
+        if (!entry.loaded) entry.retryAt = Date.now() + 10000;
+        resolve(entry.loaded);
+      };
+      sheet.onerror = () => {
+        entry.retryAt = Date.now() + 10000;
+        resolve(false);
+      };
+    });
+    sheet.src = url;
+    return entry;
+  }
+  function drawWalkingCycle(ctx, image, x, y, size, elapsed) {
+    const entry = walkingSheetFor(image);
+    if (!entry?.loaded) {
+      // First use, or unavailable offline: exactly the original still, not a
+      // blank canvas or a partial limb. Retries use future existing draws.
+      ctx.drawImage(image, x, y, size, size);
+      return true;
+    }
+    const frame = Math.floor(Math.max(0, elapsed) / WALK_CYCLE.seconds) % WALK_CYCLE.frames;
+    const cell = WALK_CYCLE.size;
+    ctx.drawImage(entry.sheet, (frame % WALK_CYCLE.columns) * cell,
+      Math.floor(frame / WALK_CYCLE.columns) * cell, cell, cell, x, y, size, size);
+    return true;
+  }
   const energy = 0.55;
   function effectCanvas() {
     const c =
@@ -718,13 +759,6 @@ const IconMotion = (() => {
       // The two steam wisps end at the top of the cup; keep the cup and
       // saucer stationary instead of animating the complete icon.
       parts.push(rect(73, 0, 99, 93));
-    } else if (a.id === "walking-detail") {
-      // Keep the head, arms, rucksack and jacket intact. Split only the two
-      // trouser legs below the hip; a small stride moves them around the joint.
-      parts.push([[98, 147], [126, 147], [127, 159], [112, 177], [99, 201],
-        [100, 217], [108, 250], [47, 250], [47, 207], [83, 159]]);
-      parts.push([[126, 147], [154, 147], [193, 218], [209, 250],
-        [143, 250], [131, 209], [115, 166]]);
     }
     if (!parts.length) return { image: frame, base: frame, parts: [] };
     const base = canvas(), ctx = base.getContext("2d");
@@ -795,8 +829,12 @@ const IconMotion = (() => {
         part(ctx, img, 128, 128, swing * .065);
         break;
       case "lift":
-      case "small-walker":
         part(ctx, img, 128, 128, 0, 1 + .025 * wave, 1 + .025 * wave, 0, -3.5 * wave);
+        break;
+      case "small-walker":
+        // A gentle whole-person step keeps the small outline intact rather
+        // than twisting or cutting its tiny limbs.
+        part(ctx, img, 128, 128, swing * .025, 1, 1, 0, -3.5 * wave);
         break;
       case "breathe":
         part(ctx, img, 128, 128, 0, 1 + .045 * wave, 1 + .045 * wave);
@@ -815,15 +853,7 @@ const IconMotion = (() => {
         ctx.drawImage(L.base, 0, 0);
         part(ctx, L.parts[0], 195, 175, 0, 1, 1, 0, 8 * wave);
         break;
-      case "stride": {
-        // Small alternating stride of the approved full figure. The compact
-        // walker is still its untouched PNG, not a downsampled full figure.
-        const step = Math.sin(2 * PI * phase(t, 1.35));
-        ctx.drawImage(L.base, 0, 0);
-        part(ctx, L.parts[0], 116, 146, step * .13);
-        part(ctx, L.parts[1], 136, 146, -step * .13);
-        break;
-      }
+
       case "lantern":
         atRest(); glow(ctx, a, 128, 165, 48, .7 * wave);
         break;
@@ -1203,6 +1233,11 @@ const IconMotion = (() => {
 
   return Object.freeze({
     has: (slug) => supported.has(slug),
+    // Reviewers may wait for the on-demand pose atlas before sampling exact
+    // frames. All other motion still uses only its already-decoded icon.
+    prepare(image, slug) {
+      return slug === "walking-detail" ? (walkingSheetFor(image)?.ready || Promise.resolve(false)) : Promise.resolve(true);
+    },
     // elapsed is seconds since activation; size is artwork width, excluding its pin.
     // The same method can later serve other canvases without knowing about navigation.
     draw(ctx, image, slug, x, y, size, elapsed) {
@@ -1213,6 +1248,7 @@ const IconMotion = (() => {
         !Number.isFinite(elapsed)
       )
         return false;
+      if (slug === "walking-detail") return drawWalkingCycle(ctx, image, x, y, size, elapsed);
       let entry = cache.get(image);
       if (!entry || entry.id !== slug) {
         entry = { id: slug, image, frame: canvas() };
@@ -1233,6 +1269,7 @@ const IconMotion = (() => {
     clear() {
       cache.clear();
       effectBuffers.length = 0;
+      walkCycleSheet = null;
     },
   });
 })();

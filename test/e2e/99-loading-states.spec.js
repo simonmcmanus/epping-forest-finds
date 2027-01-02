@@ -441,10 +441,12 @@ test.describe("when trees or places fail to download", () => {
     await settle(page);
     await expect(retry(page)).toBeInViewport();
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeInViewport();
-    // The tab strip sits under the notice, never over its bottom edge.
+    // The rail and result list sit below the notice, never over its bottom edge.
     const noticeBox = await notice(page).boundingBox();
-    const tabsBox = await page.locator("#inspectorBody .town-tabs").boundingBox();
-    expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(tabsBox.y);
+    const railBox = await page.locator("#inspectorBody .filter-rail").boundingBox();
+    const rowBox = await page.locator("#inspectorBody .nearest-item").first().boundingBox();
+    expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(railBox.y);
+    expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(rowBox.y);
     await expect(page).toHaveScreenshot("nearby-some-trees-failed.png", { fullPage: false });
   });
 

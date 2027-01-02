@@ -95,6 +95,8 @@ test("a place's Everything row carries its walking figure beside the title", asy
   await openKingsOak(page);
   const row = page.locator(".nearest-item--everything");
   await expect(row).toBeVisible();
+  await expect(row.locator(".nearest-icon img")).toHaveAttribute("src", /walking-detail\.png$/);
+  await expect(page.locator("img[src$=\"walking-detail.png\"]")).toHaveCount(1);
   await waitForUiToSettle(page);
   expectBesideTitle(await boxes(row));
   // The walking artwork has wide empty margins, so the figure itself is measured, not its image box.

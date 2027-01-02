@@ -217,9 +217,12 @@ for (const pitch of [0, 55]) {
   test(`the pub's pin stays clear of the status bar with the phone held at ${pitch} degrees`, async ({ page, context }) => {
     test.slow();
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.addInitScript(() => document.addEventListener("DOMContentLoaded",
-      () => document.documentElement.style.setProperty("--safe-area-inset-top", "47px")));
+    await page.addInitScript(() => {
+      document.addEventListener("DOMContentLoaded", () => document.documentElement.style.setProperty("--safe-area-inset-top", "47px"));
+    });
     await choosePub(page);
+    expect(await page.evaluate(() => map3dPreferenceMode())).toBe("auto");
+    await expect(page.locator("#placesMapStage")).toHaveAttribute("data-mode", "hidden");
     await page.evaluate((beta) => { window.__pitch = beta; }, pitch);
     for (const [stage, offset] of [[0, 0], [1, 60], [2, -60]]) {
       await walkTo(page, context, WALK[stage]);

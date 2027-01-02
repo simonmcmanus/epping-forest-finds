@@ -466,7 +466,7 @@ After adding or regenerating any image, run
 `test/image-budget.test.js` fails until it has been run for an image over budget
 or one that replaces art with a kept original. The 3D Places map's WebP pictures
 (`data/places-map/`) have budgets of their own there (`places3d`,
-`places3dClose` for the large ones in `data/places-map/close/` and
+`places3dFar` for 256px distant landmark derivatives built from the unchanged close paintings (only when smaller; run `python3 scripts/build-far-pictures.py` after changing a root painting, then rebuild the map), `places3dClose` for the large ones in `data/places-map/close/` and
 `places3dLocal` and `places3dLocalClose` for a raised town's pubs and churches,
 `places3dStill` and `places3dStillTown` for the still pictures in `data/places-map/still/`, in
 `scripts/image-budgets.json`: height, bytes each and bytes together). The small ones that are icons (`placePaintings`) are under "Painted places". The still
@@ -497,19 +497,33 @@ landscape. The default church, café, restaurant, monument and memorial drawings
 reference the local parish churches, tearooms and stone landmarks; individual place artwork
 continues to take precedence where available. The new masters have transparent
 RGBA backgrounds and the normal fitted and optimised PNGs are the canonical
-served assets. The previous compact walkers (`walking`, `walking-small`,
-`walking-large`, `walks-walking`) are byte-for-byte unchanged:
-walking-time chips, map pins and compact rows keep their existing simple
-glyph. The approved earlier illustrated person (`walking-detail`) is only
-used on larger title, panel and walk-card icon surfaces, not as a scaled-down
-glyph. The new two-tone walker explored in the mockup is not shipped.
+served assets. The Parking pin depicts a grey Volkswagen T-Roc in the same restrained matte
+side-profile style as the original illustrated car, with proportionate compact
+SUV wheels, muted green-dark windows and a cream belt highlight, without a
+number plate or ground. The restaurant icon is a clean empty ivory plate with a blue rim
+and cutlery. The web and watch artwork share these illustrations.
+The approved pale-blue outlined human walker remains the default on all walking
+surfaces: `walking`, `walking-small`, `walking-large`, `walks-walking` remain
+byte-for-byte unchanged; generous title and walk-panel boxes use the fitted
+`walking-large` outline so it stays readable. The earlier natural illustrated person (`walking-detail`)
+is reserved solely for the Everything card in a selected place’s Nearby section;
+the normal row-icon size fits its silhouette without scaling. Small walking
+glyphs animate as a single intact figure, not cut or stretched limbs. The
+crossed-out too-far figure and themed walk art retain their distinct meanings.
 
 The new images have bounded, subject-specific motion in the same selected
 destination renderer: light moving over stone or metal, narrow leaf sway,
 a lantern glow, a subtle light sweep over archive photographs, a gently floating mallard with a moving wake and occasional pair of silent beak-opening quacks, rising café steam, warm light on
 church stonework and historic windows, a water droplet falling, bubbles in the flask/pint, restrained
-stationary-symbol emphasis, short vehicle movement, a small stride on the
-illustrated walker, a loader rotation and a one-shot completion mark reveal.
+stationary-symbol emphasis, short vehicle movement, an eight-pose full-body
+walk cycle on the illustrated walker, a loader rotation and a one-shot completion mark reveal.
+The natural walker uses the approved full-body contact, load, passing and
+rise poses with opposite arm and leg motion, not clipped or warped limbs.
+The untouched source sprite sheet is kept at
+`image-originals/data/icons/motion/walking-detail-sprite-v1.png`;
+`python3 scripts/generate-walking-motion.py` produces one 768×384 WebP
+atlas of eight fixed-baseline 192px frames (below 64 KiB), loaded on first
+animation only. A missing or unavailable atlas draws the same original still.
 There are no downloaded animated GIFs, ambient animations on all pins, or
 new per-icon timers. The existing selection/visibility/reduced-motion scheduler
 still governs motion. The loading step uses the existing spinner and the
@@ -561,7 +575,7 @@ is what the audit below exists to count.
 `js/renderer.js` picks a pin by working down a fixed order — the food and
 transport special cases, then `PLACE_FILTER_PRIORITY` via `matchesPlaceFilter`,
 then `landmarkIconSlug` — and when nothing matches it falls back to an emoji
-glyph. (A place with a painting of its own has that before all of these, see "Painted places".) That fallback is silent: nothing errors, a pin appears, and only a
+glyph. The same category graphic is used in a singleton, a cluster reveal and the selected pointer, with individual paintings reserved for detail panels and other non-Nearby artwork surfaces. That fallback is silent: nothing errors, a pin appears, and only a
 person looking at the map notices the artwork is not the product's own.
 
 It used to be silent *and* conspicuous. The glyph was painted straight onto
@@ -679,17 +693,17 @@ drawn at 220% of the box, out of flow and centred on it.
 
 ## Painted places
 
-A place that is one of the painted landmarks, pubs, churches or stations of the 3D Places map (`places-map/src/monuments.js`, `places-map/data/locals.json`, see "3D Places map" in `spec-data-rendering.md`) has that painting as its icon, in place of its kind's: Loughton's St John the Baptist is its own flint tower, not the church. There are 218 of them: 38 landmarks, and 180 others (91 pubs, 70 churches and 19 stations), some of which are not on the map. It is so wherever the app shows the place itself:
+A place that is one of the painted landmarks, pubs, churches or stations of the 3D Places map (`places-map/src/monuments.js`, `places-map/data/locals.json`, see "3D Places map" in `spec-data-rendering.md`) has that painting in its detail header, in place of its kind's: Loughton's St John the Baptist is its own flint tower, not the church. There are 218 of them: 38 landmarks, and 180 others (91 pubs, 70 churches and 19 stations), some of which are not on the map. The two icon sizes have distinct jobs:
 
-- **Its tile**, in every list and card and in Search: the whole building in the box the icon has, standing on the box's lower edge. The rows in a list page's static copy (`/nearby/...`, `/places/<town>/...`, the plaque hub) have it too.
+- **Its Nearby tile**, including Places category/Nearby lists and Places close by, uses the same category icon as its pointer. Static copies (`/nearby/...`, `/places/<town>/...`, the plaque hub and the nearest cards in a place page) do likewise, so the row does not change when JavaScript boots. Search and other artwork surfaces are unchanged.
 - **Its own page**: the same picture in the 84px box beside the title, with a long building centred in it. The page's static copy (`/find/<slug>/`) has it too.
-- **Its pin**, whether the place is open or not (on a raised 3D town a place whose landmark stands there has no pin, the landmark is what is tapped): the usual pin, of the same shape and size, with the building standing in the head. Of a long building the part that tells it from others fills the head, and the rest runs on to the head's edge: Waltham Abbey's tower, the arch of Loughton station, Churchill without most of his plinth. The part is written beside the painting in `FACES` (`scripts/build-place-pictures.js`). A painted pin has no motion of its own when it is selected.
+- **Its pin**, whether the place is open or not, uses the category icon (beer for every pub), not the individual's painting. This gives the same recognisable glyph in a cluster, in its spread or singleton, and when selected; selected category artwork keeps its usual interaction motion. On a raised 3D town an actual painted or modelled building can stand for the place instead of a pin: the model itself is unchanged and tappable.
 
-The kind's icon stays for everything that is not one place: filters, chips, the rail, category pages and the pins of groups, whose face shows what kinds are in them. The iPhone's widgets, lock screen and Watch and the search entries of the phone use the kind's icon as well.
+The kind's icon stays for Nearby tiles, map pointers, filters, chips, the rail, category pages and the pins of groups, whose face shows what kinds are in them. The iPhone's widgets, lock screen and Watch and the search entries of the phone use the kind's icon as well.
 
 `placePainting(place)` (`js/categories.js`) is the one place that is decided, from the table `PLACE_PAINTINGS` in the same file; `placeIconSlug(place)` still gives the kind. The table goes from the address a landmark opens on the 3D map to its picture. `npm run icons:places` writes it from the landmarks, pubs and churches themselves, and `test/place-paintings.test.js` fails when a landmark was added or opens another page and that has not been done. It needs nothing of the 3D engine.
 
-The pictures are `data/icons/places/<id>.webp`, small enough to be sharp in a tile, a header and a pin on a 3x screen; their size, each and together, is held by `placePaintings` in `scripts/image-budgets.json` (`test/image-budget.test.js`). `npm run icons:places -- --paint` makes them from `data/places-map/close/` and `close/local/`; `scripts/build-local-pictures.js` makes those of the pubs and churches with no town from their source paintings. They are not in the install list: each is asked for when it comes on the screen and kept from then on, like the 3D map's own pictures, and the iPhone app has them in its bundle. Until one has come its kind's icon stands in the same box or pin, so nothing moves, and if it does not come that icon stays; a list asks for it again after a minute.
+The pictures are `data/icons/places/<id>.webp`, small enough to be sharp in a tile and header on a 3x screen; their size, each and together, is held by `placePaintings` in `scripts/image-budgets.json` (`test/image-budget.test.js`). `npm run icons:places -- --paint` makes them from `data/places-map/close/` and `close/local/`; `scripts/build-local-pictures.js` makes those of the pubs and churches with no town from their source paintings. They are not in the install list: each is asked for when it comes on the screen and kept from then on, like the 3D map's own pictures, and the iPhone app has them in its bundle. Until one has come its kind's icon stands in the same box, so nothing moves, and if it does not come that icon stays; a list asks for it again after a minute.
 
 ## Town tree species pictures
 

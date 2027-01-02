@@ -233,3 +233,55 @@ test("both location prompts say the widget uses location to show what is near yo
     assert.match(text, /If you add the widget, .*location.*near you.*app is closed/, key);
   }
 });
+
+// These are source-wiring checks, not a substitute for a native WidgetKit layout/device test.
+test("home-screen widget separates rank artwork, balance, location and filters", () => {
+  const views = read("EFFWidgets", "AroundYouView.swift");
+  const components = read("EFFWidgets", "Components.swift");
+  const section = (source, name, next) => source.slice(source.indexOf(`struct ${name}:`), source.indexOf(`struct ${next}:`));
+  const small = section(views, "SmallView", "LockScreenView");
+  const medium = section(views, "MediumView", "SmallView");
+  const large = section(views, "LargeView", "MediumView");
+  const level = section(components, "WalletLevel", "WalletCount");
+  const footer = section(components, "WidgetFooter", "NearbyListHeading");
+  assert.match(views, /\.widgetURL\(link\(model\.url\)\)/, "the default tap remains the place or journey");
+  assert.match(small, /if signedIn/);
+  assert.match(small, /Picture\(path: hero\.icon\)/);
+  assert.match(small, /Text\(hero\.title\)/);
+  assert.doesNotMatch(small, /VisitStamp\(/);
+  assert.match(small, /Link\(destination: link\(AroundYou\.url\("\/community"\)\)\)/);
+  assert.match(medium, /NearbyListHeading\(title: "Nearby", filterHeight: 28\)/);
+  assert.match(medium, /HeaderView\(header: medium\.header, compact: true\)/);
+  assert.match(medium, /header\(filters: rows == 0 \|\| medium\.rows\.isEmpty\)[\s\S]*?NearbyListHeading[\s\S]*?LineRows/);
+  assert.doesNotMatch(medium, /withLevel/);
+  assert.match(small, /VStack\(spacing: 1\) \{\s*Text\("\\\(wallet\.coins\)"\)[\s\S]*?Picture\(path: "icons\/coin\.png"\)\s*\.frame\(width: 14, height: 14\)\s*\.accessibilityHidden\(true\)/);
+  for (const view of [medium, large]) {
+    assert.match(view, /WalletLevel\(/);
+    assert.match(view, /WidgetFooter\(updated:/);
+    assert.doesNotMatch(view, /WalletCount\(/);
+  }
+  assert.doesNotMatch(level, /wallet\.coins/);
+  assert.match(footer, /UpdatedLine\(text: updated\)/);
+  assert.match(footer, /if let wallet = wallet \{ WalletCount\(wallet: wallet\) \}/);
+});
+
+test("the compact wallet count sits in the top corner and the larger headers need no arrow", () => {
+  const views = read("EFFWidgets", "AroundYouView.swift");
+  const components = read("EFFWidgets", "Components.swift");
+  const section = (source, name, next) => source.slice(source.indexOf(`struct ${name}:`), source.indexOf(`struct ${next}:`));
+  const small = section(views, "SmallView", "LockScreenView");
+  const header = section(components, "HeaderView", "RowView");
+  const row = section(components, "RowView", "LineRow");
+  assert.match(small, /if signedIn \{[\s\S]*?artwork\s*\.overlay\(alignment: \.topTrailing\) \{\s*if let wallet = wallet \{/);
+  assert.doesNotMatch(small, /\.overlay\(alignment: \.bottomTrailing\)/);
+  assert.match(small, /Picture\(path: hero\.icon\)\s*\.frame\(maxWidth: \.infinity, maxHeight: \.infinity\)/);
+  assert.match(small, /\} else \{\s*artwork\s*\}/, "signed-out readers have artwork only");
+  for (const [name, next] of [["LargeView", "MediumView"], ["MediumView", "SmallView"]]) {
+    assert.match(section(views, name, next), /HeaderView\(/, `${name} uses the shared header`);
+  }
+  assert.doesNotMatch(header, /Chevron\(|header\.chevron/);
+  assert.match(header, /Link\(destination: link\(header\.url\)\)/);
+  assert.match(header, /if let stamp = header\.stamp \{\s*VisitStamp\(/);
+  assert.match(header, /\.contentShape\(Rectangle\(\)\)\s*\.accessibilityElement\(children: \.combine\)/);
+  assert.match(row, /Chevron\(/, "row arrows are unaffected");
+});

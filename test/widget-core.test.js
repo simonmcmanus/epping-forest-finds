@@ -61,6 +61,8 @@ add("old", HALL, { state: atHall, fix: { timestamp: NOW - 125 * MINUTE } });
 add("noState", HALL, { state: null });
 add("notMember", HALL, { state: member({ filters: [...usual, "plaques"], walksMember: false, visits: { "id:hall": visit(3) } }) });
 add("notMemberAtTree", CAMP, { state: member({ walksMember: false }) });
+add("memberWithoutWallet", HALL, { state: member({ wallet: null, filters: [...usual, "plaques"] }) });
+add("memberWithoutLevelArt", HALL, { state: member({ wallet: { coins: 12, level: "Woodward", levelCoin: null }, filters: [...usual, "plaques"] }) });
 add("offNotMember", null, { authorisation: "denied", state: null });
 
 // Thresholds, one case each side.
@@ -220,9 +222,59 @@ const open = (p) => `eppingforestfinds://open${p}`;
 
 check("a member's coins and level show in every state; signed out, nothing", () => {
   for (const [name, m] of Object.entries(models)) {
-    if (m.signedIn) assert.deepEqual(m.wallet, { coins: 12, level: "Woodward", levelIcon: "icons/level-woodward.png" }, name);
-    else assert.equal(m.wallet ?? null, null, name);
+    if (name === "memberWithoutWallet" || !m.signedIn) assert.equal(m.wallet ?? null, null, name);
+    else if (name === "memberWithoutLevelArt") assert.deepEqual(m.wallet, { coins: 12, level: "Woodward" }, name);
+    else assert.deepEqual(m.wallet, { coins: 12, level: "Woodward", levelIcon: "icons/level-woodward.png" }, name);
   }
+});
+
+check("small: beta level coin is the main image; signed-out readers have the town badge", () => {
+  assert.deepEqual(models.checkedIn.small.hero, { icon: "icons/level-woodward.png", title: "Lopping Hall", caption: "You're at" });
+  assert.deepEqual(models.hallPrecise.small.hero, { icon: "icons/level-woodward.png", title: "Lopping Hall", caption: "You're at" });
+  assert.deepEqual(models.inTown.small.hero, { icon: "icons/level-woodward.png", title: "Loughton" });
+  assert.deepEqual(models.notMember.small.hero, { icon: "icons/town-loughton-badge.png", title: "Lopping Hall", caption: "You're at" });
+  assert.equal(models.notMember.wallet ?? null, null);
+  for (const name of ["memberWithoutWallet", "memberWithoutLevelArt"]) {
+    assert.deepEqual(models[name].small.hero, { icon: "icons/coin.png", title: "Lopping Hall", caption: "You're at" }, name);
+  }
+  assert.equal(models.memberWithoutWallet.wallet ?? null, null, "no invented zero balance");
+  assert.equal(models.memberWithoutLevelArt.wallet.coins, 12);
+  assert.equal(models.notMember.url, open("/nearby#place=id:hall"), "the widget still opens the check-in");
+});
+
+check("small: names the reader's physical location, not the route destination or next stop", () => {
+  assert.deepEqual(models.heading.small.hero, { icon: "icons/level-woodward.png", title: "Lopping Hall", caption: "You're at" });
+  assert.deepEqual(models.headingArrived.small.hero, { icon: "icons/level-woodward.png", title: "Loughton Camp", caption: "You're at" });
+  assert.equal(models.onWalk.small.hero.title, "Loughton");
+  assert.notEqual(models.onWalk.small.hero.title, models.onWalk.large.guide.name);
+  assert.equal(models.heading.url, open("/nearby#place=id:camp"));
+  assert.equal(models.onWalk.url, open("/walks/save-the-forest"));
+  assert.equal(models.heading.nextRefresh, NOW + 5 * MINUTE, "fresh location label expires while heading to another place");
+  assert.equal(models.headingOldFix.small.hero.title, "Last seen in Loughton");
+  assert.notEqual(models.headingArrivedRough.small.hero.caption, "You're at");
+  assert.equal(models.headingAway.small.hero.detail, "Away");
+});
+
+check("small: no fresh location claim when denied, approximate, stale or waiting", () => {
+  assert.equal(models.off.small.hero.detail, "Turn on in iPhone Settings");
+  assert.equal(models.offNotMember.small.hero.icon, "icons/tree.png");
+  assert.equal(models.noFix.small.hero.detail, "Waiting for your location");
+  assert.equal(models.approximate.small.hero.detail, "Precise Location is off");
+  assert.match(models.old.small.hero.title, /^Last seen in Loughton/);
+  assert.equal(models.hallStale.small.hero.caption, "Checked in");
+  for (const name of ["hallRough", "hallOutside", "hallStaleUnvisited", "hallFiltered", "old"]) {
+    assert.notEqual(models[name].small.hero.caption, "You're at", name);
+  }
+});
+
+check("guide footers have the update time, and the medium walk keeps its progress label", () => {
+  for (const name of ["heading", "onWalk"]) {
+    const m = models[name];
+    assert.equal(m.large.header.asOf, "Last updated 10:42", name);
+    assert.equal(m.medium.header.asOf, "Last updated 10:42", name);
+  }
+  assert.equal(models.onWalk.medium.guide.footerSuffix, "stop 2 of 3");
+  assert.equal(models.heading.medium.guide.footerSuffix ?? null, null);
 });
 
 check("the nearby list is headed Nearby; other lists are not", () => {
@@ -313,7 +365,7 @@ check("on a walk: the next stop big, progress, Continue the walk and what else i
   assert.equal(models.walkElsewhere.kind, "away");
 });
 
-check("a place picked in the app takes over every size, with the time of its distance", () => {
+check("a place picked in the app keeps its guidance and link, with the time of its distance", () => {
   const m = models.heading;
   assert.equal(m.kind, "headingTo");
   const { guide, rows, walk, card, badges } = m.large;
@@ -331,7 +383,7 @@ check("a place picked in the app takes over every size, with the time of its dis
   assert.deepEqual([m.small.caption, m.small.title, m.small.subtitle], ["Heading to · 10:42", "Loughton Camp", "1.5 km · 18 min"]);
   assert.deepEqual(m.lockScreen, { caption: "Heading to · as of 10:42", headline: "Loughton Camp", detail: "1.5 km · 18 min" });
   assert.equal(m.url, open("/nearby#place=id:camp"));
-  assert.equal(m.nextRefresh, NOW + 15 * MINUTE);
+  assert.equal(m.nextRefresh, NOW + 5 * MINUTE, "the small widget's arrived-at label must expire");
 });
 
 check("a picked place comes before a walk, wherever the reader is, until it is three hours old", () => {

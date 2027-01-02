@@ -240,15 +240,6 @@ test.describe("town sheet header", () => {
     await expect(page).toHaveScreenshot("town-sheet-header-light.png");
   });
 
-  test("snapshot: town sheet Nearby tab, Loughton", async ({ page }) => {
-    await page.emulateMedia({ colorScheme: "light" });
-    await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/places/loughton/nearby/");
-    await expect(page.locator(".town-tab.is-on")).toHaveText("Nearby");
-    await expect(page.locator("#inspectorBody .nearest-list:not(.nearby-skel-list) li").first()).toBeVisible();
-    await settleMapIconsAndDraw(page);
-    await expect(page).toHaveScreenshot("town-sheet-nearby-loughton.png");
-  });
 
   test("snapshot: town sheet header, dark, located reader, no distance", async ({ page, context }) => {
     await context.grantPermissions(["geolocation"]);
@@ -904,9 +895,13 @@ test.describe("the town About tab's royal box", () => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.clock.setFixedTime(FIXED_NOW);
       await open(page, "/places/loughton/");
-      await page.locator("#inspectorBody .town-about .list-cta-link[data-explore-forest]").scrollIntoViewIfNeeded();
+      const explore = page.locator("#inspectorBody .town-about .list-cta-link[data-explore-forest]");
+      // The town sheet may replace the About row on its final data render. Scroll the
+      // current container (as a reader does), not a node that can detach mid-action.
+      await expect(explore).toBeVisible();
       await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 1e6; });
       await settleMapIconsAndDraw(page);
+      await expect(explore).toBeInViewport();
       await expect(page).toHaveScreenshot(`town-about-explore-row-loughton-${scheme}.png`);
     });
   }
@@ -1080,9 +1075,10 @@ test.describe("town page tabs", () => {
       await page.locator("#nearbyToggle").click();
       await expect(page).toHaveURL(/\/nearby(\?.*)?$/);
       await expect(page.locator(TITLE), "the forest-wide screens carry the forest title").toHaveText("Epping Forest Finds");
-      // The forest-wide Nearby screen has the same Nearby | Places | Walks strip, with Nearby current and the forest-wide addresses.
-      await expect(page.locator("#inspectorBody .town-tabs [aria-current='page']")).toHaveText("Nearby");
-      await expect(page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Places" })).toHaveAttribute("href", "/places/");
+      // Global Nearby has its own active main navigation item, with no secondary strip.
+      await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
+      await expect(page.locator("#inspectorBody .town-tabs")).toHaveCount(0);
+      await expect(page.locator("#exploreToggle")).toHaveAttribute("href", "/places/");
     }
   });
 
@@ -1752,7 +1748,7 @@ test.describe("the places page (/places/)", () => {
   test("moving Nearby to Places to Walks keeps one Epping Forest Finds heading and never shows a Cancel button", async ({ page }) => {
     await open(page, "/nearby");
     await expect(page.locator(TITLE)).toHaveText("Epping Forest Finds");
-    await tabs(page).getByRole("link", { name: "Places" }).click();
+    await page.locator("#exploreToggle").click();
     await expect(page).toHaveURL(/\/places\/$/);
     await expect(page.locator("#inspectorBody .town-tab.is-on")).toHaveText("Places");
     await expect(page.locator(TITLE)).toHaveText("Epping Forest Finds");
@@ -1769,7 +1765,7 @@ test.describe("the places page (/places/)", () => {
     await expect(page.locator("#inspectorType")).toHaveText("Explore the forest and its history");
     await expect(page.locator("#inspectorBody")).not.toContainText("veteran trees");
     await expect(page.locator("#inspectorBody")).not.toContainText("free offline map");
-    await expect(page.locator("#inspectorBody .town-tab")).toHaveText(["Nearby", "Places", "Walks"]);
+    await expect(page.locator("#inspectorBody .town-tab")).toHaveText(["Places", "Walks"]);
     await expect(page.locator("#inspectorBody .town-tab.is-on")).toHaveText("Places");
     await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(0);
     expect(await page.locator("[data-forest-town]").count()).toBeGreaterThan(3);

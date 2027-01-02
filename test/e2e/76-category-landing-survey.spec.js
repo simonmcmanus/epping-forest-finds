@@ -426,6 +426,7 @@ test.describe("A survey never tilts", () => {
       await skipOnboarding(page);
       await mockCowApi(page);
       await page.addInitScript(() => {
+        localStorage.setItem("ff-3d-off-v1", "0"); // prove survey stays flat even in Always
         window.__maxTilt = 0;
         const tick = () => {
           try { if (typeof tiltRotateXDeg === "function") window.__maxTilt = Math.max(window.__maxTilt, tiltRotateXDeg(), state.renderedTiltRotateXDeg || 0); } catch {}

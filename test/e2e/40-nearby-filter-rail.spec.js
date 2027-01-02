@@ -450,7 +450,7 @@ test("narrow phones keep every navigation label inside its tab", async ({ page, 
   test.skip(!isMobile, "the narrow-phone layout is mobile-only");
   await setup(page, "/nearby");
   await page.setViewportSize({ width: 280, height: 844 });
-  await expect.poll(() => page.locator(".inspector-actions > a").count()).toBe(4);
+  await expect.poll(() => page.locator(".inspector-actions > a").count()).toBe(5);
   const tabLayout = () => page.locator(".inspector-actions > a").evaluateAll((tabs) => tabs.map((tab) => {
     const tabBox = tab.getBoundingClientRect();
     const label = tab.querySelector(".nav-label").getBoundingClientRect();
@@ -463,7 +463,7 @@ test("narrow phones keep every navigation label inside its tab", async ({ page, 
   const before = await tabLayout();
   expect(before.every((tab) => tab.fits)).toBe(true);
 
-  // Enabling Back from a real nearby result must not resize or shift the four tabs.
+  // Enabling Back from a real nearby result must not resize or shift the five tabs.
   await page.locator(".nearest-item").first().click();
   await expect(page.locator(".nav-back")).toBeEnabled();
   const after = await tabLayout();

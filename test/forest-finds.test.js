@@ -562,6 +562,9 @@ globalThis.__forestFindsTest = {
   ensureSearchIndex,
   searchMapFeatures,
   searchResultsHtml,
+  refreshExactTagSearchOnFix,
+  searchTagSelectionNeedsChoice,
+  nativeTreeTags,
   searchMissingHtml,
   searchScreenHtml,
   searchResultName,
@@ -1268,6 +1271,8 @@ globalThis.__forestFindsTest = {
   communityMarkLocation,
   communityFindAddedTree,
   communityKnownTreeForTag,
+  communityKnownTreesForTag,
+  communityTagKnownText,
   communityTagUnusable,
   COMMUNITY_MOVED_COPY,
   communityHighValueKind,
@@ -1636,7 +1641,9 @@ async function runRegisteredTests() {
   console.log(`# ${passed} passed${skipped ? `, ${skipped} filtered out` : ""}`);
 }
 
-const app = loadAppForTests();
+// This long-running map-geometry fixture exercises the explicit Always view; fresh Auto
+// preference behavior is covered by a separate fresh-storage controller and browser journey.
+const app = loadAppForTests({ localStorage: { "ff-3d-off-v1": "0" } });
 
 // Map markers: one clustering pass across every category. Items carry their screen position
 // directly as `point` here, with an identity projection, so each case controls the exact layout.
@@ -4179,6 +4186,40 @@ test("drawLandmarkIcon runs every image-icon category branch without a stale ref
   for (const place of places) {
     assert.doesNotThrow(() => app.drawLandmarkIcon(ctx, place, 0, 0, 30),
       `drawLandmarkIcon must not throw for category "${place.category}"`);
+  }
+});
+
+test("a real painted pub and church use category pointers in selected, singleton and cluster reveal paths, retaining their panel painting", () => {
+  const { places } = JSON.parse(fs.readFileSync(path.join(__dirname, "../data/boot-places.json"), "utf8"));
+  for (const [slug, icon, painting] of [["the-plume-of-feathers", "beer", "pub-plume-of-feathers.webp"], ["st-john-the-baptist-ig10", "church", "church-loughton.webp"]]) {
+    const actual = places.find((place) => place.findSlug === slug);
+    assert.ok(actual, slug);
+    const rig = arrivalRig();
+    const place = { ...actual, ...makePoint(app, actual.latitude, actual.longitude) };
+    const ctx = new Proxy({}, { get: () => () => {}, set: () => true });
+    const drawn = [], individualRequested = [];
+    const realPin = app.swapGlobalFunction("drawPngMapIcon", (_ctx, src) => { drawn.push(src); return true; });
+    const originalImage = app.swapGlobalFunction("getMapImage", (src) => { individualRequested.push(src); return { complete: true, naturalWidth: 192, naturalHeight: 192 }; });
+    try {
+      app.drawLandmarkIcon(ctx, place, 100, 100, 40);
+      assert.deepEqual(drawn, [app.iconPath(icon)], "singleton or shrinking member pin uses category, not painting");
+      assert.equal(app.markerItemIconSrc("landmark", place), app.iconPath(icon), "cluster and spread use same category");
+      drawn.length = 0;
+      rig.walker(actual.latitude + 0.001, actual.longitude, 5);
+      rig.select("landmark", place);
+      drawn.length = 0;
+      app.drawSelectedOverlay(ctx, () => ({ x: 100, y: 100 }));
+      assert.deepEqual(drawn, [app.iconPath(icon)], "selected pointer uses same category");
+      assert.equal(individualRequested.some((src) => src.includes("data/icons/places/")), false, "canvas never asks for individual pointer art even when it would already be loaded");
+      const tile = app.nearestEntryTileHtml({ type: "landmark", kind: icon === "beer" ? "pubs" : "churches", item: place, metres: 100 }, { cues: false });
+      assertShowsImage(tile, app.iconPath(icon), "Nearby uses the same category graphic as the pointer");
+      assert.ok(!tile.includes(painting), "Nearby never asks for the detail painting");
+      assertShowsImage(app.landmarkEmoji(place), painting, "panel keeps the individual place painting");
+    } finally {
+      app.swapGlobalFunction("drawPngMapIcon", realPin);
+      app.swapGlobalFunction("getMapImage", originalImage);
+      rig.restore();
+    }
   }
 });
 
@@ -10007,7 +10048,20 @@ test("a multi-word query no single field answers still matches when every word i
   assert.equal(app.searchEntryRank(entry, "oak 9999", ["oak", "9999"]), null);
 });
 
-test("the tree with the tag that was typed is found first, before a nearer one that only has that number in the register", () => {
+test("physical tag matching works in Search's sandboxed renderer without the app normalization script", () => {
+  const stage = vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../js/map-search.js"), "utf8"), stage);
+  assert.equal(typeof stage.stripLeadingZeros, "undefined", "the design-system stage deliberately omits normalize.js");
+  for (const [input, expected] of [
+    ["", ""], [undefined, ""], [null, ""], ["oak", ""], ["EF 1234", ""], ["0", ""], ["0000", ""],
+    [" #0009 ", "9"], ["00015597", "15597"], [15597, "15597"], ["00100", "100"], ["12 34", ""],
+    ["12-34", ""], ["#09000", "9000"], ["0 9", ""],
+  ]) {
+    assert.equal(stage.searchPhysicalTagKey(input), expected, String(input));
+  }
+});
+
+test("a physical tag lookup lists exact tagged records only, otherwise a nearer record-number match still works", () => {
   resetSearchData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   addSearchFixtures(app);
@@ -10018,14 +10072,159 @@ test("the tree with the tag that was typed is found first, before a nearer one t
   );
   const found = (query) => app.searchMapFeatures(query).map(({ item }) => item.id).join(" ");
 
-  assert.equal(found("6664"), "oak-tagged beech-near holly-near");
-  assert.equal(found("06664"), "oak-tagged beech-near holly-near", "as it is printed on the tag");
-  assert.match(app.searchResultsHtml("6664"), /English Oak[\s\S]*Beech[\s\S]*Holly/);
+  assert.equal(found("6664"), "oak-tagged");
+  assert.equal(found("06664"), "oak-tagged", "as it is printed on the tag");
+  assert.match(app.searchResultsHtml("6664"), /English Oak/);
+  assert.doesNotMatch(app.searchResultsHtml("6664"), /Beech|Holly/, "unrelated register-number matches are not tag matches");
 
   // With no tree of that tag the nearest comes first, as ever, whichever of their numbers it is, and so do trees of one kind.
   app.state.trees = app.state.trees.filter(({ id }) => id !== "oak-tagged");
   assert.equal(found("6664"), "beech-near holly-near");
   assert.equal(found("english oak"), "oak-near oak-far");
+});
+
+test("duplicate physical tags use real GPS, never the browse anchor, and keep distinct register keys", () => {
+  const a = loadAppForTests();
+  resetSearchData(a);
+  // Real #2159 has two records 6.83 km apart. The far register record arrives first.
+  const far = { id: "2159", tagNumber: "2159", recordNumber: 22859, commonName: "Common Beech",
+    ...makePoint(a, 51.6846509, 0.0650528) };
+  const near = { id: "2159", tagNumber: "2159", recordNumber: 19370, commonName: "Hornbeam",
+    ...makePoint(a, 51.6316917, 0.0148862) };
+  a.state.trees = [far, near];
+  a.state.userLocation = makePoint(a, near.latitude, near.longitude);
+  a.state.nearbyAnchor = makePoint(a, far.latitude, far.longitude);
+  const found = a.searchMapFeatures("#02159");
+  assert.deepEqual(Array.from(found, r => r.key), ["r19370", "r22859"]);
+  assert.equal(found[0].metres, 0, "standing at the Hornbeam, not the remote browse point");
+  assert.ok(found[1].metres > 6800);
+  assert.equal(a.findTreeByHashKey(found[0].key), near);
+  assert.equal(a.findTreeByHashKey(found[1].key), far);
+  const html = a.searchResultsHtml("2159", found);
+  assert.match(html, /2 tree records share this tag/);
+  assert.match(html, /Closest to your GPS estimate first/);
+  assert.match(html, /Hornbeam[\s\S]*Record 19370[\s\S]*Common Beech[\s\S]*Record 22859/);
+
+  // The latest raw fix wins during the You marker's glide. A real far-from-forest fix still sorts by distance.
+  a.state.rawUserLocation = {...makePoint(a, far.latitude, far.longitude), accuracy: 12};
+  a.state.locationGlide = { to: a.state.rawUserLocation };
+  a.state.farFromForest = true;
+  const returned = a.searchMapFeatures("2159");
+  assert.equal(returned[0].key, "r22859");
+  assert.equal(returned[0].metres, 0);
+});
+
+test("real Loughton #15597 shows the two physically tagged records, not untagged record 15597 or a stale viewport label", () => {
+  const a = loadAppForTests();
+  resetSearchData(a);
+  const oak = {id:"15597",tagNumber:"15597",recordNumber:24055,commonName:"English Oak",...makePoint(a,51.6501168,.0446525)};
+  const beech = {id:"15597",tagNumber:"15597",recordNumber:430,commonName:"Common Beech",...makePoint(a,51.6576215,.0543738)};
+  const untagged = {id:"0",tagNumber:"0",recordNumber:15597,commonName:"Hornbeam",...makePoint(a,51.6824256,.0628873)};
+  a.state.trees = [untagged,oak,beech];
+  a.state.userLocation = makePoint(a,beech.latitude,beech.longitude);
+  const matches = a.searchMapFeatures("15597");
+  assert.deepEqual(Array.from(matches,m=>m.key),["r430","r24055"]);
+  const html = a.searchResultsHtml("15597",matches);
+  assert.match(html,/2 tree records share this tag/);
+  assert.doesNotMatch(html,/Hornbeam|Off the map/);
+  a.state.trees = [untagged];
+  assert.equal(a.searchMapFeatures("15597")[0].key,"r15597","no physical match retains ordinary record-number search");
+});
+
+test("the real three English oaks sharing #15031 remain three independent records and ambiguous reports say so", () => {
+  const a = loadAppForTests();
+  resetSearchData(a);
+  const tree = (recordNumber, latitude, longitude) => ({
+    id: "15031", tagNumber: "15031", recordNumber, commonName: "English Oak", ...makePoint(a,latitude,longitude)
+  });
+  a.state.trees = [tree(25,51.6517334,.0459469),tree(24083,51.6501025,.0321308),tree(24082,51.6494944,.0325149)];
+  a.state.userLocation = {...makePoint(a,51.6494944,.0325149),accuracy:25};
+  a.state.searchQuery = "15031";
+  const matches = a.searchMapFeatures("15031");
+  assert.deepEqual(Array.from(matches,r=>r.key),["r24082","r24083","r25"]);
+  assert.match(a.searchResultsHtml("15031",matches),/3 tree records share this tag/);
+  assert.equal(a.searchTagSelectionNeedsChoice(), true);
+  const known = a.communityKnownTreesForTag("015031");
+  assert.equal(known.length,3);
+  assert.equal(a.communityKnownTreeForTag("15031"),undefined,"no arbitrary species/record from a reused number");
+  assert.match(a.communityTagKnownText("15031", known),/3 tree records.*Search/);
+  assert.doesNotMatch(a.communityTagKnownText("15031", known),/Open that tree/);
+});
+
+test("tag search without a real GPS fix has no fake distance, a stable record order, and no same-name cap", () => {
+  const a = loadAppForTests();
+  resetSearchData(a);
+  a.state.userLocation = {...makePoint(a, 51.66, 0.05), isDefault: true};
+  a.state.nearbyAnchor = makePoint(a, 51.65, 0.03);
+  a.state.trees = [105, 104, 102, 101, 103].map((recordNumber, i) => ({
+    id: "15031", tagNumber: "15031", recordNumber, commonName: "English Oak",
+    ...makePoint(a, 51.65 + i * .001, .03)
+  }));
+  let found = a.searchMapFeatures("15031");
+  assert.deepEqual(Array.from(found, r => r.key), ["r101", "r102", "r103", "r104", "r105"]);
+  assert.ok(found.every(r => r.metres === null && r.sharedTag));
+  const html = a.searchResultsHtml("15031", found);
+  assert.match(html, /5 tree records share this tag/);
+  assert.match(html, /Share your location to order them nearest first/);
+  assert.doesNotMatch(html, /from you/);
+  assert.equal(a.searchMapFeatures("english oak").length, 3, "ordinary same-name search remains capped");
+
+  // Same physical coordinate: GPS can't tell them apart; stable keys instead of arbitrary arrival order.
+  a.state.userLocation = {...makePoint(a, 51.65, .03), accuracy: 30};
+  a.state.trees = a.state.trees.map(t => ({...t, ...makePoint(a, 51.65, .03)}));
+  found = a.searchMapFeatures("15031");
+  assert.deepEqual(Array.from(found, r => r.key), ["r101", "r102", "r103", "r104", "r105"]);
+  assert.ok(found.every(r => r.metres === 0));
+});
+
+test("a single-digit physical tag finds every exact record, never the thousands of substring matches, and native shares it with Search", () => {
+  const a = loadAppForTests();
+  resetSearchData(a);
+  a.state.trees = [
+    { id: "9", tagNumber: "9", recordNumber: 24675, commonName: "Hornbeam", ...makePoint(a, 51.6407149, .0123501) },
+    { id: "9", tagNumber: "9", recordNumber: 24676, commonName: "Hornbeam", ...makePoint(a, 51.640704, .0123703) },
+    { id: "90", tagNumber: "90", recordNumber: 99, commonName: "Oak", ...makePoint(a, 51.64, .012) },
+    { id: "99", tagNumber: "99", recordNumber: 9, commonName: "Oak", ...makePoint(a, 51.64, .012) },
+  ];
+  a.state.userLocation = makePoint(a, 51.640704, .0123703);
+  for (const query of ["9", "#09", "0009"]) {
+    assert.deepEqual(Array.from(a.searchMapFeatures(query), r => r.key), ["r24676", "r24675"]);
+    assert.match(a.searchResultsHtml(query), /2 tree records share this tag/);
+  }
+  assert.equal(a.searchMapFeatures("90")[0].key, "r99", "the next keystroke is not narrowed to the one-digit exact-only matches");
+  const rows = a.nativeTreeTags().rows;
+  const shared = rows.find(row => row[0] === "9");
+  const unique = rows.find(row => row[0] === "90");
+  assert.equal(shared.length, 2, "a shared tag opens Search, no guessed record key");
+  assert.equal(unique[2], "r99", "a unique tag still opens its exact record");
+});
+
+test("a new GPS fix reorders the displayed repeated-tag results without a new query or a camera refit", () => {
+  const a = loadAppForTests();
+  resetSearchData(a);
+  const far = { id: "2159", tagNumber: "2159", recordNumber: 22859, commonName: "Common Beech",
+    ...makePoint(a, 51.6846509, .0650528) };
+  const near = { id: "2159", tagNumber: "2159", recordNumber: 19370, commonName: "Hornbeam",
+    ...makePoint(a, 51.6316917, .0148862) };
+  a.state.trees = [far, near];
+  a.state.userLocation = {...makePoint(a, far.latitude, far.longitude), isDefault: true};
+  a.state.searchQuery = "2159";
+  a.openSearchScreen();
+  a.renderSearchResults(null, { whole: true });
+  assert.match(a.documentStub.getElementById("mapSearchResults").innerHTML, /Share your location/);
+  const vp = {...a.state.viewport};
+  // No typing or GPS browse anchor change; the normal fix pipeline is what updates the open tag list.
+  a.applyLocationFix({coords:{latitude:far.latitude, longitude:far.longitude, accuracy:8}}, {preserveSelection:true});
+  let found = a.state.searchHighlightResults;
+  assert.equal(found[0].key, "r22859");
+  assert.equal(found[0].metres, 0);
+  a.applyLocationFix({coords:{latitude:near.latitude, longitude:near.longitude, accuracy:8}}, {preserveSelection:true});
+  found = a.state.searchHighlightResults;
+  assert.equal(found[0].key, "r19370");
+  assert.equal(found[0].metres, 0);
+  assert.match(a.documentStub.getElementById("mapSearchResults").innerHTML, /Hornbeam[\s\S]*Common Beech/);
+  assert.equal(a.state.searchQuery, "2159");
+  assert.deepEqual({...a.state.viewport}, vp, "GPS reorder doesn't reframe Search");
 });
 
 test("a dataset landing re-indexes only that dataset for Search, and leaves the rest as they were", () => {
@@ -16238,6 +16437,35 @@ test("a walk going off to one side keeps the destination's whole pin clear of th
   }
 });
 
+test("a held heading-up anchor releases before the destination pin uses its top clearance", () => {
+  const destination = selectTreeAheadForTilt(app);
+  const wasReady = app.state.routingGraphReady;
+  const wasGraph = app.state.routingGraph;
+  try {
+    // Match the 390px phone's open sheet and use a known straight-line route.
+    app.state.routingGraphReady = true;
+    app.state.routingGraph = null;
+    app.els.mapStage.clientWidth = 390;
+    app.els.mapStage.clientHeight = 326;
+    app.resizeCanvas();
+    const { rect, focus, scale } = fitSelectedHeadingUpViewport(app);
+    const dpr = app.pixelRatio();
+    const fittedTop = rect.y + app.selectedFitTopRoomPx(rect);
+    const pinAt = app.worldToScreen(destination.point).y;
+    // The fit reserves 50px of pin plus 8px of air, so using 3px of that air
+    // would leave 5px. It must not be kept by the smoothing deadband.
+    const held = pixels => focus.y + fittedTop - pixels * dpr - pinAt;
+    assert.equal(app.selectedWalkCutOffAt({ y: held(3) }, scale, rect), true, "a 5px top margin must release the hold");
+    assert.equal(app.selectedWalkCutOffAt({ y: held(1) }, scale, rect), false, "a 7px top margin can still hold");
+  } finally {
+    app.state.routingGraphReady = wasReady;
+    app.state.routingGraph = wasGraph;
+    app.els.mapStage.clientWidth = 1000;
+    app.els.mapStage.clientHeight = 800;
+    app.resizeCanvas();
+  }
+});
+
 test("the tilt-aware fit stops short of the horizon haze rather than framing the destination as a speck", () => {
   const destination = selectTreeAheadForTilt(app);
 
@@ -18138,6 +18366,7 @@ test("openInMapsHtml is an icon-only control with an accessible name", () => {
 
 test("nearbyWithinWalkHtml renders a Nearby-list-styled card carrying the exact coordinates it should browse, and is empty without coordinates or nearby locations", () => {
   const html = app.nearbyWithinWalkHtml(51.65, 0.05);
+  assertHasElement(html, 'button.nearest-item--everything img[src="data/icons/walking-detail.png"]', "the natural figure is reserved for this Everything card");
   assertHasElement(html, 'li > button.nearest-item[data-action="walk-radius"][data-lat="51.65"][data-lon="0.05"]');
   assertShowsText(html, `within ${app.state.walkingDistanceMinutes} min walk`, "copy names the reader's own walking radius, not a fixed 15");
   assertLacksElement(html, ".detail-map-link", "shares the Nearby list's own card styling, not the unrelated pill");

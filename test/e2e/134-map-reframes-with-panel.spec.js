@@ -33,7 +33,7 @@ async function open(page, path, { compass = false, pitch = 0, motion = "reduce",
   await page.addInitScript(({ flat: off }) => {
     localStorage.setItem("ff-track-v1", "0");
     localStorage.setItem("ff-motion-v1", "declined");
-    if (off) localStorage.setItem("ff-3d-off-v1", "1");
+    localStorage.setItem("ff-3d-off-v1", off ? "1" : "0"); // compare Off and explicit Always geometry
   }, { flat });
   if (compass) {
     await page.addInitScript(({ alpha, beta }) => {

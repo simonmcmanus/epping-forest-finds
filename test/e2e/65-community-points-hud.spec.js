@@ -19,7 +19,7 @@ const TREE_PATH = `/nearby#tree=${FIXTURE_TREE.hashKey}`;
 const VERIFY = "[data-action='community-report'][data-status='VERIFIED']";
 const CARD = "#inspectorBody .community-check";
 const PILL_COIN = "#navPoints .nav-points-coin-slot img.nav-points-coin";
-const TABS = ["nearbyToggle", "searchToggle", "reportToggle", "settingsToggle"];
+const TABS = ["nearbyToggle", "exploreToggle", "searchToggle", "reportToggle", "settingsToggle"];
 
 // A small face (head and shoulders on blue), 32px square: what the provider's picture URL answers with.
 const FACE = Buffer.from(
@@ -1620,13 +1620,13 @@ test.describe("Identity retry and the phone sheet", () => {
 test.describe("Without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("the bare /nearby page shows no points total and keeps its four tabs", { tag: "@desktop" }, async ({ page }, testInfo) => {
+  test("the bare /nearby page shows no points total and keeps its five tabs", { tag: "@desktop" }, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "the page's no-JavaScript behaviour is checked once, in the desktop project");
     await page.goto("/nearby");
     await expect(page.locator("#inspectorTitle")).toBeVisible();
     await expect(page.locator("#navPoints")).toBeHidden();
-    await expect(page.locator("nav.inspector-actions a")).toHaveCount(4);
-    for (const [id, name] of [["nearbyToggle", "Explore"], ["searchToggle", "Search"], ["reportToggle", "Community"], ["settingsToggle", "Settings"]]) {
+    await expect(page.locator("nav.inspector-actions a")).toHaveCount(5);
+    for (const [id, name] of [["nearbyToggle", "Nearby"], ["exploreToggle", "Explore"], ["searchToggle", "Search"], ["reportToggle", "Community"], ["settingsToggle", "Settings"]]) {
       await expect(page.locator(`#${id}`)).toBeVisible();
       await expect(page.locator(`#${id}`)).toHaveAccessibleName(name);
     }
@@ -1789,7 +1789,7 @@ test.describe("Nav snapshots", () => {
     await expect(page).toHaveScreenshot("nav-dark-back-available.png", { clip: await navClip(page) });
   });
 
-  test("snapshot: nav, identity pending (neutral)", async ({ page }) => {
+  test("nav identity pending: neutral until account resolves @desktop", async ({ page }) => {
     // A remembered signed-in account whose /api/auth/me never answers: the nav shows no face and no total.
     const server = await openApp(page, { account: SAM, me: SAM, points: 7, holdMe: true });
     await expect.poll(() => server.meRequests).toBeGreaterThan(0);
@@ -1798,17 +1798,23 @@ test.describe("Nav snapshots", () => {
     await expect(page.locator("#reportToggle svg.nav-icon")).toBeVisible();
     expect(server.pictureRequests).toEqual([]);
     await settle(page);
-    await expect(page).toHaveScreenshot("points-hud-identity-pending.png", { clip: await navClip(page) });
+    // Same visible neutral state as points-hud-zero.png; keep privacy assertions after settling too.
+    await expect(page.locator("#navPoints")).toBeHidden();
+    await expect(page.locator("#reportToggle img")).toHaveCount(0);
+    expect(server.pictureRequests).toEqual([]);
   });
 
-  test("snapshot: nav, picture failed so standard icon", async ({ page }) => {
+  test("nav picture failed: standard icon and points @desktop", async ({ page }) => {
     const server = await openApp(page, { account: SAM, me: SAM, points: 7, picture: "fail" });
     await expect.poll(() => server.pictureRequests.length).toBeGreaterThan(0);
     await expect(page.locator("#reportToggle img")).toHaveCount(0);
     await expect(page.locator("#reportToggle svg.nav-icon")).toBeVisible();
     await expectPoints(page, "7", "7 coins");
     await settle(page);
-    await expect(page).toHaveScreenshot("points-hud-picture-failed.png", { clip: await navClip(page) });
+    // Same settled visible state as points-hud-signed-out.png, but preserve fallback semantics.
+    await expect(page.locator("#reportToggle img")).toHaveCount(0);
+    await expect(page.locator("#reportToggle svg.nav-icon")).toBeVisible();
+    await expectPoints(page, "7", "7 coins");
   });
 
   test("snapshot: nav, Community off", async ({ page }) => {

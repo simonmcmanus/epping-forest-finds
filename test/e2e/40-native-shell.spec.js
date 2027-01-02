@@ -385,8 +385,9 @@ test.describe("the native app shell", () => {
     const felt = async () => (await calls(page)).haptics;
     await page.locator("#settingsToggle").click();
     await expect.poll(felt).toEqual(["impact:LIGHT"]);
-    // A switch is pressed by its label, which clicks the box as well: still one.
-    await page.getByText("3D view", { exact: true }).click();
+    // A segmented radio is pressed by its label, which clicks the input as well: still one.
+    await page.locator('label.settings-segment').filter({ hasText: /^Always$/ }).click();
+    await expect(page.locator('input[name="settingsMap3d"][value="always"]')).toBeChecked();
     await expect.poll(felt).toHaveLength(2);
     await page.locator(".settings-intro").click();
     await page.locator("#nearbyToggle").click();
@@ -428,15 +429,21 @@ test.describe("the native app shell", () => {
     await page.route("**/api/community/report", answer({ ok: true }));
     await gotoAndWaitForMap(page, "/nearby#tree=r17338");
     const tree = await page.evaluate(() => ({ latitude: state.selected.item.latitude, longitude: state.selected.item.longitude }));
+    const beforeArrival = (await calls(page)).haptics.length;
     await page.evaluate(({ latitude, longitude }) => window.__emitFix(latitude, longitude), tree);
     const verify = page.locator(`[data-action='community-report'][data-status='${status}']`);
     await expect(page.locator("#inspectorBody .community-check[data-tier='near']")).toBeAttached();
+    // The arrival tick is asynchronous in the native bridge. Let it finish
+    // before measuring either the unfold tap or the verification celebration.
+    await expect.poll(async () => (await calls(page)).haptics.slice(beforeArrival)).toContain("arrive");
     if (status === "VERIFIED_OFFSET") {
-      // Unfolding the other answers is an ordinary tap.
+      // Unfolding the other answers is an ordinary tap. Its generic light
+      // haptic is deferred to a timer: an earlier LIGHT is not this tap.
+      const beforeUnfold = (await calls(page)).haptics.length;
       await page.locator("#inspectorBody .community-check .community-or").click();
-      await expect.poll(async () => (await calls(page)).haptics).toContain("impact:LIGHT");
+      await expect.poll(async () => (await calls(page)).haptics.slice(beforeUnfold)).toEqual(["impact:LIGHT"]);
     }
-    // Arriving at the tree has its own tick.
+    // Arriving at the tree and unfolding have their own ticks.
     const before = (await calls(page)).haptics.length;
     const felt = async () => (await calls(page)).haptics.slice(before);
     await verify.click();

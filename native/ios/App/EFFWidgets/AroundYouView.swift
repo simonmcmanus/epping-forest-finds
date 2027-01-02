@@ -20,13 +20,14 @@ struct AroundYouView: View {
         if let model = entry.model {
             Group {
                 switch family {
-                case .systemSmall: SmallView(small: model.small, wallet: model.wallet)
-                case .systemMedium: MediumView(medium: model.medium)
+                case .systemSmall: SmallView(small: model.small, signedIn: model.signedIn, wallet: model.wallet)
+                case .systemMedium: MediumView(medium: model.medium, wallet: model.wallet)
                 case .accessoryRectangular: LockScreenView(lock: model.lockScreen)
                 default: LargeView(large: model.large, wallet: model.wallet)
                 }
             }
-            // Small and lock screen widgets have this one link; elsewhere it covers the space between links.
+            // The location or active journey remains the widget's default URL. The wallet's explicit
+            // Community Link is used where the system supports multiple widget interaction targets.
             .widgetURL(link(model.url))
         } else {
             VStack(spacing: Space.s1) {
@@ -90,7 +91,10 @@ struct LargeView: View {
     private func guided(_ guide: AroundYouModel.Guide, gap: CGFloat, rows: Int) -> some View {
         let near = Array(large.rows.prefix(rows))
         return VStack(spacing: gap) {
-            GuideView(guide: guide)
+            HStack(spacing: Space.s2) {
+                GuideView(guide: guide, timeInFooter: true)
+                if let wallet = wallet { WalletLevel(wallet: wallet, levelSize: 60, named: true) }
+            }
             if !near.isEmpty {
                 Hairline()
                 Text("ALSO NEAR")
@@ -100,6 +104,8 @@ struct LargeView: View {
                     .accessibilityAddTraits(.isHeader)
                 LineRows(rows: near, gap: gap)
             }
+            Spacer(minLength: 0)
+            WidgetFooter(updated: large.header.asOf, wallet: wallet)
         }
     }
 
@@ -107,18 +113,18 @@ struct LargeView: View {
     private func layout(gap: CGFloat, stops: Bool = false, rows: Int = 6, badges: Bool = true, extras: Bool, card: Bool) -> some View {
         VStack(spacing: gap) {
             // The wallet sits level with the town badges; without a badges row it goes at the end of the header.
-            let badgeWallet = badges && large.badges != nil
+            let badgeWallet = badges && extras && large.badges != nil
             // The filters icon sits on the list's heading when there is one to show, else at the end of the header.
             if large.listHeading == nil || large.rows.isEmpty || rows == 0 {
                 HStack(spacing: Space.s1) {
                     HeaderView(header: large.header, compact: large.compact)
-                    if let wallet = wallet, !badgeWallet { WalletLabel(wallet: wallet, levelSize: 36) }
+                    if let wallet = wallet, !badgeWallet { WalletLevel(wallet: wallet, levelSize: 60) }
                     FiltersLink(height: 44)
                 }
             } else {
                 HStack(spacing: Space.s1) {
                     HeaderView(header: large.header, compact: large.compact)
-                    if let wallet = wallet, !badgeWallet { WalletLabel(wallet: wallet, levelSize: 36) }
+                    if let wallet = wallet, !badgeWallet { WalletLevel(wallet: wallet, levelSize: 60) }
                 }
             }
             if large.cardFirst, card, let dashed = large.card { CardView(card: dashed) }
@@ -137,137 +143,171 @@ struct LargeView: View {
                 if let walk = large.walk { WalkCardView(walk: walk, showStops: stops) }
                 if badges, let towns = large.badges { BadgesView(badges: towns, wallet: wallet) }
             }
-            if let updated = large.header.asOf { UpdatedLine(text: updated) }
+            Spacer(minLength: 0)
+            WidgetFooter(updated: large.header.asOf, wallet: wallet)
         }
     }
 }
 
 struct MediumView: View {
     let medium: AroundYouModel.Medium
+    var wallet: AroundYouModel.Wallet? = nil
 
     var body: some View {
         Group {
             if let guide = medium.guide {
-                VStack(spacing: Space.s1) {
-                    GuideView(guide: guide, compact: true)
-                    if let row = medium.row {
-                        Hairline()
-                        LineRow(row: row)
-                    }
+                ViewThatFits(in: .vertical) {
+                    guided(guide, row: medium.row)
+                    guided(guide, row: nil)
                 }
             } else if let time = medium.time {
-                // The first of these that fits.
                 ViewThatFits(in: .vertical) {
                     list(time: time, rows: medium.rows.count)
                     list(time: time, rows: 2)
+                    list(time: time, rows: 1)
+                    list(time: time, rows: 0)
                 }
             } else {
-                VStack(spacing: Space.s2) {
-                    HStack(spacing: Space.s1) {
-                        HeaderView(header: medium.header, compact: true)
-                        FiltersLink(height: 44)
-                    }
-                    Spacer(minLength: 0)
-                    if let row = medium.row {
-                        Hairline()
-                        RowView(row: row)
-                    }
-                    if let updated = medium.header.asOf { UpdatedLine(text: updated) }
+                ViewThatFits(in: .vertical) {
+                    layout(row: medium.row)
+                    layout(row: nil)
                 }
             }
         }
         .padding(.horizontal, Space.s4)
-        .padding(.vertical, Space.s3)
+        .padding(.vertical, Space.s2)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    /// The town or arrival picture and name, with the time, then the rows.
+    /// The large widget's header: place and level on one line. Medium has less height, not
+    /// a separate full-height wallet column, so the Nearby list can use the whole width.
+    private func header(filters: Bool) -> some View {
+        HStack(spacing: Space.s1) {
+            HeaderView(header: medium.header, compact: true)
+            if let wallet = wallet { WalletLevel(wallet: wallet, levelSize: 48) }
+            if filters { FiltersLink(height: 32) }
+        }
+    }
+
+    private func guided(_ guide: AroundYouModel.Guide, row: AroundYouModel.Row?) -> some View {
+        VStack(spacing: Space.s1) {
+            HStack(spacing: Space.s2) {
+                GuideView(guide: guide, compact: true, timeInFooter: true)
+                if let wallet = wallet { WalletLevel(wallet: wallet, levelSize: 48, named: true) }
+            }
+            if let row = row {
+                Hairline()
+                Text("ALSO NEAR")
+                    .font(Fonts.small.weight(.semibold))
+                    .foregroundStyle(Theme.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+                LineRow(row: row)
+            }
+            Spacer(minLength: 0)
+            WidgetFooter(updated: medium.header.asOf, wallet: wallet)
+        }
+    }
+
+    private func layout(row: AroundYouModel.Row?) -> some View {
+        VStack(spacing: Space.s1) {
+            header(filters: true)
+            if let row = row {
+                Hairline()
+                RowView(row: row)
+            }
+            Spacer(minLength: 0)
+            WidgetFooter(updated: medium.header.asOf, wallet: wallet)
+        }
+    }
+
+    /// Match the large widget's header, full-width Nearby list and shared footer, fitting
+    /// fewer rows and a shorter filter control when the available height calls for it.
     private func list(time: String, rows: Int) -> some View {
         VStack(spacing: Space.s1) {
-            HStack(alignment: .firstTextBaseline, spacing: Space.s1) {
-                Link(destination: link(medium.header.url)) {
-                    HStack(alignment: .center, spacing: Space.s1) {
-                        if medium.label != nil {
-                            Picture(path: medium.header.icon).frame(width: 24, height: 24)
-                        }
-                        Text(medium.header.title)
-                            .font(Fonts.heading(16))
-                            .foregroundStyle(Theme.ink)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        Text("· \(time)").font(Fonts.small).foregroundStyle(Theme.muted).fixedSize()
-                        Spacer(minLength: 0)
-                        if let label = medium.label { Text(label).font(Fonts.small).foregroundStyle(Theme.muted).lineLimit(1) }
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-                FiltersLink()
+            header(filters: rows == 0 || medium.rows.isEmpty)
+            if rows > 0 && !medium.rows.isEmpty {
+                Hairline()
+                NearbyListHeading(title: "Nearby", filterHeight: 28)
+                LineRows(rows: Array(medium.rows.prefix(rows)), gap: Space.s1)
             }
-            Hairline()
-            LineRows(rows: Array(medium.rows.prefix(rows)), gap: Space.s1)
+            Spacer(minLength: 0)
+            WidgetFooter(updated: medium.header.asOf ?? "Last updated \(time)", wallet: wallet)
         }
     }
 }
 
 struct SmallView: View {
     let small: AroundYouModel.Small
+    let signedIn: Bool
     var wallet: AroundYouModel.Wallet? = nil
 
-    var body: some View {
-        Group {
-            if small.stamp != nil {
-                // Let the visit stamp lead, but keep the full place name on smaller phones or with larger text.
-                ViewThatFits {
-                    layout(pictureSize: 48, stampSize: 64)
-                    layout(pictureSize: 40, stampSize: 56)
-                    layout(pictureSize: 36, stampSize: 48)
-                }
-            } else {
-                layout(pictureSize: small.caption == nil ? 72 : small.caption == "You're at" ? 48 : 36, stampSize: 64)
-            }
-        }
-        .padding(Space.s4)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .accessibilityElement(children: .combine)
+    // A cached entry from an older build has no new presentation, so still provide its safe
+    // location label and never show a level to a signed-out reader.
+    private var hero: AroundYouModel.Small.Hero {
+        small.hero ?? .init(icon: signedIn ? wallet?.levelIcon ?? "icons/coin.png" : (small.icon.hasPrefix("icons/town-") ? small.icon : "icons/tree.png"),
+                            title: small.title, caption: small.caption, detail: small.subtitle)
     }
 
-    private func layout(pictureSize: CGFloat, stampSize: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: Space.s1) {
-                Picture(path: small.icon)
-                    .frame(width: pictureSize, height: pictureSize, alignment: .topLeading)
-                Spacer(minLength: 0)
-                // A visit stamp or coin chip takes this corner; the wallet is shown where neither is (the width is 138 pt).
-                if let stamp = small.stamp {
-                    VisitStamp(stamp: stamp, diameter: stampSize)
-                } else if small.coin {
-                    CoinChip()
-                } else if let wallet = wallet {
-                    WalletLabel(wallet: wallet, levelSize: 48, stacked: true, withCount: false)
+    var body: some View {
+        VStack(spacing: Space.s1) {
+            if signedIn {
+                Link(destination: link(AroundYou.url("/community"))) {
+                    artwork
+                        .overlay(alignment: .topTrailing) {
+                            if let wallet = wallet {
+                                VStack(spacing: 1) {
+                                    Text("\(wallet.coins)")
+                                        .font(Fonts.strong)
+                                        .foregroundStyle(Theme.forestInk)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.75)
+                                    Picture(path: "icons/coin.png")
+                                        .frame(width: 14, height: 14)
+                                        .accessibilityHidden(true)
+                                }
+                                .padding(.horizontal, Space.s2)
+                                .padding(.vertical, 2)
+                                .background(Theme.panel, in: Capsule())
+                            }
+                        }
+                }
+                .accessibilityLabel(wallet.map {
+                    "\($0.level), \($0.coins) \($0.coins == 1 ? "coin" : "coins")"
+                } ?? "Coins")
+            } else {
+                artwork
+            }
+            VStack(spacing: 0) {
+                if let caption = hero.caption {
+                    Text(caption).font(Fonts.small).foregroundStyle(Theme.muted)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
+                Text(hero.title)
+                    .font(Fonts.heading(15, relativeTo: .subheadline))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.75)
+                if let detail = hero.detail {
+                    Text(detail).font(Fonts.small).foregroundStyle(Theme.muted)
+                        .lineLimit(2).minimumScaleFactor(0.75)
                 }
             }
-            Spacer(minLength: Space.s1)
-            if let caption = small.caption {
-                Text(caption).font(Fonts.small).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            Text(small.title)
-                .font(Fonts.heading(15, relativeTo: .subheadline))
-                .foregroundStyle(Theme.ink)
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
-            if let subtitle = small.subtitle {
-                HStack(spacing: Space.s1) {
-                    Text(subtitle)
-                        .font(Fonts.small)
-                        .foregroundStyle(Theme.muted)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.8)
-                    if small.walker { Walker() }
-                }
-            }
-            if let wallet = wallet { WalletCount(wallet: wallet) }
+            .fixedSize(horizontal: false, vertical: true)
+            .layoutPriority(1)
+            .multilineTextAlignment(.center)
+            .accessibilityElement(children: .combine)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.horizontal, Space.s3)
+        .padding(.vertical, Space.s2)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// The artwork uses all space that remains after the location text, rather than a fixed
+    /// little corner. On smaller widgets or with larger text it gives way to that text.
+    private var artwork: some View {
+        Picture(path: hero.icon)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

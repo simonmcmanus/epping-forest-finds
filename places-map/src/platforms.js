@@ -9,7 +9,7 @@ import { CAR, YAW } from './constants.js';
 import { LOCALS, MARKS } from './monuments.js';
 import { xy } from './util.js';
 import { THEYDON_PLATFORM_CENTRE } from './station-footbridges.js';
-import STATION_SITES from '../data/station-sites.json';
+import STATION_SITES from '../data/station-sites.json' with { type: 'json' };
 
 /* how wide a line is drawn with a town in view (stature.js `line`), and so how long a platform is there: it narrows in proportion
    from nearer, and along the line too */

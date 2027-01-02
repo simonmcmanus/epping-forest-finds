@@ -6,7 +6,7 @@
 const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
 const path = require("node:path");
-const { goNearbyOpen, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, holdBootReadsOpen, dragMapFrom } = require("./helpers");
+const { goNearbyOpen, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForNearbyListStable, settleMapIconsAndDraw, settleCamera, holdBootReadsOpen, dragMapFrom } = require("./helpers");
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 
 async function panMap(page, dx, dy) {
@@ -249,11 +249,20 @@ test.describe("walks beta guard", () => {
     await test.step("the Walks list re-renders after a back-forward cache restore", async () => {
       // Simulates the bfcache restore (a stale empty Nearby state on /walks); it is not real Safari.
       await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
-      await page.evaluate(() => {
+      // A scheduled background redraw can restore the cards between two Playwright calls.
+      // Install and verify the stale DOM and dispatch the real restore event in one browser
+      // task, checking its synchronous render before another task can do the work for it.
+      const restored = await page.evaluate(() => {
         els.inspectorBody.innerHTML = '<p class="empty">No nearby places found.</p>';
+        const stale = els.inspectorBody.querySelector("p.empty");
+        const staleVisible = stale?.textContent === "No nearby places found." && stale.getClientRects().length > 0;
+        window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+        return { staleVisible, cards: els.inspectorBody.querySelectorAll(".walk-card").length,
+          staleGone: !els.inspectorBody.textContent.includes("No nearby places found.") };
       });
-      await expect(page.getByText("No nearby places found.")).toBeVisible();
-      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+      expect(restored.staleVisible, "the stale Nearby paragraph was visible just before pageshow").toBe(true);
+      expect(restored.cards, "the actual restore event synchronously re-renders walk cards").toBeGreaterThan(0);
+      expect(restored.staleGone).toBe(true);
       await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
       await expect(page.getByText("No nearby places found.")).toHaveCount(0);
     });
@@ -275,7 +284,7 @@ test.describe("walks beta guard", () => {
       await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
       await expect(page.getByRole("navigation", { name: "Filter nearby places" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: /^(Hide|Show) categories/ })).toHaveCount(0);
-      await page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Nearby" }).click();
+      await page.locator("#nearbyToggle").click();
       await expect(page).toHaveURL(/\/nearby/);
       await expect(page.getByRole("navigation", { name: "Filter nearby places" })).toBeVisible();
       await expect(page.getByRole("button", { name: /^(Hide|Show) categories/ })).toBeVisible();
@@ -1337,7 +1346,10 @@ test.describe("the walks lists keep their pictures while the reader's location u
     test(`${urlPath}: a walk card's badge picture is the same node after a new location fix`, async ({ page, context }) => {
       await open(page, urlPath, { beta: true });
       await page.waitForFunction(() => loadedWalks() && document.querySelector("#inspectorBody .walk-card .walk-card-icon img"));
-      await waitForUiToSettle(page);
+      // Checkpoint coins and late map data legitimately change the initial cards; wait for that handover
+      // before measuring whether a location fix alone replaces an otherwise unchanged badge.
+      await page.evaluate(() => ensureWalkCheckpointsLoaded());
+      await waitForNearbyListStable(page);
       await page.evaluate(() => { window.__badge = document.querySelector("#inspectorBody .walk-card .walk-card-icon img"); });
       for (const dLat of [0.0007, 0.0014]) {
         await context.setGeolocation({ latitude: 51.6415 + dLat, longitude: 0.0780, accuracy: 10 });

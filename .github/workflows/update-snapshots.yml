@@ -17,30 +17,63 @@ on:
         default: main
 
 concurrency:
-  group: snapshot-baselines-${{ github.event_name == 'workflow_dispatch' && github.event.inputs.branch || 'main' }}
-  # Every completed main push must reconcile baselines after the push.
-  cancel-in-progress: false
+  # Only automatic main pushes supersede an in-progress automatic render. A newer source push
+  # makes that render unpublishable anyway (the writer below rejects stale visual inputs).
+  # Manual dispatches retain per-target serial concurrency in a distinct namespace, so an
+  # automatic push cannot cancel a running manual refresh, or vice versa. The strict pinned
+  # source check and compare-and-swap push still reject races between automatic/manual writers.
+  group: snapshot-baselines-${{ github.event_name == 'push' && 'automatic-main' || format('manual-{0}', github.event.inputs.branch || 'main') }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 # Main's cache-version workflow already establishes the repository's approved direct-push path:
 # the dedicated GitHub App is on main's ruleset bypass list. The privileged token is created only
-# after tests have finished and only for a main push, in a job that runs no repository code: it
-# only copies the PNGs the render jobs uploaded. Checkout and manual branch runs never see it.
+# after tests have finished and only for a main target, in a job that runs no repository code:
+# it validates render manifests and copies PNGs. Render and non-main manual runs never see it.
 #
 # On main this is also the only run of the "snapshot: ..." tests (ci.yml's visual jobs skip main
 # pushes), so it fails when one of them fails for any reason other than a changed screenshot.
 
 jobs:
+  resolve:
+    name: Pin snapshot render source
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name != 'push' ||
+      github.event.head_commit.message != 'chore: update CI snapshot baselines'
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.source.outputs.sha }}
+      tree: ${{ steps.source.outputs.tree }}
+      branch: ${{ steps.source.outputs.branch }}
+    steps:
+      # Resolve once when this concurrency group actually starts, so a queued run sees the
+      # preceding baseline commit. Never resolve a floating ref separately in eight shards.
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.branch || 'main' }}
+          sparse-checkout: .github
+          persist-credentials: false
+      - name: Record pinned revision
+        id: source
+        env:
+          SOURCE_BRANCH: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.branch || 'main' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git check-ref-format --branch "$SOURCE_BRANCH" >/dev/null
+          echo "branch=$SOURCE_BRANCH" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+
   render:
+    needs: resolve
     # Sharded like ci.yml's visual-snapshots job, and with one worker as there, which is where the
     # reasons are. As one job it took longer than the usual gap between merges, and was often
     # cancelled.
     name: Render ${{ matrix.project }} baselines (shard ${{ matrix.shard }} of 4)
     runs-on: ubuntu-latest
-    # A direct baseline commit changes more files than GitHub's path filter reads, so the filter
-    # above cannot be relied on to skip it.
-    if: >-
-      github.event_name != 'push' ||
-      github.event.head_commit.message != 'chore: update CI snapshot baselines'
+    # Direct baseline commits are skipped by resolve even if the path filter misses them.
     # Pinned to the same image/tag as ci.yml's e2e and visual-snapshots jobs -- see the
     # comment there. Bump both together with @playwright/test in package.json.
     container:
@@ -55,10 +88,21 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          # The branch as it is now, not the pushed commit: a run that waited behind another must
-          # compare against the baselines that one has just committed.
-          ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.branch || 'main' }}
+          ref: ${{ needs.resolve.outputs.sha }}
           persist-credentials: false
+      - name: Verify pinned checkout
+        env:
+          PINNED_SHA: ${{ needs.resolve.outputs.sha }}
+          PINNED_TREE: ${{ needs.resolve.outputs.tree }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The container may have a different owner from the checkout action.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          if [ "$(git rev-parse HEAD)" != "$PINNED_SHA" ] || [ "$(git rev-parse 'HEAD^{tree}')" != "$PINNED_TREE" ]; then
+            echo "::error title=Wrong snapshot checkout::Render checkout does not match pinned revision and tree" >&2
+            exit 1
+          fi
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -92,13 +136,45 @@ jobs:
       # and each PR then showed (and re-ran) hundreds of differences it had not made.
       - name: Collect the rewritten baselines
         if: ${{ !cancelled() }}
+        env:
+          PINNED_SHA: ${{ needs.resolve.outputs.sha }}
+          PINNED_TREE: ${{ needs.resolve.outputs.tree }}
+          PROJECT: ${{ matrix.project }}
+          SHARD: ${{ matrix.shard }}
         shell: bash
         run: |
+          set -euo pipefail
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          mkdir -p new-baselines
-          git ls-files -z --modified --others --exclude-standard -- test/e2e/__screenshots__ \
-            | xargs -0 -r cp -t new-baselines
-          echo "$(ls new-baselines | wc -l) baselines changed"
+          node <<'JS'
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const assert = require("node:assert/strict");
+          const {createHash} = require("node:crypto");
+          const {execFileSync} = require("node:child_process");
+          const git = (...args) => execFileSync("git", args, {encoding: "utf8"}).trim();
+          const source = git("rev-parse", "HEAD"), tree = git("rev-parse", "HEAD^{tree}");
+          assert.equal(source, process.env.PINNED_SHA);
+          assert.equal(tree, process.env.PINNED_TREE);
+          const dir = "test/e2e/__screenshots__";
+          const changed = execFileSync("git", ["ls-files", "-z", "--modified", "--others", "--exclude-standard", "--", dir], {encoding: "utf8"}).split("\0").filter(Boolean);
+          const target = "new-baselines";
+          const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+          fs.mkdirSync(target);
+          const files = [...new Set(changed)].sort().map(file => {
+            const name = path.basename(file);
+            assert.equal(file, path.posix.join(dir, name), "expected flat snapshot path");
+            assert.match(name, /^[^/\\\x00-\x1f]+\.png$/);
+            assert.ok(fs.lstatSync(file).isFile(), "expected regular PNG file");
+            const bytes = fs.readFileSync(file);
+            assert.ok(bytes.subarray(0, 8).equals(pngSignature), "invalid PNG " + name);
+            fs.writeFileSync(path.join(target, name), bytes);
+            return {name, sha256: createHash("sha256").update(bytes).digest("hex")};
+          });
+          fs.writeFileSync(path.join(target, "manifest.json"), JSON.stringify({
+            version: 1, source, tree, project: process.env.PROJECT, shard: Number(process.env.SHARD), files
+          }));
+          console.log(files.length + " baselines changed");
+          JS
       - name: Upload the rewritten baselines
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -107,48 +183,114 @@ jobs:
           # In the workspace: `runner.temp` is not the same path inside and outside a container.
           path: new-baselines/
           overwrite: true
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 3
 
   update:
     name: Commit snapshot baselines
-    needs: render
-    if: ${{ !cancelled() && needs.render.result != 'skipped' }}
+    needs: [resolve, render]
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.render.result != 'skipped' }}
     runs-on: ubuntu-latest
     env:
-      SOURCE_BRANCH: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.branch || 'main' }}
+      SOURCE_BRANCH: ${{ needs.resolve.outputs.branch }}
+      PINNED_SHA: ${{ needs.resolve.outputs.sha }}
+      PINNED_TREE: ${{ needs.resolve.outputs.tree }}
     permissions:
       contents: write
     steps:
-      - name: Resolve output branch
-        id: branches
-        env:
-          SOURCE_BRANCH: ${{ env.SOURCE_BRANCH }}
-        run: |
-          echo "target_branch=$SOURCE_BRANCH" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.SOURCE_BRANCH }}
+          ref: ${{ needs.resolve.outputs.sha }}
           # The final push supplies its own short-lived auth header.
           persist-credentials: false
+      - name: Verify target still matches the render
+        id: target
+        env:
+          READ_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git check-ref-format --branch "$SOURCE_BRANCH" >/dev/null
+          test "$(git rev-parse HEAD)" = "$PINNED_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$PINNED_TREE"
+          auth_header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$READ_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=$auth_header" fetch --no-tags --depth=2 origin "refs/heads/$SOURCE_BRANCH"
+          target=$(git rev-parse FETCH_HEAD)
+          # The cache-version bot's two marker files are explicitly not visual inputs (paths-ignore
+          # above). Allow a fast-forward with only those marker changes, never another source or
+          # baseline edit. With a shallow checkout, an unproven ancestor stays stale.
+          if ! git merge-base --is-ancestor "$PINNED_SHA" "$target" ||
+             ! git diff --no-renames --no-ext-diff --no-textconv --quiet "$PINNED_SHA" "$target" -- . ':(exclude)js/app-cache-version.js' ':(exclude)js/data-cache-version.js'; then
+            echo "::error title=Stale snapshot render::Branch advanced beyond the pinned visual inputs. Refusing to publish; rerun for the latest branch." >&2
+            exit 1
+          fi
+          git checkout --detach "$target"
+          echo "sha=$target" >> "$GITHUB_OUTPUT"
       - name: Download the rewritten baselines
         uses: actions/download-artifact@v4
         with:
           pattern: baselines-*
-          merge-multiple: true
+          merge-multiple: false
           path: ${{ runner.temp }}/baselines
       - name: Copy the rewritten baselines into place
         env:
           BASELINES: ${{ runner.temp }}/baselines
+        shell: bash
         run: |
-          mkdir -p "$BASELINES"
-          # PNG files at the top level only: nothing else in an artifact can reach the commit.
-          find "$BASELINES" -maxdepth 1 -type f -name '*.png' -exec cp -t test/e2e/__screenshots__/ {} +
+          set -euo pipefail
+          node <<'JS'
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const assert = require("node:assert/strict");
+          const {createHash} = require("node:crypto");
+          const root = process.env.BASELINES, out = "test/e2e/__screenshots__";
+          const files = new Map(), expected = [];
+          const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+          for (const project of ["mobile", "desktop"]) for (let shard = 1; shard <= 4; shard++) {
+            const folder = "baselines-" + project + "-" + shard;
+            expected.push(folder);
+            const dir = path.join(root, folder);
+            assert.ok(fs.lstatSync(dir).isDirectory(), "missing or invalid shard " + folder);
+            const meta = path.join(dir, "manifest.json");
+            assert.ok(fs.lstatSync(meta).isFile(), "missing manifest " + folder);
+            const m = JSON.parse(fs.readFileSync(meta, "utf8"));
+            assert.equal(m.version, 1);
+            assert.equal(m.project, project);
+            assert.equal(m.shard, shard);
+            assert.equal(m.source, process.env.PINNED_SHA, "mismatched render revision " + folder);
+            assert.equal(m.tree, process.env.PINNED_TREE, "mismatched render tree " + folder);
+            assert.ok(Array.isArray(m.files), "invalid file list " + folder);
+            const names = new Set(["manifest.json"]);
+            for (const {name, sha256} of m.files) {
+              assert.equal(typeof name, "string");
+              assert.match(name, /^[^/\\\x00-\x1f]+\.png$/);
+              assert.ok(!names.has(name) && !files.has(name), "duplicate baseline " + name);
+              const file = path.join(dir, name);
+              assert.ok(fs.lstatSync(file).isFile(), "expected regular PNG file");
+              const bytes = fs.readFileSync(file);
+              assert.ok(bytes.subarray(0, 8).equals(pngSignature), "invalid PNG " + name);
+              assert.equal(createHash("sha256").update(bytes).digest("hex"), sha256, "checksum mismatch " + name);
+              names.add(name);
+              files.set(name, file);
+            }
+            assert.deepEqual(fs.readdirSync(dir).sort(), [...names].sort(), "unlisted or missing shard files");
+          }
+          assert.deepEqual(fs.readdirSync(root).sort(), expected.sort(), "unexpected or missing shard folders");
+          // Validate every shard and byte hash before copying anything into the writer's checkout.
+          // No artifact code or manifest content is executed; only validated flat PNGs are copied.
+          assert.ok(fs.lstatSync(out).isDirectory(), "expected real snapshot directory");
+          for (const name of files.keys()) {
+            const destination = fs.lstatSync(path.join(out, name), {throwIfNoEntry: false});
+            assert.ok(!destination || destination.isFile(), "unsafe snapshot destination " + name);
+          }
+          for (const [name, file] of files) fs.copyFileSync(file, path.join(out, name));
+          JS
       - name: Commit updated baselines
         id: commit
         env:
-          SOURCE_BRANCH: ${{ env.SOURCE_BRANCH }}
-          TARGET_BRANCH: ${{ steps.branches.outputs.target_branch }}
+          TARGET_SHA: ${{ steps.target.outputs.sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -156,12 +298,10 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git config user.name "Epping Cache Version Bot"
           git config user.email "cache-version-bot@users.noreply.github.com"
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           git add test/e2e/__screenshots__/
           echo "changed=false" >> "$GITHUB_OUTPUT"
           if ! git diff --staged --quiet; then
-            if [ "$TARGET_BRANCH" != "$SOURCE_BRANCH" ]; then
-              git switch --create "$TARGET_BRANCH"
-            fi
             git commit -m "chore: update CI snapshot baselines"
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
@@ -178,7 +318,7 @@ jobs:
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
           GITHUB_TOKEN: ${{ github.token }}
           SOURCE_BRANCH: ${{ env.SOURCE_BRANCH }}
-          TARGET_BRANCH: ${{ steps.branches.outputs.target_branch }}
+          TARGET_SHA: ${{ steps.target.outputs.sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -193,23 +333,12 @@ jobs:
           test -n "$push_token"
           auth_header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$push_token" | base64 -w0)"
 
-          # A tracked file changed by an earlier step would make `pull --rebase` refuse to run
-          # ("You have unstaged changes"); only the baselines are ever committed.
-          git restore .
-
-          # Main can move while Playwright is running. Rebase the screenshot-only commit onto the
-          # latest target and retry a few times so a concurrent merge does not lose the update.
-          for attempt in 1 2 3; do
-            if git -c "http.https://github.com/.extraheader=$auth_header" pull --rebase origin "$TARGET_BRANCH" \
-              && git -c "http.https://github.com/.extraheader=$auth_header" push origin "HEAD:$TARGET_BRANCH"; then
-              exit 0
-            fi
-            git rebase --abort || true
-            if [ "$attempt" -eq 3 ]; then
-              echo "Unable to push snapshot baselines after $attempt attempts." >&2
-              exit 1
-            fi
-          done
+          # Publish only a direct child of the validated target. The explicit lease is a CAS:
+          # it cannot overwrite a concurrent merge, even a ref rewind. Never rebase old images.
+          test "$(git show -s --format=%P HEAD)" = "$TARGET_SHA"
+          git diff --no-ext-diff --no-textconv --quiet "$TARGET_SHA" HEAD -- . ':(exclude)test/e2e/__screenshots__/**'
+          git -c "http.https://github.com/.extraheader=$auth_header" push \
+            --force-with-lease="refs/heads/$SOURCE_BRANCH:$TARGET_SHA" origin "HEAD:refs/heads/$SOURCE_BRANCH"
       - name: Fail if any test had a non-screenshot failure
         if: needs.render.result != 'success'
         run: |

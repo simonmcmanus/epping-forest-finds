@@ -19,6 +19,8 @@ const COMPASS_VIEWS = VIEWS.filter((v) => v.compass);
 async function openFacing(page, path, { pitch = 0, motion = "no-preference", compass = true, laysFlat = false } = {}) {
   await page.emulateMedia({ reducedMotion: /** @type {any} */ (motion) });
   await skipOnboarding(page);
+  // A geometry comparison of the previous tilted camera explicitly chooses Always.
+  await page.addInitScript(() => { if (localStorage.getItem("ff-3d-off-v1") === null) localStorage.setItem("ff-3d-off-v1", "0"); });
   if (compass) {
     await page.addInitScript(({ alpha, beta }) => {
       if (window.top !== window) return;
@@ -335,6 +337,7 @@ for (const { view, pitch, compass } of VIEWS) {
     await skipOnboarding(page);
     if (compass) {
       await page.addInitScript((beta) => {
+        localStorage.setItem("ff-3d-off-v1", "0");
         setInterval(() => window.dispatchEvent(Object.assign(new Event("deviceorientationabsolute"), { alpha: 230, beta, gamma: 0, absolute: true })), 60);
       }, pitch);
     } else {

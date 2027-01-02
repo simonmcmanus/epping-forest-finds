@@ -1334,7 +1334,7 @@ function navPulseTab(tab) {
 function setupNavHighlightPressFeedback() {
   const nav = document.querySelector(".inspector-actions");
   if (!nav) return;
-  const tabs = [els.nearbyToggle, els.searchToggle, els.reportToggle, els.settingsToggle].filter(Boolean);
+  const tabs = [els.nearbyToggle, els.exploreToggle, els.searchToggle, els.reportToggle, els.settingsToggle].filter(Boolean);
   tabs.forEach((tab) => {
     tab.addEventListener("pointerdown", (event) => {
       tab._navPointerType = event.pointerType;
@@ -1555,19 +1555,40 @@ function walkFromMyLocation() {
   const item = state.selected?.item;
   locateUser({ initial: false, preserveSelection: true, onFix: () => {
     if (!item || state.selected?.item !== item || tooFarToWalk()) return;
-    if (TREE_SELECTIONS.has(state.selected.type)) walkToTappedTree();
+    // If a real location tap was waiting for permission, now it can carry out that same intent.
+    // Direct links and restores keep the ordinary manual walking-chip behavior.
+    if (tappedPlaceWaitingForFix === state.selected) {
+      prepareTappedPlaceNavigation();
+      startWalking();
+    } else if (typeof TREE_SELECTIONS !== "undefined" && TREE_SELECTIONS.has(state.selected.type)) startWalking();
     else if (typeof placesMapSetOff === "function") placesMapSetOff();
   } });
 }
 
-// A tree is somewhere to walk to: one that the reader taps, on the map, in a list or in Search, is set off for at once, as
-// by its walking chip. Not from too far, nor with no location, as its page says. A tree's own address does not come this way.
-function walkToTappedTree() {
-  if (TREE_SELECTIONS.has(state.selected?.type) && canGuideToPlaces() && !tooFarToWalk()) startWalking();
+// A deliberate location tap sets off in the same history entry and before the panel/camera render.
+// Existing map/list/search handlers already frame the route and ask for compass access from the gesture;
+// do not start a second transition or ask for location just because someone opened a place.
+let tappedPlaceWaitingForFix = null;
+function prepareTappedPlaceNavigation() {
+  tappedPlaceWaitingForFix = null;
+  // Siri/Shortcuts and external nearest links reuse the selection handlers but already set off on
+  // the flat map. They must not inherit the UI tap's automatic 3D choice.
+  if (typeof placesMap3d === "object" && placesMap3d.settingOff) return false;
+  if (typeof PLACES_MAP_VISITS === "undefined" || !PLACES_MAP_VISITS.has(state.selected?.type) || !selectedCompassTarget()) return false;
+  if (!canGuideToPlaces() || tooFarToWalk()) {
+    if (!hasRealLocation()) tappedPlaceWaitingForFix = state.selected;
+    return false;
+  }
+  // On a new tap this is the selection's own entry, not an extra "Start walking" entry. A direct link or
+  // Back/Forward never enters this helper, and a restored entry never restarts 3D by itself.
+  if (!history.state?.ffTapDirections) writeHistoryEntry("replaceState", { ...history.state, ffWalk: true, ffTapDirections: true });
+  if (map3dPreferenceAlways() && typeof nav3dEnabled === "function" && nav3dEnabled() && nav3dDestination() && nav3dReachable()) nav3dStart({ automatic: true });
+  else if (typeof nav3dStop === "function") nav3dStop();
+  return true;
 }
 
-// The walking chip: to the place that is open. From the 3D look at it (js/places-map.js) the flat map takes over; on the flat
-// map the way is framed and followed again, as on opening.
+// The walking chip on a directly-shared static 3D place still sets off explicitly, and the
+// existing manual 3D navigation button offers an independent per-trip choice.
 function startWalking() {
   if (!selectedCompassTarget()) return;
   if (typeof placesMapSetOff === "function") placesMapSetOff();
@@ -1668,7 +1689,7 @@ function setupInspectorHandlers() {
     const internalLink = event.target.closest("a[href^='/']");
     if (!internalLink || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    navigateInApp(internalLink.getAttribute("href"));
+    navigateInApp(internalLink.getAttribute("href"), "forward", { selectionTap: true });
   });
 
   // Whether the panel was already minimised when this tap began. A tap on a place in a list selects it
@@ -1721,8 +1742,7 @@ function shakeInspectorSheet() {
 // a panel beside the map never folds. A section tab, the breadcrumb and Back are not Explore.
 function exploreTap() {
   const folds = isBottomSheetLayout();
-  // To Nearby the panel is folded before the one camera move there, so nothing is left to do here.
-  if (typeof placesMapExplores !== "function" || !placesMapExplores()) { goToNearby({ folds }); return; }
+  // Explore has one destination, with or without the 3D renderer.
   exploreForest({ folds });
   if (!folds) return;
   foldPanel();
@@ -1730,7 +1750,7 @@ function exploreTap() {
   if (!state.townChoosing) refitNearbyRingView({ open: false });
 }
 
-// The Explore tab with the 3D map: the forest, from every screen. On the forest it stays, with the map back to all of it
+// The Explore tab: the forest, from every screen. On the forest it stays, with the map back to all of it
 // and the list as a re-tap leaves it.
 function exploreForest({ folds = false } = {}) {
   // All of it, not the part of it that Back from a place would return to.
@@ -1759,8 +1779,17 @@ function unfoldPanel() {
   else setInspectorMinimized(false, { reframe: false });
 }
 
-// To Nearby: the Explore tab without the 3D map, and the panel's own Nearby tab.
+// To Nearby: the permanent primary Nearby destination, and the forest panel's own Nearby tab.
 function goToNearby({ folds = false } = {}) {
+  // Search or Settings opened over Explore may have their own URL while the forest picker is still
+  // underneath. Leave that picker as well as the screen, so the route opens the real Nearby list.
+  if (onTownsPage() || state.townChoosing) {
+    if (window.location.pathname !== NEARBY_PATH || window.location.hash || window.location.search) {
+      navigateInApp(NEARBY_PATH);
+      return;
+    }
+    dismissTownPicker({ refit: false, render: false, keepUrl: true });
+  }
   // Nearby is always /nearby: from a town (its page or a category of it) the button leaves the town, never returns to it.
   if (leaveTownForNearby({ folds })) return;
   // While Nearby is the screen, a tap is a refit that keeps what the reader set up, on any plain
@@ -1808,6 +1837,14 @@ function setupFilterPanelHandlers() {
   if (typeof installSectionTabSlide === "function") installSectionTabSlide(els.inspectorBody);
   if (els.nearbyToggle) {
     els.nearbyToggle.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      event.preventDefault();
+      goToNearby();
+    });
+  }
+  if (els.exploreToggle) {
+    els.exploreToggle.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
       event.preventDefault();
       exploreTap();
     });
@@ -2080,13 +2117,17 @@ function setupSearchAndNavHandlers() {
     if (event.key !== "Enter") return;
     const input = event.target.closest("#mapSearchInput");
     if (!input) return;
-    // Enter on a phone dismisses the keyboard and commits the first result, which is the
-    // one the list is already sorted to put under the user's thumb.
+    // Enter on a phone dismisses the keyboard and usually commits the first result.
+    // Repeated physical tag numbers need a deliberate choice of register record instead.
     event.preventDefault();
     input.blur();
     // The rows on screen may still be the last query's.
     finishPendingSearch();
     const first = els.inspectorBody.querySelector("[data-search-type][data-search-key]");
+    if (searchTagSelectionNeedsChoice()) {
+      first?.focus();
+      return;
+    }
     if (first) openSearchResult(first.dataset.searchType, first.dataset.searchKey);
   });
 
@@ -2120,7 +2161,7 @@ function setupSearchAndNavHandlers() {
     const crumb = event.target.closest && event.target.closest(".inspector-title-section .town-crumb-link");
     if (!crumb || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    navigateInApp(crumb.getAttribute("href"));
+    navigateInApp(crumb.getAttribute("href"), "forward", { selectionTap: true });
   });
 
   els.inspectorBody.addEventListener("click", (event) => {
@@ -2264,7 +2305,7 @@ function setupSearchAndNavHandlers() {
       && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
       if (internalLink.matches(".town-tab") && typeof placesMapTabHome === "function") placesMapTabHome();
-      navigateInApp(internalLink.getAttribute("href"));
+      navigateInApp(internalLink.getAttribute("href"), "forward", { selectionTap: true });
       return;
     }
     const button = event.target.closest("[data-overview-type][data-overview-key]");
@@ -4695,9 +4736,8 @@ function updateMapHoverState(screen) {
 // true before anyone drags it (the default footprint is set in CSS, not by setInspectorHeight).
 function syncInspectorDragHandleValue() {
   const handle = els.inspectorDragHandle;
-  const parent = els.inspector && els.inspector.offsetParent;
-  if (!handle || !parent) return;
-  if (!els.inspector.getBoundingClientRect().height || !parent.getBoundingClientRect().height) return;
+  if (!handle || !els.inspector) return;
+  if (!els.inspector.getBoundingClientRect().height || !inspectorHeightBasis()) return;
   if (els.inspector.classList.contains("minimized")) return;
   const percent = Math.max(INSPECTOR_MIN_PERCENT, Math.min(85, Math.round(inspectorHeightNow())));
   handle.setAttribute("aria-valuenow", String(percent));
@@ -4722,9 +4762,14 @@ function syncInspectorDragHandleRole({ valueLater = false } = {}) {
   if (valueLater) requestAnimationFrame(syncInspectorDragHandleValue);
   else syncInspectorDragHandleValue();
 }
-// The sheet's drawn height as a share of the map area, at its peek too.
+// The fixed bottom sheet is sized against the viewport, not the resizing map stage; its offsetParent
+// is null. Use that same height for reading its percentage, ARIA, and the existing drag delta.
+function inspectorHeightBasis() {
+  return isBottomSheetLayout() ? window.innerHeight : els.inspector.offsetParent?.getBoundingClientRect().height || 0;
+}
+// The sheet's drawn height as a share of its available area, at its peek too.
 function inspectorHeightNow() {
-  return (els.inspector.getBoundingClientRect().height / (els.inspector.offsetParent.getBoundingClientRect().height || 1)) * 100;
+  return (els.inspector.getBoundingClientRect().height / (inspectorHeightBasis() || 1)) * 100;
 }
 // The smallest height the sheet is dragged to; below which of them Places' sheet goes down to its peek when it is let go; and
 // how far a finger pulls that peek before it comes up, in pixels.

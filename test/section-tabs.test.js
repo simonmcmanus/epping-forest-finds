@@ -9,16 +9,17 @@ const escape = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;
 const hrefs = { places: "/places/", nearby: "/nearby", walks: "/walks" };
 const linksOf = (html) => [...html.matchAll(/<a [^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map((m) => [m[2], m[1]]);
 
-test("the forest tab strip reads Nearby, Places, Walks (Nearby first) and marks the current one", () => {
-  const html = sectionTabsMarkup({ current: "nearby", hrefs, label: "Epping Forest sections", escape });
-  assert.deepEqual(linksOf(html), [["Nearby", "/nearby"], ["Places", "/places/"], ["Walks", "/walks"]]);
+test("Explore reads Places and Walks and marks the current one", () => {
+  const html = sectionTabsMarkup({ current: "places", hrefs, label: "Epping Forest sections", escape });
+  assert.deepEqual(linksOf(html), [["Places", "/places/"], ["Walks", "/walks"]]);
   assert.equal((html.match(/aria-current="page"/g) || []).length, 1);
-  assert.match(html, /is-on" href="\/nearby" data-town-tab="nearby" aria-current="page">Nearby</);
+  assert.match(html, /is-on" href="\/places\/" data-town-tab="places" aria-current="page">Places</);
 });
 
-test("the shared tab strip leaves the Walks tab out when walks are off", () => {
+test("Explore with no beta Walks and global Nearby have no redundant strip", () => {
   const html = sectionTabsMarkup({ current: "places", hrefs, label: "x", walks: false, escape });
-  assert.deepEqual(linksOf(html).map(([label]) => label), ["Nearby", "Places"]);
+  assert.equal(html, "");
+  assert.equal(sectionTabsMarkup({ current: "nearby", hrefs, label: "x", walks: true, escape }), "");
 });
 
 test("a town page's strip reads About, Nearby, Walks, at the town's own addresses", () => {

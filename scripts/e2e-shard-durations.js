@@ -7,43 +7,42 @@
 // then run:
 //   node scripts/e2e-shard-durations.js logs/*.log
 // It reads the list reporter's lines ("✓  12 [mobile] › test/e2e/<file>:<line>:<col> › ... (3.4s)"),
-// averages each test location's duration over the logs it appears in (tests sharing a line are
-// summed within a log first), and rewrites the JSON sorted by key, rounded to 0.1 s. Refresh it when
+// takes the median first-attempt duration for each stable project/file/full-title identity
+// over the supplied recent green-run logs, and rewrites the JSON sorted by key, rounded to 0.1 s. Refresh it when
 // shards drift apart again; a stale file only unbalances shards, it never skips a test.
 
 const fs = require('node:fs');
 const path = require('node:path');
 
 const OUT = path.join(__dirname, 'e2e-shard-durations.json');
-const LINE = /[✓✘-]\s+\d+ \[(\w+)\] › test\/e2e\/([^:\s]+):(\d+):\d+ › .* \((\d+(?:\.\d+)?)(ms|s|m)\)\s*$/;
+const {timingKey} = require('./e2e-shard-plan.js');
+const LINE = /[✓✘]\s+\d+ \[(\w+)\] › test\/e2e\/([^:\s]+):(\d+):\d+ › (.+) \((\d+(?:\.\d+)?)(ms|s|m)\)\s*$/;
 
 function seconds(value, unit) {
   const v = Number(value);
   return unit === 'm' ? v * 60 : unit === 'ms' ? v / 1000 : v;
 }
 
-// Returns {"<project>|<file>:<line>": averageSeconds} from the given log texts.
+// The list reporter includes full test titles. Skip retries and skipped tests; a
+// completed visual pixel comparison can be marked ✘ even when its CI shard is green.
 function durationsFromLogs(texts) {
-  const sums = new Map();
+  const observations = new Map();
   for (const text of texts) {
-    const perLog = new Map();
     for (const raw of text.split(/\r?\n/)) {
-      const m = raw.match(LINE);
-      if (!m || / \(retry #\d+\) /.test(raw)) continue;
-      const key = `${m[1]}|${m[2]}:${m[3]}`;
-      perLog.set(key, (perLog.get(key) || 0) + seconds(m[4], m[5]));
-    }
-    for (const [key, s] of perLog) {
-      const acc = sums.get(key) || {total: 0, n: 0};
-      acc.total += s;
-      acc.n += 1;
-      sums.set(key, acc);
+      const line = raw.replace(/\x1b\[[0-9;]*m/g, '');
+      const m = line.match(LINE);
+      if (!m || / \(retry #\d+\) /.test(line)) continue;
+      const key = timingKey(m[1], m[2], m[4]);
+      if (!observations.has(key)) observations.set(key, []);
+      observations.get(key).push(seconds(m[5], m[6]));
     }
   }
   const out = {};
-  for (const key of [...sums.keys()].sort()) {
-    const {total, n} = sums.get(key);
-    out[key] = Math.round((total / n) * 10) / 10 || 0.1;
+  for (const key of [...observations.keys()].sort()) {
+    const samples = observations.get(key).sort((a, b) => a - b);
+    const i = Math.floor(samples.length / 2);
+    const median = samples.length % 2 ? samples[i] : (samples[i - 1] + samples[i]) / 2;
+    out[key] = Math.round(median * 10) / 10 || 0.1;
   }
   return out;
 }

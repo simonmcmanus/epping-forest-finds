@@ -302,7 +302,11 @@ test.describe("generated find/nearby pages", () => {
       const page = await context.newPage();
       await page.goto("/nearby");
       const hrefs = await page.locator("nav.inspector-actions > a").evaluateAll((els) => els.map((el) => el.getAttribute("href")));
-      expect(hrefs).toEqual(["/nearby", "/nearby/search", "/settings", "/community"]);
+      expect(hrefs).toEqual(["/nearby", "/places/", "/nearby/search", "/settings", "/community"]);
+      await page.locator("#exploreToggle").click();
+      await expect(page).toHaveURL(/\/places\/$/);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/nearby$/);
       await page.locator("#settingsToggle").click();
       await expect(page).toHaveURL(/\/settings$/);
       await context.close();

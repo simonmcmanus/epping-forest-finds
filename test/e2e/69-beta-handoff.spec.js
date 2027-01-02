@@ -427,7 +427,7 @@ test.describe("beta welcome", () => {
   });
 
   // Location already allowed, and boot's request never answered.
-  async function wishWithNoFix(page) {
+  async function wishWithNoFix(page, { order } = {}) {
     await page.clock.install();
     await seedWelcome(page);
     await page.addInitScript(() => {
@@ -436,17 +436,38 @@ test.describe("beta welcome", () => {
     });
     await stubLocation(page, "granted");
     // Not open(): that waits out boot's own location request, and this one is still out when the tree opens.
+    // Both the boot retry and the wish use a bounded wait. Arrange their order only for tests that
+    // care which of the two valid no-location cards occupies the shared slot.
+    let releaseBoot;
+    if (order === "wish-first") {
+      const held = new Promise(resolve => { releaseBoot = resolve; });
+      await page.route(/data\/boot-places\.json/, async route => { await held; await route.continue(); });
+    }
     await page.goto("/nearby");
+    if (order === "boot-first") {
+      await page.waitForFunction(() => state.dataLoaded && state.userLocation);
+      await page.clock.runFor(5000);
+    }
     await findButton(page).click();
+    if (releaseBoot) {
+      await page.waitForFunction(() => betaTreeWish && betaTreeWish.deadline > 0);
+      await page.clock.runFor(5000);
+      releaseBoot();
+    }
     await page.waitForFunction(() => state.dataLoaded && state.trees.length > 0 && betaTreeWish && betaTreeWish.deadline > 0);
+  }
+  // The fixture may already have spent part of the real 20-second wait on data loading.
+  async function wishAge(page, milliseconds) {
+    const remaining = await page.evaluate(age => betaTreeWish.deadline - 20000 + age - Date.now(), milliseconds);
+    await page.clock.runFor(Math.max(0, remaining));
   }
   const standInNotice = (page) => page.locator("#consentBannerTitle", { hasText: "Showing a tree near High Beach" });
 
   test("it waits as long as the location request does, then opens a High Beach tree, says so, and a late fix leaves it open", async ({ page }) => {
-    await wishWithNoFix(page);
-    await page.clock.runFor(15000);
+    await wishWithNoFix(page, { order: "wish-first" });
+    await wishAge(page, 15000);
     expect(await openTreeKey(page)).toBeNull();
-    await page.clock.runFor(6000);
+    await wishAge(page, 21000);
     await expectTreeOpen(page, HIGH_BEACH, { addressed: false });
     await expect(standInNotice(page)).toBeVisible();
     await expect(page.locator("#consentBannerText")).toHaveText("We don't have your location, so this isn't the tree closest to you.");
@@ -459,17 +480,33 @@ test.describe("beta welcome", () => {
   });
 
   test("the High Beach notice goes once a late fix arrives", async ({ page }) => {
-    await wishWithNoFix(page);
-    await page.clock.runFor(21000);
+    await wishWithNoFix(page, { order: "wish-first" });
+    await wishAge(page, 21000);
     await expect(standInNotice(page)).toBeVisible();
     await landFix(page, NEAR);
     await page.clock.runFor(1000);
     await expect(standInNotice(page)).toBeHidden();
   });
 
+  test("a boot retry invite already explains the High Beach stand-in, and a late fix clears it without changing the tree", async ({ page }) => {
+    await wishWithNoFix(page, { order: "boot-first" });
+    await wishAge(page, 21000);
+    await expectTreeOpen(page, HIGH_BEACH, { addressed: false });
+    await expect(page.locator("#locationInviteBanner")).toBeVisible();
+    await expect(page.locator("#locationInviteBanner")).toContainText("High Beach");
+    await expect(standInNotice(page)).toBeHidden();
+    const opened = await openTreeKey(page);
+    await landFix(page, NEAR);
+    await page.clock.runFor(1000);
+    await expect.poll(() => page.evaluate(() => hasRealLocation())).toBe(true);
+    await expect(page.locator("#locationInviteBanner")).toBeHidden();
+    await expect(standInNotice(page)).toBeHidden();
+    expect(await openTreeKey(page)).toBe(opened);
+  });
+
   test("a late fix leaves another notice that has taken the High Beach notice's place", async ({ page }) => {
-    await wishWithNoFix(page);
-    await page.clock.runFor(21000);
+    await wishWithNoFix(page, { order: "wish-first" });
+    await wishAge(page, 21000);
     await expect(standInNotice(page)).toBeVisible();
     await page.evaluate(() => showOkNotice({ title: "3D view is off", text: "Turn it on in Settings." }));
     await landFix(page, NEAR);

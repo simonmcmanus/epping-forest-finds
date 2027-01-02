@@ -88,6 +88,8 @@ public struct AroundYouModel: Codable, Equatable {
         /// "Heading to", or the walk's title. Cut short if it must be; `suffix` (the time) never is.
         public var caption: String
         public var suffix: String
+        /// Progress text without the update time, when the widget puts that time in its footer.
+        public var footerSuffix: String? = nil
         public var icon: String
         public var name: String
         /// Distance and walking time, drawn with the walking figure.
@@ -136,6 +138,16 @@ public struct AroundYouModel: Codable, Equatable {
         public var walker: Bool
         /// Above the title: what the widget is doing, and the time of the distance.
         public var caption: String? = nil
+        /// The simplified, location-first home-screen presentation. Old serialized entries can omit it.
+        public var hero: Hero? = nil
+
+        public struct Hero: Codable, Equatable {
+            /// The member's level coin (or generic coin), otherwise the current town's badge.
+            public var icon: String
+            public var title: String
+            public var caption: String?
+            public var detail: String?
+        }
     }
     /// The lock screen rectangle: a caption, a bold line, a last line and an optional arrival picture.
     public struct LockScreen: Codable, Equatable {

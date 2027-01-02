@@ -469,7 +469,7 @@ function townTreeLinkHeld() {
 }
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
   document.addEventListener("click", (event) => {
-    if (!event.target.closest?.("#nearbyToggle, #inspectorBack, [data-forest-nearby]")) return;
+    if (!event.target.closest?.("#nearbyToggle, #exploreToggle, #inspectorBack, [data-forest-nearby]")) return;
     // A walk link still waiting (to hear whether walks are on, or for the walks) is dropped by a reader who goes back to Nearby.
     const { pathname } = window.location;
     if (walkIdFromPath(pathname)) {
@@ -576,7 +576,7 @@ function replaceHashInPlace(value) {
   const { pathname, hash } = urlPartsForRouteValue(value);
   const url = `${pathname}${searchStringForPath(pathname)}${hash}`;
   // Back to Nearby is nowhere that was set off for (a #towntree= link from outside that was dropped).
-  const { ffWalk, ...entry } = history.state || {};
+  const { ffWalk, ffTapDirections, ...entry } = history.state || {};
   writeHistoryEntry("replaceState", value ? history.state : entry, url);
 }
 
@@ -674,7 +674,10 @@ function applyRouteFromUrlNow() {
 // new history entry in the same shape, then run it through applyRouteFromUrl -- the same entry
 // point the back/forward buttons and a hand-edited hash already use -- so an intercepted link
 // behaves exactly like landing on that URL any other way.
-function navigateInApp(href, direction = "forward") {
+// UI callers opt in to the one-shot tap intent; links restored from history, boot, and external
+// integrations deliberately use the same route without starting a new 3D navigation session.
+let routeSelectionTap = false;
+function navigateInApp(href, direction = "forward", { selectionTap = false } = {}) {
   // Every href this reaches is already a root-relative internal path (every generator above
   // builds one, never a full URL), so this is plain string splitting -- same approach
   // searchStringForPath/urlPartsForRouteValue already use -- rather than the URL class.
@@ -695,7 +698,9 @@ function navigateInApp(href, direction = "forward") {
   );
   // Moving to another Nearby view (a town's sibling category) leaves the page's own server-rendered list behind.
   _serverRenderedNearbyList = false;
-  applyRouteFromUrl(direction);
+  const previousTap = routeSelectionTap;
+  routeSelectionTap = selectionTap;
+  try { applyRouteFromUrl(direction); } finally { routeSelectionTap = previousTap; }
   // Following a link is arriving somewhere new: the panel starts at its top, even when the new view is patched into the one
   // that was open (a town's About into its Pubs page keeps the Nearby rail and would otherwise stay part-way down).
   // Back/forward go through the popstate path instead, which restores where the reader was.
@@ -1146,7 +1151,10 @@ function showRoutedSelection(route, item) {
   state.selectionCluster = null;
   startCameraOriginTransition({ type: route.type, item });
   state.nearbyAnchor = null;
+  const fromSettings = state.selected?.type === "settings";
   state.selected = { type: route.type, item };
+  const changedMode = typeof consumeSettingsDirectionsChange === "function" && consumeSettingsDirectionsChange(fromSettings, routeNavDirection);
+  if (routeSelectionTap || changedMode) prepareTappedPlaceNavigation();
   const panel = (item) => {
     route.show(item);
     // The direction arrow for the new selection: it spins while a first fix is still out.

@@ -232,9 +232,6 @@ const NATIVE_HEADING_TRUSTED_ACCURACY_DEG = 25;
 // treats the loop that asked for it as wedged. A frame runs within ~16ms; two seconds is
 // far past any plausible scheduling delay on a loaded phone.
 const ANIMATION_FRAME_WEDGED_MS = 2000;
-// Full 3D (the steeper perspective and pin collapse) is not offered to users. Pitch gives
-// only the gentle tilt. Nothing reads or writes a stored choice any more.
-const FULL_3D_ENABLED = false;
 const STORED_COMPASS_PERMISSION = (() => {
   try {
     const stored = localStorage.getItem(COMPASS_PERMISSION_KEY) || "unknown";
@@ -518,14 +515,14 @@ const state = {
   // a phone that was actually carried somewhere from one that was simply put down --
   // see hasMovedSinceBackgrounding().
   backgroundedUserLocation: null,
-  tiltBetaSensor: 0, // the phone's own pitch (deadbanded); tiltBetaTarget follows it while the 3D view switch is on and is held at 0 while off
+  tiltBetaSensor: 0, // the phone's own pitch (deadbanded); tiltBetaTarget follows it in Auto and Always; Off holds it at zero
   tiltBetaTarget: 0,
   tiltBetaSmoothed: 0,
   tiltTuning: {}, // developer `?tilt=` overrides of the tilt constants, read once at boot; empty (shipped values) otherwise
   tiltBetaVelocity: 0, // deg/s the smoothed pitch is moving at (the pitch spring's speed); 0 whenever tiltBetaSmoothed is reset
   tiltLimitBounceSeconds: null, // seconds since the tilt last reached its cap; null when no bounce is running
-  // Full 3D is fixed off (see FULL_3D_ENABLED): gentle tilt is the only tilt.
-  map3dEnabled: FULL_3D_ENABLED,
+  // The legacy full-perspective path is not offered in the UI; gentle tilt is always used.
+  map3dEnabled: false,
   // rotateX angle baked into the main canvas by the last draw() -- see tiltRenderStale().
   renderedTiltRotateXDeg: 0,
   tiltWasActive: false,
@@ -1564,6 +1561,7 @@ function applyLocationFix(position, { preserveSelection = false } = {}) {
   }
   if (typeof communityNudgeCheck === "function") setTimeout(communityNudgeCheck, 0);
   if (typeof maybePrefetchTownTrees === "function") setTimeout(maybePrefetchTownTrees, 0);
+  if (typeof refreshExactTagSearchOnFix === "function") refreshExactTagSearchOnFix();
   return { latitude, longitude, previousPoint };
 }
 
@@ -3808,7 +3806,7 @@ function setNavScreenActive(current = null, { preserveHighlight = false } = {}) 
   const keepPressingTarget = previewTarget && (previewTarget === current || (preserveHighlight && !current))
     ? previewTarget
     : null;
-  [els.nearbyToggle, els.searchToggle, els.settingsToggle, els.reportToggle].forEach((el) => {
+  [els.nearbyToggle, els.exploreToggle, els.searchToggle, els.settingsToggle, els.reportToggle].forEach((el) => {
     if (!el) return;
     el.classList.toggle("screen-active", el === current);
     if (el !== keepPressingTarget) el.classList.remove("nav-pressing");
@@ -5044,11 +5042,11 @@ function townPageTab() {
   return context.def ? "nearby" : state.townTab;
 }
 
-// The tab strip along the top of a place, town or walk page: Nearby | Places | Walks on the forest, About | Nearby | Walks on a town, each its own address (js/towns.js sectionTabsMarkup).
+// The tab strip along the top of a place, town or walk page: Places | Walks under Explore, About | Nearby | Walks on a town, each its own address (js/towns.js sectionTabsMarkup).
 // On a town page Places is the town's own page; on the forest-wide /places/ and /walks pages it is the forest's.
 function townTabsHtml() {
   const context = townCategoryContext();
-  if (!context) return forestSectionTabsHtml(state.townChoosing ? "places" : walksPageShowing() ? "walks" : "nearby");
+  if (!context) return forestSectionTabsHtml(state.townChoosing || onTownsPage() ? "places" : walksPageShowing() ? "walks" : "nearby");
   const html = townTabsMarkup(context.town, townPageTab(), escapeHtml, { walks: walksEnabled() || walksAnswerPending() });
   const enter = townEntranceAttrs("tabs", context.town.slug);
   return enter.cls ? html.replace('<nav class="town-tabs"', `<nav class="town-tabs ${enter.cls}"${enter.attr}`) : html;
@@ -5154,16 +5152,28 @@ function armTownRoyal(slug) {
 
 // Redraws the town tab strip in place (the Walks tab when the beta answer changes), without touching the list under it.
 function syncTownTabsStrip() {
+  // Search owns its result tabs, which also use the shared town-tabs styling.
+  // A late feature answer must neither replace nor insert section tabs there.
+  if (state.searchScreenOpen) return;
   const strip = els.inspectorBody && els.inspectorBody.querySelector(".town-tabs");
-  if (!strip) return;
+  if (!strip && !isOverviewScreenActive()) return;
   // At a town's address the generated page has the town's own strip, which the app cannot draw before the towns have come.
   if (!loadedTowns() && (townWalksRoute(window.location.pathname) || townCategoryRoute(window.location.pathname))) return;
   let html = "";
   // The towns can arrive before the script has finished declaring its town state: nothing to redraw yet, the first render draws the strip.
   try { html = townTabsHtml(); } catch { return; }
-  if (!html) return;
-  // Replacing the strip must not drop the reader's place: focus goes back to the same tab.
+  // The forest's two-tab strip may arrive with the beta answer or disappear when Walks is off.
+  if (!strip) {
+    if (html && els.inspectorBody) els.inspectorBody.insertAdjacentHTML("afterbegin", html);
+    return;
+  }
+  // Replacing (or removing) the strip must not drop the reader's place.
   const focused = document.activeElement && strip.contains(document.activeElement) ? document.activeElement.getAttribute("data-town-tab") : null;
+  if (!html) {
+    strip.remove();
+    if (focused) els.exploreToggle?.focus({ preventScroll: true });
+    return;
+  }
   strip.outerHTML = html;
   if (focused) {
     const again = els.inspectorBody.querySelector(`.town-tabs [data-town-tab="${focused}"]`);
@@ -5594,7 +5604,6 @@ function forestSectionTabsHtml(current) {
     scope: "forest",
     walks: walksEnabled() || walksAnswerPending(),
     walksAttrs: "data-all-walks",
-    nearbyAttrs: "data-forest-nearby",
     // The forest Places tab opens the places view (the towns map and list) like the Explore button; a plain link would only change the address.
     placesAttrs: "data-explore-forest",
     escape: escapeHtml,
@@ -6226,15 +6235,14 @@ function nearestEntryKey({ type, item }) {
 function nearestEntryTileHtml(entry, { index = 0, hideTypeLabel = false, href = "", cues = true } = {}) {
   const townTree = entry.type === "town-tree" ? entry.item : null;
   const name = nearestEntryName(entry);
-  // A place takes its icon from landmarkEmoji (placeIconSlug), the same
-  // resolver the map pin uses, so the two always agree. Only the types with
-  // no per-place artwork -- cows, trails, water -- are drawn from the kind.
+  // Nearby rows (including Places close by) use the map pointer’s category.
+  // The individual painting stays on the selected place header.
   const emoji = townTree
     ? appIconHtml(townTreeIconSlug(townTree.commonName, townTree.latinName), "app-icon tree-species-icon")
     : entry.type === "tree"
     ? (treeSpeciesIconHtml(entry.item.commonName, entry.item.latinName) || filterKindEmoji(entry.kind))
     : entry.type === "landmark"
-      ? landmarkEmoji(entry.item)
+      ? (appIconHtml(placePointerIconSlug(entry.item)) || landmarkTypeEmoji(entry.item) || appIconHtml("pin"))
       : (filterKindEmoji(entry.kind) || landmarkEmoji(entry.item));
   const key = nearestEntryKey(entry);
   const walkInfo = nearestWalkInfoHtml(entry.metres);
@@ -7037,12 +7045,9 @@ function outsideSearchAreaHtml(entries) {
   return `<div class="nearby-outside-area"><p class="empty">No ${escapeHtml(noun)} found nearby. ${escapeHtml(where)}</p>${button}</div>`;
 }
 
-// The icon the Nearby list, search results and cluster detail show for a
-// place. placeIconSlug() is the same resolver the map pins use, so a place
-// reads identically wherever it appears -- it used to consult the filter
-// buckets before the tag rules and could disagree with its own pin, listing
-// an archaeological site under the generic castle while the map drew the
-// amphora.
+// The icon used in Search and the selected place's heading (not Nearby rows). Its own painting
+// wins here, while the map pointer consistently uses its category (the same placeIconSlug
+// resolver used for the fallback, including the specific archaeological/site glyphs).
 function landmarkEmoji(place) {
   const slug = placeIconSlug(place);
   if (slug) return placePaintingHtml(place, iconPath(slug)) || appIconHtml(slug);
@@ -8250,7 +8255,7 @@ function ensureLocationWatch() {
 
 function selectedCompassTarget() {
   if (!state.selected) return null;
-  if (state.selected.type === "tree" || state.selected.type === "town-tree" || state.selected.type === "landmark" || state.selected.type === "cow" || state.selected.type === "path" || state.selected.type === "water" || state.selected.type === "environment") return state.selected.item;
+  if (state.selected.type === "tree" || state.selected.type === "town-tree" || state.selected.type === "addedtree" || state.selected.type === "landmark" || state.selected.type === "cow" || state.selected.type === "path" || state.selected.type === "water" || state.selected.type === "environment") return state.selected.item;
   // A walk stop the reader chose to be navigated to (opened on a stop): the in-app walking route from
   // their position to it, drawn and framed like a place's. Cached on the selection, so the route memo keys on one object.
   if (state.selected.type === "walk") {
@@ -9006,6 +9011,8 @@ function headingUpFitMarginPx(focusRect) {
 // js/renderer.js), plus a little air.
 const SELECTED_PIN_TOP_ROOM_CSS_PX = 58;
 const SELECTED_PIN_HEIGHT_CSS_PX = 50;
+// Keep at least the six CSS pixels of clearance required for the settled selected pin.
+const SELECTED_PIN_MIN_CLEARANCE_CSS_PX = 6;
 // And the room beside its point: half the head's width (26px at full size) and the same little air. The plain margin
 // comes from the map's short side and is barely half a pin above the open sheet.
 const SELECTED_PIN_SIDE_ROOM_CSS_PX = 34;
@@ -9114,7 +9121,10 @@ function selectedWalkCutOffAt({ x, y }, scale, focusRect) {
     const side = selectedFitSideRoomPx(focusRect) * 0.95;
     return x + extent.minX < focusRect.x + side || x + extent.maxX > focusRect.x + focusRect.width - side;
   }
-  const head = selectedFitTopRoomPx(focusRect) - (SELECTED_PIN_TOP_ROOM_CSS_PX - SELECTED_PIN_HEIGHT_CSS_PX) * pixelRatio();
+  // Release a held vertical anchor before it uses up the safety clearance above the pin.
+  // The fitted anchor has 8px of air; spending all 8 on the hold left a settled pin 5px below the notch.
+  const head = selectedFitTopRoomPx(focusRect)
+    - (SELECTED_PIN_TOP_ROOM_CSS_PX - SELECTED_PIN_HEIGHT_CSS_PX - SELECTED_PIN_MIN_CLEARANCE_CSS_PX) * pixelRatio();
   return y + extent.minY < focusRect.y + head || y + extent.maxY > focusRect.y + focusRect.height - margin / 2;
 }
 

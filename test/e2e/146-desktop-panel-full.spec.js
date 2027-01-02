@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, gotoAndWaitForMap, waitForUiToSettle, dragMapFrom } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, dragMapFrom } = require("./helpers");
 
 // Beside the map (a desktop's layout) the panel never shrinks: it is at its full height on every screen, with all of its content
 // there to be scrolled to, and nothing to fold it with. Only a phone's sheet folds (138-explore-folded-panel.spec.js).
@@ -48,7 +48,7 @@ test("a town, the way back to Explore, Nearby and Explore tapped all have the pa
   await full(page);
   await page.goBack();
   await places(page);
-  await page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Nearby" }).click();
+  await page.locator("#nearbyToggle").click();
   await expect(page).toHaveURL(/\/nearby$/);
   await full(page);
   await page.locator("#nearbyToggle").click();
@@ -98,7 +98,17 @@ test("a panel folded at a phone's width is full again on a wider window, and fol
 
 test("snapshot: Explore with its list beside the map @desktop", async ({ page, isMobile }) => {
   test.skip(isMobile, "a phone has its folded sheet (138-explore-folded-panel.spec.js)");
+  await page.clock.setFixedTime(new Date("2026-06-01T12:00:00Z"));
+  await mockCowApi(page);
   await gotoAndWaitForMap(page, "/places/");
   await places(page);
+  // The settled Explore screen also covers the choosing-map names and server list.
+  // Do not capture the thin loading strip before its last background load has finished.
+  await page.waitForFunction(() => loadedTowns());
+  await expect(page.locator("body")).toHaveClass(/town-choosing/);
+  await expect(page.locator("#inspectorBody .town-tab[data-town-tab='places']")).toHaveAttribute("aria-current", "page");
+  await expect(page.locator("#loadingOverlay")).toBeHidden();
+  await waitForUiToSettle(page);
+  await settleMapIconsAndDraw(page);
   await expect(page).toHaveScreenshot("explore-beside-map.png");
 });

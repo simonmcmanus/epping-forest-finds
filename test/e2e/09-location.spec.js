@@ -802,6 +802,7 @@ test.describe("Location and GPS — happy path", () => {
 
     test.beforeEach(async ({ page }) => {
       await skipOnboarding(page);
+      await page.addInitScript(() => localStorage.setItem("ff-3d-off-v1", "0")); // flat and tilted geometry in Always
       await mockCowApi(page);
       await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
       await gotoAndWaitForMap(page);

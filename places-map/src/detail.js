@@ -15,6 +15,7 @@ import { SHAPE_SIZE, closeness, houseGap, kerb, least, rowGap, rowSize, rows, tr
 import { lived } from './streets.js';
 import { TOWN } from './wayside.js';
 import { thicken } from './thicket.js';
+import { groveScales } from './groves.js';
 import { box, clamp, distLine, inPoly, rnd, smooth } from './util.js';
 
 const MAGIC = 0x32544650;
@@ -598,13 +599,14 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
     /* the few that are larger than life from far off, by where they are */
     const { x: xs, y: ys, tall } = t.sketch.trees;
     const giants = (t.giants ||= new Map(Array.from(xs, (x, i) => [`${x},${ys[i]}`, tall[i]])));
+    const groves = groveScales(w === t.sketch.trees ? t.sketch : t.plan, wet);
     for (let i = 0; i < w.n; i++) {
       const [x, y] = [w.x[i], w.y[i]];
       /* the trees of a row are of one size, and stand upright beside each other */
       const even = w.row[i] ? 0.25 : 1;
       const gone = w.row[i] ? 0 : plots(t).at(x, y);
-      const k = (w.wood[i] ? 1 : 0.72) * (1.02 + (rnd(y, x) - 0.5) * 0.32 * even);
-      items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above, and all of it from near (cutouts.js) */ z0: w.wood[i] ? -0.2 : -0.018, cell: TREE_CELLS[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.97 + (rnd(x + 3, y) - 0.5) * 0.22 * even, gap: w.row[i] ? -w.gap[i] : w.gap[i], own: w.own?.[i] || 0, gone, tall: giants.get(`${x},${y}`) || 0, rail: offLine(lines, x, y), wild: w.own?.[i] ? 0 : w.wood[i] && !w.row[i] ? 1 : TOWN });
+      const k = groves[i] * (w.wood[i] ? 1 : 0.72) * (1.02 + (rnd(y, x) - 0.5) * 0.32 * even);
+      items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above, and all of it from near (cutouts.js) */ z0: w.wood[i] ? -0.2 * groves[i] : -0.018, cell: TREE_CELLS[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.97 + (rnd(x + 3, y) - 0.5) * 0.22 * even, gap: w.row[i] ? -w.gap[i] : w.gap[i], own: w.own?.[i] || 0, gone, tall: giants.get(`${x},${y}`) || 0, rail: offLine(lines, x, y), wild: w.own?.[i] ? 0 : w.wood[i] && !w.row[i] ? 1 : TOWN });
       if (i % 250 === 249) await turn();
     }
     const cut = (list) => cutouts(art.texture('trees'), list, { sway: S.sway, night, grazed: t.grazed, sprouts: t.sprouts, stood: stood(t), open, thin, bed: sharing(t).bed });

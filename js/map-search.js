@@ -270,6 +270,43 @@ function searchResultLatLon(type, item) {
   return null;
 }
 
+// A physical number can be shared by different register records. A numeric query (including a
+// printed leading zero or #) is also an exact tag intent, even if it has only one digit.
+function searchPhysicalTagKey(value) {
+  // Reject everything except a positive numeric tag, then drop its printed leading zeros.
+  // This renderer is also used in the sandboxed design-system stage without normalize.js.
+  return /^0*([1-9][0-9]*)$/.exec(normalizeSearchText(value))?.[1] || "";
+}
+
+function searchTagKeyOf(tree) {
+  return searchPhysicalTagKey(tree?.tagNumber);
+}
+
+// Never rank a tag by the manually chosen browse point, a town centre or the default High Beach
+// dot. While You is gliding, the most recently accepted real fix is the position the phone measured.
+function searchTagOrigin() {
+  const fix = state.locationGlide && state.rawUserLocation ? state.rawUserLocation : state.userLocation;
+  if (!fix || fix.isDefault || !Number.isFinite(fix.latitude) || !Number.isFinite(fix.longitude)
+      || Math.abs(fix.latitude) > 90 || Math.abs(fix.longitude) > 180) return null;
+  return fix;
+}
+
+function searchTagDistance(tree, origin = searchTagOrigin()) {
+  const position = searchResultLatLon("tree", tree);
+  if (!origin || !position) return null;
+  return placeDistanceMetres(origin.latitude, origin.longitude, position);
+}
+
+function compareTagMatches(a, b) {
+  // Null/unknown distance is last; an exact tie has a stable *record* key, never a guessed tree.
+  const distance = (match) => Number.isFinite(match.metres) ? match.metres : Infinity;
+  return (distance(a) - distance(b) || 0) || a.key.localeCompare(b.key, "en", { numeric: true });
+}
+
+function searchQueryIsLongEnough(needle) {
+  return needle.length >= SEARCH_MIN_QUERY_LENGTH || Boolean(searchPhysicalTagKey(needle));
+}
+
 // Too far to walk there is no distance to rank by: matches of a rank go by name.
 function searchResultDistance(type, item) {
   const origin = tooFarToWalk() ? null : nearbyOrigin();
@@ -365,48 +402,63 @@ function searchMapFeatures(query) {
 // The same search in pieces (renderSearchResults): it pauses every SEARCH_SLICE_ENTRIES entries and before the sort.
 function* searchMapFeatureSteps(query) {
   const needle = normalizeSearchText(query);
-  if (needle.length < SEARCH_MIN_QUERY_LENGTH) return [];
+  if (!searchQueryIsLongEnough(needle)) return [];
   const tokens = searchQueryTokens(needle);
+  const tag = searchPhysicalTagKey(needle);
+  const exactOnly = tag.length === 1;
+  const tagOrigin = tag ? searchTagOrigin() : null;
 
   const matches = [];
   const consider = (type, item, rank) => {
     if (rank === null) return;
     const key = searchResultKey(type, item);
     if (!key) return;
-    matches.push({ type, item, key, rank, metres: searchResultDistance(type, item) });
+    const tagMatch = Boolean(tag && type === "tree" && searchTagKeyOf(item) === tag);
+    matches.push({ type, item, key, rank, ...(tagMatch ? { tagMatch: true } : {}),
+      metres: tagMatch ? searchTagDistance(item, tagOrigin) : searchResultDistance(type, item) });
   };
 
   // Typing one more letter only narrows the last query, so a single word scans just the entries that matched the one before
   // (every field that holds the longer word holds the shorter one, and a tree's leading zeros are not in play). Otherwise the whole index.
-  const index = ensureSearchIndex();
-  const prior = _searchNarrow;
-  const narrows = Boolean(prior) && prior.index === index && !needle.includes(" ") && !prior.needle.includes(" ")
-    && !needle.startsWith("0") && needle.startsWith(prior.needle);
-  const hits = [];
   let read = 0;
-  for (const entry of narrows ? prior.entries : index) {
-    read += 1;
-    if (read % SEARCH_SLICE_ENTRIES === 0) yield;
-    const rank = searchEntryRank(entry, needle, tokens);
-    if (rank === null) continue;
-    hits.push(entry);
-    consider(entry.type, entry.item, rank);
-  }
-  _searchNarrow = !needle.includes(" ") && !needle.startsWith("0") ? { index, needle, entries: hits } : null;
-  for (const cow of state.cows || []) {
-    const entry = searchIndexEntry("cow", cow, ["cow", cowName(cow), cow.serialNo]);
-    if (entry) consider("cow", cow, searchEntryRank(entry, needle, tokens));
+  if (exactOnly) {
+    // A real one-digit tag (e.g. #9) must work, but starting to type a number must not return
+    // every road, record or place with that digit. Scan only the tree register and never narrow
+    // a later multi-digit query using these intentionally exact-only hits.
+    _searchNarrow = null;
+    for (const tree of state.trees || []) {
+      if (++read % SEARCH_SLICE_ENTRIES === 0) yield;
+      if (searchTagKeyOf(tree) === tag) consider("tree", tree, SEARCH_RANK_EXACT);
+    }
+  } else {
+    const index = ensureSearchIndex();
+    const prior = _searchNarrow;
+    const narrows = Boolean(prior) && prior.index === index && !needle.includes(" ") && !prior.needle.includes(" ")
+      && !needle.startsWith("0") && needle.startsWith(prior.needle);
+    const hits = [];
+    for (const entry of narrows ? prior.entries : index) {
+      read += 1;
+      if (read % SEARCH_SLICE_ENTRIES === 0) yield;
+      const rank = searchEntryRank(entry, needle, tokens);
+      if (rank === null) continue;
+      hits.push(entry);
+      consider(entry.type, entry.item, rank);
+    }
+    _searchNarrow = !needle.includes(" ") && !needle.startsWith("0") ? { index, needle, entries: hits } : null;
+    for (const cow of state.cows || []) {
+      const entry = searchIndexEntry("cow", cow, ["cow", cowName(cow), cow.serialNo]);
+      if (entry) consider("cow", cow, searchEntryRank(entry, needle, tokens));
+    }
   }
 
   yield;
 
-  // A tree is found by any of its numbers. Where one of them has exactly what was typed on its tag, it comes before those that
-  // only have it as another number, such as their record in the register: the tag is what a person reads on the tree.
-  const tag = stripLeadingZeros(needle);
-  const exactTree = (match) => match.type === "tree" && match.rank === SEARCH_RANK_EXACT;
-  const hasTag = (match) => normalizeSearchText(match.item.tagNumber) === tag;
-  const tagged = matches.some((match) => exactTree(match) && hasTag(match));
-  const otherNumber = (match) => (tagged && exactTree(match) && !hasTag(match) ? 1 : 0);
+  // Exact physical-tag matches come first, before any other exact register number or name,
+  // and all copies of that tag are ordered against the real GPS fix (including a far-from-forest fix).
+  // General matches retain their usual rank/distance/name ordering.
+  const tagged = Boolean(tag && matches.some((match) => match.tagMatch));
+  const tagOrder = (a, b) => (Number(Boolean(b.tagMatch)) - Number(Boolean(a.tagMatch)))
+    || (a.tagMatch && b.tagMatch ? compareTagMatches(a, b) : 0);
 
   // Unknown distance (no location fix, or a feature with no coordinate) sorts last within
   // its rank rather than jumping to the front as NaN comparisons would.
@@ -418,15 +470,15 @@ function* searchMapFeatureSteps(query) {
     const collator = new Intl.Collator("en", { numeric: true });
     for (const match of matches) match.name = searchResultName(match.type, match.item);
     matches.sort((a, b) => (
-      (a.rank - b.rank)
-      || (otherNumber(a) - otherNumber(b))
+      (tagged && tagOrder(a, b))
+      || (a.rank - b.rank)
       || collator.compare(a.name, b.name)
       || (searchTypeOrder(a.type) - searchTypeOrder(b.type))
     ));
   } else {
     matches.sort((a, b) => (
-      (a.rank - b.rank)
-      || (otherNumber(a) - otherNumber(b))
+      (tagged && tagOrder(a, b))
+      || (a.rank - b.rank)
       || (distance(a) - distance(b) || 0)
       || (searchTypeOrder(a.type) - searchTypeOrder(b.type))
     ));
@@ -434,7 +486,21 @@ function* searchMapFeatureSteps(query) {
 
   const results = [];
   const seenCounts = new Map();
+  const tagRecords = new Set();
   for (const match of matches) {
+    // Do not apply the general same-name cap to a real tag: a single number can be on
+    // more than one English oak, each with its own record and place on the map.
+    if (match.tagMatch) {
+      if (!tagRecords.has(match.key)) {
+        tagRecords.add(match.key);
+        results.push(match);
+      }
+      continue;
+    }
+    // Once a physical number is found, the reader is identifying that tag, not asking for
+    // unrelated records whose register number happens to match (including untagged trees).
+    // If there is no physical match the ordinary search and its limits still apply.
+    if (tagged || results.length >= SEARCH_RESULT_LIMIT) break;
     const name = normalizeSearchText(match.name ?? searchResultName(match.type, match.item));
     if (name) {
       const nameKey = `${match.type}|${name}`;
@@ -443,7 +509,9 @@ function* searchMapFeatureSteps(query) {
       seenCounts.set(nameKey, shown + 1);
     }
     results.push(match);
-    if (results.length >= SEARCH_RESULT_LIMIT) break;
+  }
+  if (tagRecords.size > 1) {
+    for (const match of results) if (match.tagMatch) match.sharedTag = true;
   }
   return results;
 }
@@ -455,9 +523,11 @@ function* searchMapFeatureSteps(query) {
 // live. The highlight is immediate; the camera fit waits SEARCH_CAMERA_FIT_DEBOUNCE_MS past the last
 // recompute so the map does not chase every keystroke. An empty result set (cleared or too-short
 // query) cancels any pending fit and leaves the camera where it is.
-function updateSearchHighlight(results) {
+function updateSearchHighlight(results, { refit = true } = {}) {
   state.searchHighlightResults = results.slice(0, SEARCH_HIGHLIGHT_LIMIT);
   requestDraw();
+  // A GPS-only reordering of an open list does not reset the reader's manually framed map.
+  if (!refit) return;
   clearTimeout(searchCameraFitTimer);
   searchCameraFitTimer = null;
   if (!state.searchHighlightResults.length) return;
@@ -477,7 +547,7 @@ function fitCameraToSearchHighlights() {
   if (!points.length) return;
   // Keep the origin the walk chips measure from (nearbyOrigin()) in view too, so "nearest first"
   // stays legible against where you are.
-  const origin = tooFarToWalk() ? null : nearbyOrigin();
+  const origin = tooFarToWalk() ? null : state.searchHighlightResults.some((match) => match.tagMatch) ? searchTagOrigin() : nearbyOrigin();
   if (origin?.point) points.push(origin.point);
   // Same options as openSearchResult: fit into the area the open inspector leaves clear.
   fitToPoints(points, false, { animate: true, focusVisibleArea: true, deliberate: true, assumeInspectorOpen: true });
@@ -510,15 +580,18 @@ function searchExamplesHtml() {
 function searchResultItemsHtml(results) {
   return results.map((result) => {
     const position = searchResultLatLon(result.type, result.item);
-    const walkInfo = nearestWalkInfoHtml(result.metres);
+    const walkInfo = result.tagMatch
+      ? Number.isFinite(result.metres) ? `<span class="nearest-walk"><span class="nearest-walk-values">≈ ${escapeHtml(formatDistance(result.metres))} from you</span></span>` : ""
+      : nearestWalkInfoHtml(result.metres);
     const typeLabel = searchResultTypeLabel(result.type, result.item);
     const treeTag = result.type === "tree" ? treeTagLabel(result.item) : null;
     const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
+    const recordChip = result.sharedTag && result.item.recordNumber != null ? ` · Record ${escapeHtml(result.item.recordNumber)}` : "";
     return `<li>${nearestTileHtml({
       attrs: `data-search-type="${escapeHtml(result.type)}" data-search-key="${escapeHtml(result.key)}"`,
       iconHtml: searchResultIconHtml(result.type, result.item),
       name: searchResultName(result.type, result.item),
-      metaParts: [searchResultOffMap(result) ? "Off the map" : "", walkInfo, `${escapeHtml(typeLabel)}${treeTagChip}`],
+      metaParts: [!result.tagMatch && searchResultOffMap(result) ? "Off the map" : "", walkInfo, `${escapeHtml(typeLabel)}${treeTagChip}${recordChip}`],
       arrow: { lat: position ? position.latitude : "", lon: position ? position.longitude : "", hidden: isFarFromForest() },
     })}</li>`;
   }).join("");
@@ -566,8 +639,13 @@ function setSearchSpecies(key) {
   if (input && next) input.value = "";
 }
 
+// The last displayed tag group, for a GPS update while Search is open. No full index scan is
+// needed just to re-rank the same register records; clear it when the screen/query changes.
+let _displayedTagSearch = null;
+
 // `found`: the matches, where the caller has already searched for them.
-function searchResultsHtml(query, found) {
+function searchResultsHtml(query, found, { refit = true } = {}) {
+  _displayedTagSearch = null;
   if (state.searchSpecies && treeGuideByKey(state.searchSpecies)) return searchSpeciesHtml(state.searchSpecies);
   // Trees or places still arriving: a miss now may match once they land, so the screen says so
   // rather than reporting "nothing matches" (the results re-run when that data arrives).
@@ -582,7 +660,7 @@ function searchResultsHtml(query, found) {
     updateSearchHighlight([]);
     return `${noticeHtml}${loadingHtml}<div class="empty"><p>Search for a tree tag or species, a shop, pub or café, a road, a trail, or anywhere else on the map.</p>${searchExamplesHtml()}</div>`;
   }
-  if (needle.length < SEARCH_MIN_QUERY_LENGTH) {
+  if (!searchQueryIsLongEnough(needle)) {
     updateSearchHighlight([]);
     return `${noticeHtml}${loadingHtml}<p class="empty">Keep typing — search needs at least ${SEARCH_MIN_QUERY_LENGTH} characters.</p>`;
   }
@@ -597,8 +675,14 @@ function searchResultsHtml(query, found) {
   }
 
   const results = found || searchMapFeatures(query);
-  updateSearchHighlight(results);
-  const townsHtml = searchTownsHtml(needle);
+  const tagMatches = results.filter((match) => match.tagMatch);
+  if (tagMatches.length) _displayedTagSearch = { query, results, origin: searchTagOrigin() };
+  const tagNote = tagMatches.length > 1
+    ? `<p class="search-species-count">${tagMatches.length} tree records share this tag. ${searchTagOrigin()
+      ? "Closest to your GPS estimate first (straight-line distances)." : "Share your location to order them nearest first."}</p>`
+    : "";
+  updateSearchHighlight(results, { refit });
+  const townsHtml = tagMatches.length || searchPhysicalTagKey(needle).length === 1 ? "" : searchTownsHtml(needle);
   if (!results.length && townsHtml) return `${noticeHtml}${loadingHtml}${tabsHtml}<div class="nearby-heading"><strong>Places</strong></div>${townsHtml}`;
   if (!results.length && walks.length) return `${noticeHtml}${loadingHtml}${tabsHtml}<p class="empty">No places or trees match “${escapeHtml(query.trim())}”. Walks do.</p>`;
   if (!results.length) {
@@ -611,7 +695,7 @@ function searchResultsHtml(query, found) {
   const countLabel = results.length >= SEARCH_RESULT_LIMIT
     ? `${tooFarToWalk() ? "First" : "Closest"} ${SEARCH_RESULT_LIMIT} matches`
     : `${results.length} match${results.length === 1 ? "" : "es"}`;
-  return `${noticeHtml}${loadingHtml}${tabsHtml}${townsHtml}<div class="nearby-heading"><strong>${escapeHtml(countLabel)}</strong></div>${walkFarNoteHtml()}<ul class="nearest-list">${itemsHtml}</ul>`;
+  return `${noticeHtml}${loadingHtml}${tabsHtml}${townsHtml}<div class="nearby-heading"><strong>${escapeHtml(countLabel)}</strong></div>${tagNote}${walkFarNoteHtml()}<ul class="nearest-list">${itemsHtml}</ul>`;
 }
 
 // Which of the search results is showing: the places and trees (the default) or the walks whose titles match.
@@ -662,7 +746,7 @@ function searchWalkHits(needle) {
 // polite live region, so it is not re-announced on each keystroke. Shown for any query long enough to
 // search (matches, no matches, or still loading), hidden for the empty and "keep typing" prompts.
 function searchMissingVisible(query) {
-  return normalizeSearchText(query).length >= SEARCH_MIN_QUERY_LENGTH;
+  return searchQueryIsLongEnough(normalizeSearchText(query));
 }
 
 function searchMissingHtml(query) {
@@ -700,12 +784,12 @@ function renderSearchResults(then, { whole = false } = {}) {
   clearTimeout(_searchSliceTimer);
   _searchSliceTimer = null;
   if (then) _searchThen = then;
-  if (!document.getElementById("mapSearchResults")) {
+  if (!state.searchScreenOpen || !document.getElementById("mapSearchResults")) {
     _searchThen = null;
     return;
   }
   const query = state.searchQuery;
-  const scans = searchResultsTab !== "walks" && !state.searchSpecies && normalizeSearchText(query).length >= SEARCH_MIN_QUERY_LENGTH;
+  const scans = searchResultsTab !== "walks" && !state.searchSpecies && searchQueryIsLongEnough(normalizeSearchText(query));
   if (!scans || whole) {
     paintSearchResults(query);
     return;
@@ -713,6 +797,7 @@ function renderSearchResults(then, { whole = false } = {}) {
   const steps = searchMapFeatureSteps(query);
   const slice = () => {
     _searchSliceTimer = null;
+    if (!state.searchScreenOpen) { _searchThen = null; return; }
     const since = performance.now();
     let step = steps.next();
     while (!step.done && performance.now() - since < SEARCH_SLICE_MS) step = steps.next();
@@ -730,10 +815,17 @@ function finishPendingSearch() {
   renderSearchResults(null, { whole: true });
 }
 
-function paintSearchResults(query, found) {
+function paintSearchResults(query, found, { refit = true, announce = true, preserveFocus = false } = {}) {
   const container = document.getElementById("mapSearchResults");
   if (!container) return;
-  container.innerHTML = searchResultsHtml(query, found);
+  const focused = preserveFocus && document.activeElement?.closest?.("[data-search-type][data-search-key]");
+  const focusKey = focused && container.contains?.(focused) ? focused.dataset.searchKey : null;
+  container.innerHTML = searchResultsHtml(query, found, { refit });
+  if (focusKey) {
+    const row = [...container.querySelectorAll("[data-search-type][data-search-key]")]
+      .find((element) => element.dataset.searchKey === focusKey && element.dataset.searchType === focused.dataset.searchType);
+    row?.focus({ preventScroll: true });
+  }
   // Only rebuilt when it appears or disappears, so the button persists (and keeps focus) while typing.
   const missing = document.getElementById("mapSearchMissing");
   if (missing) {
@@ -745,14 +837,45 @@ function paintSearchResults(query, found) {
   updateOverviewDirectionArrows();
   // Say the outcome once typing pauses, rather than re-reading the list on every keystroke.
   const summary = container.querySelector(".nearby-heading strong, .empty-state-hint, p.empty") || container.querySelector(".town-notice p");
-  announceInspectorStatus(summary ? summary.textContent.trim() : "", 700);
+  if (announce) announceInspectorStatus(summary ? summary.textContent.trim() : "", 700);
   const then = _searchThen;
   _searchThen = null;
   if (then) then();
 }
 
+// Enter normally opens the first Search result. A repeated physical tag needs a deliberate
+// choice, and an incomplete register may yet supply another record with this very number.
+function searchTagSelectionNeedsChoice() {
+  const shown = _displayedTagSearch;
+  if (!shown || shown.query !== state.searchQuery) return false;
+  const count = shown.results.filter((match) => match.tagMatch).length;
+  return count > 1 || (count > 0 && treesOrPlacesLoading());
+}
+
+// The location watch may deliver the first real fix after the user has typed a tag, or the
+// reader may walk between results. Re-rank just the exact tag group, keeping other matches,
+// input focus and the camera intact. Small GPS wander does not rebuild the list.
+function refreshExactTagSearchOnFix() {
+  const shown = _displayedTagSearch;
+  if (!shown || !state.searchScreenOpen || shown.query !== state.searchQuery || searchResultsTab === "walks"
+      || state.searchSpecies || _searchSliceTimer != null || _searchRenderFrame != null) return;
+  const origin = searchTagOrigin();
+  if (!origin && !shown.origin) return;
+  if (origin && shown.origin && distanceMetres(origin.latitude, origin.longitude, shown.origin.latitude, shown.origin.longitude) < 5) return;
+  const tags = shown.results.filter((match) => match.tagMatch)
+    .map((match) => ({ ...match, metres: searchTagDistance(match.item, origin) })).sort(compareTagMatches);
+  const other = shown.results.filter((match) => !match.tagMatch);
+  paintSearchResults(shown.query, [...tags, ...other], { refit: false, announce: false, preserveFocus: true });
+}
+
 // `keepTab`: the address has brought the reader here, as Back does, so the results keep the tab they were on.
 function openSearchScreen({ keepTab = false } = {}) {
+  // A previous Search screen's queued work (including a tab's deferred focus) must not act on this one.
+  clearTimeout(_searchSliceTimer);
+  _searchSliceTimer = null;
+  if (_searchRenderFrame != null) cancelAnimationFrame(_searchRenderFrame);
+  _searchRenderFrame = null;
+  _searchThen = null;
   if (typeof dismissOnboarding === "function") dismissOnboarding();
   if (typeof trackGaScreenView === "function") trackGaScreenView("Search");
   // See the matching comment in openFiltersScreen.
@@ -841,6 +964,7 @@ function openSearchResult(type, key) {
   state.selected = { type, item };
   // Update the URL before rendering, so the selected place and browser history stay in sync.
   syncHashFromSelection();
+  prepareTappedPlaceNavigation();
   route.show(item);
   startCompassNavigation();
   if (state.userLocation) {
@@ -850,6 +974,5 @@ function openSearchResult(type, key) {
     if (point) fitToPoints([point], false, { animate: true, focusVisibleArea: true, deliberate: true, assumeInspectorOpen: true });
   }
   trackSelectionClick(type, item, "search");
-  walkToTappedTree();
   requestDraw();
 }

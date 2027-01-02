@@ -36,7 +36,7 @@ function element(animations) {
   return el;
 }
 
-function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forced = false, setting = true, calm = false, slugs = ["loughton", "epping"], fails = false, forest = "ready", town = "ready", missing = false, navigate: forcedPlaces = false } = {}) {
+function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forced = false, setting = true, always = true, calm = false, slugs = ["loughton", "epping"], fails = false, forest = "ready", town = "ready", missing = false, navigate: forcedPlaces = false } = {}) {
   const calls = [];
   const moves = [];
   const timers = new Map();
@@ -166,6 +166,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     isBottomSheetLayout: () => false,
     aheadSafeTopPx: () => 0,
     map3dPreferenceOn: () => context.setting,
+    map3dPreferenceAlways: () => context.setting && context.always,
     prefersReducedMotion: () => calm,
     tiltActive: () => false,
     navigationMapRotationDegrees: () => 0,
@@ -180,6 +181,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     clusterFaceScale: () => 1,
     markerPaintedRects: (x, y) => [{ left: x - 20, right: x + 20, top: y - 60, bottom: y - 10 }, { left: x - 5, right: x + 5, top: y - 10, bottom: y }],
     hasRealLocation: () => false,
+    startCompassSmoothing: () => calls.push(["compassSmoothing"]),
     appHaptic: (name) => calls.push(["haptic", name]),
     chooseTown: (slug) => { calls.push(["chooseTown", slug]); context.goTo(`/places/${slug}/`); },
     navigateInApp: (link) => { calls.push(["navigate", link]); context.goTo(link); },
@@ -214,7 +216,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     placeHashKey: (item) => `id:${item.id}`,
     SELECTION_ROUTES: [{ type: "landmark", toKey: (item) => `id:${item.id}` }, { type: "tree", toKey: (item) => `r${item.recordNumber}` }, { type: "town-tree", toKey: (item) => item.id }, { type: "addedtree", toKey: (item) => item.tag }, { type: "cow", toKey: (cow) => `cow:${cow.serialNo}` }],
     cowKey: (cow) => (cow.serialNo ? `cow:${cow.serialNo}` : `cow:@${cow.latitude.toFixed(5)},${cow.longitude.toFixed(5)}`),
-    setting,
+    setting, always,
     searching: false,
     // 3D navigation (js/nav-3d.js): switched on in Settings by a beta member, off until a test turns it on for what is open.
     localStorage: { getItem: (key) => (key === "ff-3d-saved" ? null : "1"), setItem: () => {} },
@@ -326,6 +328,101 @@ test("the 3D map is used with WebGL2 on real hardware, and stays 2D otherwise", 
     const app = harness(options);
     await app.show("/places/");
     assert.equal(app.calls.some(([name]) => name === "open"), expected, JSON.stringify(options));
+  }
+});
+
+// The pre-existing 3D look journeys above and below are the explicitly chosen Always mode.
+// Auto has separate coverage; it must not inadvertently raise a place or Community just because a forest map is loaded.
+test("Auto uses 3D on forest/town overviews, not a selected location or Community, and preserves Back", async () => {
+  const app = harness({ always: false });
+  await app.enter("loughton");
+  await app.land();
+  assert.equal(app.run("placesMapScreen()"), "town:loughton");
+  assert.equal(app.stage.dataset.mode, "town");
+  const item = { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
+  app.context.goTo("/find/inn/");
+  app.context.state.selected = { type: "landmark", item };
+  await app.settle(); await app.land();
+  assert.equal(app.run("placesMapScreen()"), "none");
+  assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(app.calls.some(([kind]) => kind === "visit"), false);
+  await app.show("/places/loughton/"); await app.land();
+  assert.equal(app.stage.dataset.mode, "town");
+  app.context.communityScreenOpen = () => true;
+  assert.equal(app.run("placesMapScreen()"), "none");
+});
+
+test("Auto retains explicit 3D navigation without making a direct place link a static 3D look", async () => {
+  const app = harness({ always: false });
+  const item = { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
+  app.context.goTo("/find/inn/");
+  app.context.state.selected = { type: "landmark", item };
+  await app.settle();
+  assert.equal(app.run("placesMapScreen()"), "none");
+  await app.navigate(); await app.land();
+  assert.equal(app.run("placesMapScreen()"), "place:loughton:id:inn");
+  assert.equal(app.stage.dataset.mode, "place");
+  app.run("nav3dStop()");
+  await app.settle(); await app.land();
+  assert.equal(app.run("placesMapScreen()"), "none");
+  assert.equal(app.stage.dataset.mode, "hidden");
+});
+
+test("3D preference Auto is default, legacy explicit choices survive, and Auto reset persists", () => {
+  const read = fs.readFileSync(path.join(__dirname, "../js/tilt.js"), "utf8");
+  for (const [stored, expected] of [[null, "auto"], ["0", "always"], ["1", "off"], ["bad", "auto"]]) {
+    const memory = new Map(stored === null ? [] : [["ff-3d-off-v1", stored]]);
+    const c = { localStorage: { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v), removeItem: (k) => memory.delete(k) }, state: { tiltBetaSensor: 55, tiltBetaTarget: 0 }, prefersReducedMotion: () => false, startCompassSmoothing() {}, requestDraw() {} };
+    vm.createContext(c); vm.runInContext(read, c);
+    assert.equal(c.map3dPreferenceMode(), expected);
+    assert.equal(c.map3dPreferenceOn(), expected !== "off");
+    assert.equal(c.map3dPreferenceAlways(), expected === "always");
+    c.setMap3dPreferenceMode("always"); assert.equal(memory.get("ff-3d-off-v1"), "0"); assert.equal(c.state.tiltBetaTarget, 55);
+    c.setMap3dPreferenceMode("off"); assert.equal(memory.get("ff-3d-off-v1"), "1"); assert.equal(c.state.tiltBetaTarget, 0);
+    c.setMap3dPreferenceMode("auto"); assert.equal(memory.has("ff-3d-off-v1"), false); assert.equal(c.state.tiltBetaTarget, 55);
+    assert.equal(c.map3dPreferenceOn(), true); assert.equal(c.map3dPreferenceAlways(), false);
+  }
+});
+
+test("a deliberate destination tap marks one entry and starts 3D only in Always with an eligible fix", async () => {
+  const src = fs.readFileSync(path.join(__dirname, "../js/nav.js"), "utf8");
+  const start = src.indexOf("let tappedPlaceWaitingForFix");
+  const finish = src.indexOf("// The walking chip", start);
+  assert.ok(start >= 0 && finish > start);
+  for (const [always, guide, tooFar, enabled, inTown, expected] of [
+    [false, true, false, true, true, false],
+    [true, true, false, true, true, true],
+    [true, true, false, false, true, false],
+    [true, true, false, true, false, false],
+    [true, false, false, true, true, false],
+    [true, true, true, true, true, false],
+  ]) {
+    const app = harness({ always });
+    const item = { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
+    app.context.state.selected = { type: "landmark", item };
+    app.context.state.userLocation = guide ? { longitude: 1, latitude: 2, point: { x: 1, y: 2 } } : null;
+    app.context.canGuideToPlaces = () => guide;
+    app.context.hasRealLocation = () => guide;
+    app.context.tooFarToWalk = () => tooFar;
+    app.context.townForPoint = () => inTown ? TOWNS[0] : null;
+    if (!enabled) app.run("setNav3dPreference(false)");
+    app.context.history.state = { depth: 4 };
+    const writes = [];
+    app.context.writeHistoryEntry = (method, entry) => { writes.push(method); app.context.history.state = entry; };
+    app.run(src.slice(start, finish));
+    assert.equal(app.run("prepareTappedPlaceNavigation()"), guide && !tooFar);
+    assert.deepEqual(writes, guide && !tooFar ? ["replaceState"] : []);
+    assert.equal(app.context.history.state.depth, 4);
+    assert.equal(Boolean(app.context.history.state.ffWalk), guide && !tooFar);
+    assert.equal(app.run("Boolean(nav3d.key)"), expected);
+    assert.equal(app.run("nav3d.automatic"), expected);
+    // An external nearest link deliberately reuses a selection handler but remains a flat direction.
+    app.run("nav3dStop(); placesMap3d.settingOff = true");
+    writes.length = 0;
+    app.context.history.state = { depth: 5 };
+    assert.equal(app.run("prepareTappedPlaceNavigation()"), false);
+    assert.deepEqual(writes, []);
+    assert.equal(app.run("nav3d.key"), "");
   }
 });
 
@@ -728,7 +825,7 @@ test("a tap on a pin of a raised town opens it as on the 2D map, and one on a gr
   app.context.under = { cluster: { items: [{ longitude: 1, latitude: 2 }, { longitude: 3, latitude: 4 }] } };
   app.calls.length = 0;
   tap()();
-  assert.deepEqual(JSON.parse(JSON.stringify(app.calls)), [["nearer", [[1, 2], [3, 4]]], ["haptic", "select"]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(app.calls)), [["nearer", [[1, 2], [3, 4]]], ["requestDraw"], ["haptic", "select"]]);
   app.map.nearest = true;
   app.calls.length = 0;
   tap()();
@@ -782,7 +879,7 @@ test("a place opened from a raised town is looked at in 3D, setting off is the f
   await app.navigate();
   app.run("placesMap3d.old = null; placesMapPinTown(true)");
   assert.equal(app.run("placesMap3d.held"), false);
-  assert.deepEqual(JSON.parse(JSON.stringify(app.moved().filter(([name]) => name === "visit"))), [inn, inn, hall, hall].map(({ id, findSlug }) => ["visit", { lon: 1, lat: 2, links: [`/find/${findSlug}/`, `/find/${findSlug}/`, `/nearby#place=id:${id}`] }]));
+  assert.deepEqual(JSON.parse(JSON.stringify(app.moved().filter(([name]) => name === "visit"))), [inn, inn, hall, hall].map(({ id, findSlug }, i) => ["visit", { lon: 1, lat: 2, ...(i % 2 ? { handoff: true } : {}), links: [`/find/${findSlug}/`, `/find/${findSlug}/`, `/nearby#place=id:${id}`] }]));
   app.context.state.selected = null;
   await app.show("/places/loughton/pubs/");
   assert.equal(app.run("nav3d.key"), "", "leaving the page turns it off");
@@ -807,10 +904,87 @@ test("navigation turned on from the flat map waits for the town with the flat ma
   assert.equal(app.run("placesMapCovering()"), false, "the 2D map stays up and is painted");
   assert.equal(app.run("placesMapSnap()"), false, "and its camera moves as ever");
   assert.equal(app.run("nav3dButtonState()"), "nav-wait");
+  // An already running flat-map camera move is not interrupted by a whole town being shown on top of it.
+  app.context.state.viewportAnimationFrame = 42;
   app.arrive();
   await app.settle();
-  assert.deepEqual(app.moved().slice(-2), [["enter", { slug: "loughton", animate: false }], ["visit", { lon: 1, lat: 2, links: ["/find/inn/", "/find/inn/", "/nearby#place=id:inn"] }]]);
+  assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(app.moved().length, 0);
+  // The 3D renderer takes the actual camera that has just landed, in CSS pixels, not its own whole-town frame.
+  app.context.state.viewport = { scale: 400, tx: 60, ty: 100 };
+  app.context.state.viewportAnimationFrame = null;
+  await app.settle();
+  assert.deepEqual(app.moved().slice(-2), [["enter", { slug: "loughton", animate: false, fromFlat: { scale: 200, tx: 30, ty: 50 } }], ["visit", { lon: 1, lat: 2, handoff: true, links: ["/find/inn/", "/find/inn/", "/nearby#place=id:inn"] }]]);
   assert.equal(app.run("nav3dButtonState()"), "nav-flat");
+});
+
+test("a heading-up navigation handoff uses the projected screen centre, and returns through the same bearing", async () => {
+  const app = await navigating({ town: "later" });
+  // The rotated map's centre is not the raw viewport's centre; the app's unprojection owns that calculation.
+  app.context.navigationMapRotationDegrees = () => -90;
+  app.context.screenToWorld = (x, y) => ({ x: y / 200, y: -x / 200 });
+  app.arrive();
+  await app.settle();
+  const entry = app.moved().find(([name]) => name === "enter")[1].fromFlat;
+  assert.deepEqual(entry, { scale: 100, tx: -200, ty: 600, yaw: -Math.PI / 2 });
+  assert.deepEqual(JSON.parse(JSON.stringify(app.host().viewport())), entry);
+  await app.land();
+  app.run("nav3dStop()");
+  await app.settle();
+  assert.equal(app.stage.dataset.mode, "leaving");
+  assert.deepEqual(app.moved().at(-1), ["hide", { toFlat: entry }]);
+  await app.land();
+  assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(app.run("nav3d.key"), "");
+});
+
+test("a deliberate Auto route from a turned town lands into the heading-up map, without changing its selection", async () => {
+  const app = harness({ always: false });
+  await app.show("/places/loughton/");
+  await app.land();
+  app.context.navigationMapRotationDegrees = () => -90;
+  app.context.goTo("/find/inn/");
+  app.context.history.state = { ffTapDirections: true, ffWalk: true };
+  const selected = app.context.state.selected = { type: "landmark", item: { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } } };
+  assert.equal(app.run("placesMapSnap()"), true, "the hidden flat camera is framed before the raised map drops");
+  await app.settle();
+  assert.equal(app.stage.dataset.mode, "falling");
+  assert.equal(app.moved().at(-1)[0], "drop");
+  assert.equal(app.moved().at(-1)[1].gentle, true);
+  assert.deepEqual(app.moved().at(-1)[1].routeAnchor, [1, 2]);
+  assert.equal(app.run("placesMap3d.routePitchHeld"), true);
+  await app.land();
+  assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(app.run("placesMap3d.routePitchHeld"), false);
+  assert.ok(app.calls.some(([name]) => name === "compassSmoothing"));
+  assert.equal(app.context.state.selected, selected);
+  assert.equal(app.context.history.state.ffTapDirections, true);
+});
+
+test("a tilted 2D entry takes its actual local scale and pitch, while reduced motion keeps a cut", async () => {
+  for (const calm of [false, true]) {
+    const app = await navigating({ calm, town: "later" });
+    app.context.tiltActive = () => true;
+    app.context.tiltRotateXDeg = () => 30;
+    app.context.screenToWorld = (x, y) => ({ x: x / 400, y: y / 200 });
+    app.arrive();
+    await app.settle();
+    const flat = app.moved().find(([name]) => name === "enter")[1].fromFlat;
+    if (calm) assert.equal(flat, undefined);
+    else {
+      assert.ok(Math.abs(flat.scale - 200) < 1e-8);
+      assert.ok(Math.abs(flat.pitch - Math.PI / 3) < 1e-8);
+      assert.ok(Math.abs(flat.tx) < 1e-8);
+      assert.ok(Math.abs(flat.ty + 400) < 1e-8);
+    }
+    await app.land();
+    app.run("nav3dStop()");
+    await app.settle();
+    const down = app.moved().at(-1);
+    assert.equal(down[0], "hide");
+    if (calm) assert.equal(down[1].toFlat, undefined);
+    else assert.deepEqual(down[1].toFlat, flat, "the tilted route fades toward the same local camera");
+  }
 });
 
 test("a tap on the ground between the houses does not end navigation in 3D, and outside it moves Nearby as before", async () => {
@@ -860,7 +1034,8 @@ test("turning navigation off goes back to the flat map, framed before it shows",
   app.run("nav3dStop()");
   await app.settle();
   const names = app.calls.map(([name]) => name);
-  assert.ok(names.indexOf("frameFlat") >= 0 && names.indexOf("frameFlat") < names.indexOf("drop"), names.join());
+  assert.ok(names.indexOf("frameFlat") >= 0 && names.indexOf("frameFlat") < names.indexOf("hide"), names.join());
+  assert.deepEqual(app.moved().at(-1), ["hide", { toFlat: { scale: 100, tx: 10, ty: 20 } }]);
 });
 
 test("turning the switch or 3D view off turns navigation off", async () => {
@@ -1039,6 +1214,31 @@ test("a building that is one of the places chosen has no pin of its own, and hop
   assert.deepEqual(app.calls.filter(([name]) => name === "hop"), [["hop", ["/find/hall/"]]]);
   const markers = app.run(`placesMapPins([{ items: [{ findSlug: "hall" }] }, { items: [{ findSlug: "inn" }] }, { items: [{ findSlug: "hall" }, { findSlug: "inn" }] }])`);
   assert.deepEqual(JSON.parse(JSON.stringify(markers)).map(({ items }) => items.map((item) => item.findSlug)), [["inn"], ["hall", "inn"]]);
+});
+
+test("a painted place retains its pointer when its group is opened, until returning home or changing the choice", async () => {
+  const app = harness();
+  const hall = { id: "hall", findSlug: "hall", longitude: 1, latitude: 2 };
+  const inn = { id: "inn", findSlug: "inn", longitude: 3, latitude: 4 };
+  const other = { id: "other", findSlug: "other", longitude: 5, latitude: 6 };
+  app.map.monuments = () => [{ link: "/find/hall/" }, { link: "/find/other/" }];
+  await app.show("/places/loughton/");
+  await app.land();
+  await app.show("/places/loughton/pubs/");
+  app.context.markers = [hall, inn, other].map((item) => ({ items: [item] }));
+  const pins = () => Array.from(app.run("placesMapPins(markers)"), ({ items }) => items[0].id);
+  assert.deepEqual(pins(), ["inn"], "the overview still lets the paintings stand in for their pins");
+  app.context.under = { cluster: { items: [hall, inn] } };
+  app.host().pin(50, 60)();
+  assert.deepEqual(pins(), ["hall", "inn"], "only the inspected group's painting keeps its pointer");
+  app.run('placesMapStrayed("loughton")');
+  app.map.home = () => {};
+  app.run("placesMapHomePill().go()");
+  assert.deepEqual(pins(), ["inn"], "return to town restores the ordinary overview");
+  app.host().pin(50, 60)();
+  assert.deepEqual(pins(), ["hall", "inn"]);
+  await app.show("/places/loughton/nearby/");
+  assert.deepEqual(pins(), ["inn"], "changing the choice clears the disclosed group");
 });
 
 test("a forest that cannot be made for a reader who has gone on to another screen takes nothing from it", async () => {
@@ -2423,4 +2623,52 @@ test("opening the 3D map has the base saves stand aside, and the save is looked 
   heard.length = 0;
   await app.show("/places/loughton/");
   assert.ok(heard.includes("signal, map"), "when the screen changes");
+});
+
+// A location transition follows the same ground plane as the rising/falling land.
+// The destination's projected position must not fly out and back as the land changes height.
+test("a route trajectory preserves its ground anchor and is reversible across a large change of scale", async () => {
+  const { routeTrajectory, routeTravelTime } = await engine("dive.js");
+  const start = { x: 0, z: -8, dist: 34, yaw: 0, pitch: Math.PI / 2, free: 1 };
+  const goal = { x: 9, z: 4, dist: 1.5, yaw: 0, pitch: Math.PI / 2, free: 0 };
+  const high = 4;
+  const samples = Array.from({ length: 101 }, (_, i) => routeTrajectory(start, goal, high, 0, i / 100));
+  assert.deepEqual(samples[0].pose, start);
+  assert.deepEqual(samples.at(-1).pose, goal);
+  assert.ok(routeTravelTime(start, goal, high, 0) > 1, "a 20x move is not squeezed into the old short leap");
+  for (let i = 1; i < samples.length; i++) {
+    const a = samples[i - 1], b = samples[i];
+    assert.ok(b.far <= a.far && b.far > 0, "distance to the actual land is monotone and in front of the camera");
+    assert.ok(b.high <= a.high && b.high >= 0, "the town's height never kicks up before going down");
+    const point = sample => (goal.x - sample.pose.x) / sample.far;
+    assert.ok(point(b) <= point(a) + 1e-10 && point(b) >= -1e-10, "destination approaches smoothly without crossing the ground anchor");
+  }
+  const near = samples[1], far = samples.at(-2);
+  assert.ok(Math.abs(Math.log(near.far / samples[0].far)) < 0.002, "the move does not start at full speed");
+  assert.ok(Math.abs(Math.log(far.far / samples.at(-1).far)) < 0.002, "the move eases into its destination");
+  const reverse = Array.from({ length: 101 }, (_, i) => routeTrajectory(start, goal, high, 0, 1 - i / 100));
+  assert.deepEqual(reverse[0].pose, goal);
+  assert.deepEqual(reverse.at(-1).pose, start);
+});
+
+test("a pitched route's actual off-centre ground point has a monotone screen path with a changing optical centre", async () => {
+  const { routeTrajectory, routePoint, routeAnchorPose } = await engine("dive.js");
+  const start = { x: 0, z: -8, dist: 34, yaw: -0.3, pitch: 0.82, free: 1 };
+  const goal = { x: 9, z: 4, dist: 1.5, yaw: 0, pitch: Math.PI / 2, free: 0 };
+  const screen = { w: 393, h: 852 }, point = [9.35, 3.7], high = 4;
+  const focal = 420;
+  const from = routePoint(start, high, point, focal, { x: 0, y: 250 }, screen);
+  const end = routePoint(goal, 0, point, focal, { x: 0, y: 0 }, screen);
+  assert.ok(from && end);
+  for (let i = 0; i <= 100; i++) {
+    const u = i / 100, p = u * u * (3 - 2 * u);
+    const { pose, high: land } = routeTrajectory(start, goal, high, 0, u);
+    const offset = { x: 0, y: 250 * (1 - p) };
+    const pixel = from.map((x, k) => x + (end[k] - x) * p);
+    const fixed = routeAnchorPose(pose, land, point, pixel, focal, offset, screen);
+    const projected = routePoint(fixed, land, point, focal, offset, screen);
+    assert.ok(Math.hypot(projected[0] - pixel[0], projected[1] - pixel[1]) < 1e-7);
+    for (const k of ["yaw", "pitch", "dist", "free"]) assert.equal(fixed[k], pose[k]);
+    if (i === 0 || i === 100) assert.ok(Math.hypot(fixed.x - pose.x, fixed.z - pose.z) < 1e-7, "exact endpoint unchanged");
+  }
 });

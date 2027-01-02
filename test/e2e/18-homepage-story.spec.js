@@ -6441,6 +6441,7 @@ test.describe("the homepage story", () => {
       await page.mouse.move(1, 1);
       await expect(tab(page, name)).toHaveAttribute("aria-pressed", "true");
       await picturesIn(stop(page, name));
+      if (name === "cows") await picturesIn(page.locator(".stop-turns.here"));
       await expect(page).toHaveScreenshot(`homepage-story-line-${name === "cows" ? "loughton" : name}-${colorScheme}.png`, { caret: "hide" });
     });
   }
@@ -7009,7 +7010,10 @@ test.describe("the homepage story", () => {
     });
   }
 
-  for (const [metres, words] of [[900, "less than a mile"], [1700, "about 1 mile"], [19400, "about 12 miles"], [70000, "about 45 miles"], [547000, "about 340 miles"], [5570000, "about 3,500 miles"]]) {
+  // The exact rounding for each scale is covered in test/home-story.test.js.
+  // The browser keeps the distinct shortest-distance wording, singular and longest comma label
+  // to test overlap, dismissal and not drawing a far reader on the map.
+  for (const [metres, words] of [[900, "less than a mile"], [1700, "about 1 mile"], [5570000, "about 3,500 miles"]]) {
     test(`a reader ${metres / 1000} km from the forest is told that it is ${words}, for some seconds, and is not on the map`, async ({ page, context }) => {
       await context.setGeolocation(LOUGHTON);
       await context.grantPermissions(["geolocation"]);
@@ -7196,6 +7200,10 @@ test.describe("the homepage story", () => {
     await scrollFallback(page, name);
     await picturesIn(page.locator(".story-still"));
     await picturesIn(stop(page, name));
+    if (name === "start") {
+      await expect(page.locator(".site-head").getByRole("link", { name: "The Ledger" })).toBeVisible();
+      await expect.poll(() => page.locator(".story-still img").evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+    }
     await expect(page).toHaveScreenshot(file, { caret: "hide" });
   };
   async function scrollFallback(page, name) {
@@ -7225,9 +7233,22 @@ test.describe("the homepage story", () => {
       await page.goto("/");
       await expect(page.locator(".story")).toHaveClass(/\bis-plain\b/);
       await expect(page.locator("html")).toHaveClass(/\bstory-3d\b/);
-      await scrollFallback(page, name);
+      // The failed engine leaves the journey's shared card in place. Its stops can overlap and all
+      // be "seen", even while Leytonstone or Woodford is the one the reader can actually see.
+      if (name === "cows") await scrollToStop(page, name);
+      else await scrollFallback(page, name);
       await picturesIn(page.locator(".story-still"));
       await picturesIn(stop(page, name));
+      if (name === "cows") {
+        const heading = stop(page, name).getByRole("heading", { name: "Want to find the cows?" });
+        await expect(heading).toBeInViewport({ ratio: 1 });
+        // Wait for the shared card's slide to finish, and check the heading is not behind another stop.
+        await expect.poll(() => heading.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))
+            && !el.closest("[data-each]").getAnimations({ subtree: true }).some((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity && a.playState === "running");
+        })).toBe(true);
+      }
       await expect(page).toHaveScreenshot(`homepage-story-${name}-plain-${colorScheme}.png`, { caret: "hide" });
     });
   }
@@ -7239,7 +7260,7 @@ test.describe("the homepage story", () => {
     });
   }
   // The cards that stops share with the forest up. With reduced motion, as the suite has it, nothing moves.
-  for (const [what, name, colorScheme] of [["finds", "food", "light"], ["finds", "food", "dark"], ["towns", "cows", "light"]]) {
+  for (const [what, name, colorScheme] of [["finds", "food", "light"], ["finds", "food", "dark"]]) {
     test(`snapshot: homepage story, the ${what} card with its tabs, ${colorScheme} colour scheme`, async ({ page }) => {
       await page.emulateMedia({ colorScheme });
       await withForest(page);

@@ -44,6 +44,14 @@ test.describe("Settings screen", () => {
     await expect(access.getByRole("link", { name: "Join the waiting list" })).toHaveCount(0);
   });
 
+  test("Settings About links to the story of how the app was built", async ({ page }) => {
+    const about = page.locator(".settings-section").filter({ has: page.getByRole("heading", { name: "About", exact: true }) });
+    const story = about.getByRole("link", { name: "How Epping Forest Finds was built", exact: true });
+    await expect(story).toHaveAttribute("href", "https://simonmcmanus.com/posts/building-epping-forest-finds/");
+    await expect(story).toHaveAttribute("target", "_blank");
+    await expect(story).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
   test("settings screen shows a walking radius slider", async ({ page }) => {
     await expect(page.locator("#settingsWalkMins")).toHaveAttribute("type", "range");
   });
@@ -127,31 +135,39 @@ test.describe("Settings screen", () => {
       return max;
     }, beta);
     const tiltDeg = (page) => page.evaluate(() => state.renderedTiltRotateXDeg);
-    const switch3d = (page) => page.getByRole("checkbox", { name: /3D view/ });
+    const mode3d = (page, value) => page.locator(`input[name="settingsMap3d"][value="${value}"]`);
 
-    test("the 3D view switch is on by default and tilts the map when the phone is lifted", async ({ page }) => {
-      await expect(switch3d(page)).toBeChecked();
+    test("3D view defaults to Auto, and Auto and Always retain phone-driven 2D perspective", async ({ page }) => {
+      await expect(mode3d(page, "auto")).toBeChecked();
       await pitchPhone(page, 55);
+      await expect.poll(() => tiltDeg(page), { message: "the default Auto map tilts when lifted" }).toBeGreaterThan(55);
+      await mode3d(page, "always").check();
       await expect.poll(() => tiltDeg(page)).toBeGreaterThan(55);
+      await mode3d(page, "off").check();
+      await expect.poll(() => tiltDeg(page)).toBe(0);
+      await mode3d(page, "auto").check();
+      await expect.poll(() => tiltDeg(page), { message: "Auto resumes the already held phone angle" }).toBeGreaterThan(55);
+      expect(await page.evaluate(() => localStorage.getItem("ff-3d-off-v1"))).toBeNull();
     });
 
     test("turning 3D view off flattens the map, keeps it flat when the phone is lifted, and is remembered", async ({ page }) => {
+      await mode3d(page, "always").check();
       await pitchPhone(page, 55);
-      await expect.poll(() => tiltDeg(page), { message: "tilted while the switch is on" }).toBeGreaterThan(55);
-      await switch3d(page).uncheck();
+      await expect.poll(() => tiltDeg(page), { message: "tilted while Always is chosen" }).toBeGreaterThan(55);
+      await mode3d(page, "off").check();
       await expect.poll(() => tiltDeg(page), { message: "the map settles flat" }).toBe(0);
       expect(await maxTiltWhileLifted(page, 70), "lifting the phone no longer tilts the map").toBe(0);
       await page.reload();
       await waitForUiToSettle(page);
       await page.click("#settingsToggle");
-      await expect(switch3d(page)).not.toBeChecked();
+      await expect(mode3d(page, "off")).toBeChecked();
       expect(await maxTiltWhileLifted(page, 70), "still flat after a reload").toBe(0);
-      await switch3d(page).check();
+      await mode3d(page, "always").check();
       await expect.poll(() => tiltDeg(page), { message: "switching it back on tilts the map again" }).toBeGreaterThan(55);
     });
 
     test("snapshot: settings 3D view off", async ({ page }) => {
-      await switch3d(page).uncheck();
+      await mode3d(page, "off").check();
       await page.waitForFunction(() => state.renderedTiltRotateXDeg === 0);
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
@@ -162,6 +178,7 @@ test.describe("Settings screen", () => {
     });
 
     test("with 3D off, the map still turns with the phone so the radar keeps pointing ahead", async ({ page }) => {
+      await mode3d(page, "off").check();
       // Rotation the user actually sees: the angle the map was last drawn at, plus the CSS
       // spin applied on top of that bitmap between redraws.
       const paintedRotation = () => page.evaluate(() => {
@@ -203,6 +220,7 @@ test.describe("Settings screen", () => {
     });
 
     test("the phone's pitch gives the gentle tilt only, however far it is lifted", async ({ page }) => {
+      await mode3d(page, "always").check();
       await pitchPhone(page, 55);
       await expect.poll(() => page.evaluate(() => state.renderedTiltRotateXDeg), { message: "normal viewing angle shows noticeable depth" }).toBeGreaterThan(55);
       const upright = await pitchPhone(page, 85);
