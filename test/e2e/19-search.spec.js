@@ -1325,7 +1325,7 @@ test.describe("Find tag-first entry", () => {
     await expect(tag).toHaveAttribute("inputmode","numeric");
     const example = page.locator("#mapTagLookup .physical-tree-tag--example");
     await expect(example).toHaveText("27400");
-    expect(await example.evaluate(el=>getComputedStyle(el).backgroundImage)).toContain("/data/icons/detail/tree-tag-plate-02-moss-left.webp");
+    expect(await example.evaluate(el=>getComputedStyle(el, "::before").backgroundImage)).toContain("/data/icons/detail/tree-tag-plate-02-moss-left.webp");
     const nav = page.locator("#searchToggle svg");
     await expect(nav.locator('path[d="m16.7 16.9 5.1 5.1"]')).toHaveCount(0);
     await expect(nav.locator('circle')).toHaveCount(2);
@@ -1366,6 +1366,16 @@ test.describe("Find tag-first entry", () => {
     const plate = page.locator(".tree-facts .physical-tree-tag--detail");
     await expect(plate).toHaveText("15597");
     await expect(plate).toHaveAttribute("data-tag-finish", finishes[0]);
+    const artwork = await plate.evaluate(async el => {
+      const art = getComputedStyle(el, "::before");
+      const image = new Image();
+      image.src = art.backgroundImage.slice(5, -2);
+      await image.decode();
+      return { width: parseFloat(art.width), height: parseFloat(art.height), baseWidth: el.offsetWidth, baseHeight: el.offsetHeight, pixels: image.naturalWidth };
+    });
+    expect(artwork.width).toBeGreaterThan(artwork.baseWidth);
+    expect(artwork.height).toBeGreaterThan(artwork.baseHeight);
+    expect(artwork.pixels).toBe(320);
     await expect(plate.locator(".physical-tree-tag-stamp")).toHaveCount(0);
     await plate.scrollIntoViewIfNeeded();
     await page.screenshot({path:testInfo.outputPath("find-tree-detail-tag.png")});
