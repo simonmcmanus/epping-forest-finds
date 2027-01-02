@@ -24712,8 +24712,7 @@ function pointsHudFixture(app, { reducedMotion = false } = {}) {
   const realGetById = doc.getElementById;
   const realCreate = doc.createElement;
   const realReadyState = doc.readyState;
-  // The shared stub answers any id with an element, so say outright that no beta welcome is on screen.
-  doc.getElementById = (id) => (id === "betaWelcomeOverlay" ? null : ({ navPoints: root, pointsHudLayer: layer, pointsHudAnnounce: announcer, communityAnnounce: communityAnnouncer, communityAccount: accountHost, reportToggle: tab })[id] || realGetById.call(doc, id));
+  doc.getElementById = (id) => ({ navPoints: root, pointsHudLayer: layer, pointsHudAnnounce: announcer, communityAnnounce: communityAnnouncer, communityAccount: accountHost, reportToggle: tab })[id] || realGetById.call(doc, id);
   doc.createElement = (tag) => makeNode(tag);
   doc.readyState = "complete";
   const realViewport = [win.innerWidth, win.innerHeight, win.matchMedia];

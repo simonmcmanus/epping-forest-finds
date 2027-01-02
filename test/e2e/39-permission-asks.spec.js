@@ -613,13 +613,12 @@ test.describe("the 3D offer after a blocking card leaves, on iPhone", () => {
       navigator.permissions.query = (d) => (d && d.name === "geolocation" ? Promise.resolve({ state: "granted" }) : query(d));
     });
     await gotoAndWaitForMap(page, "/nearby");
-    const welcome = page.getByRole("dialog", { name: "You’re in the beta" });
+    const welcome = page.getByRole("group", { name: "You’re in the beta" });
     await expect(welcome).toBeVisible();
-    // The modal holds the slot, so the offer waits.
-    await expect(page.locator("#consentBanner")).toBeHidden();
+    // The welcome holds the slot, so the offer waits.
     expect(await motionOfferCount(page)).toBe(0);
 
-    await welcome.getByRole("button", { name: "Close" }).click();
+    await welcome.getByRole("button", { name: "Got it" }).click();
     await expect(welcome).toHaveCount(0);
     await expect(page.locator("#consentBanner")).toContainText("Turn on the 3D view");
     await waitForFrames(page, 30);

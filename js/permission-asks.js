@@ -526,7 +526,8 @@ function showUsageNotice() {
   if (!banner || !usageNoticeDue()) return false;
   // A due beta welcome goes first; the notice shows when it closes, if it has not been said by then.
   if (typeof betaWelcomeHoldCard === "function" && betaWelcomeHoldCard(showUsageNotice)) {
-    banner.hidden = true;
+    // The welcome already on screen is this same card, and says the notice itself.
+    if (typeof betaWelcomeUp === "undefined" || !betaWelcomeUp) banner.hidden = true;
     return true;
   }
   const dismiss = showOkNotice({
