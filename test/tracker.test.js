@@ -50,7 +50,7 @@ function loadTracker({ consent = true, respond = () => ({ ok: true, status: 200 
   };
   context.globalThis = context;
   vm.createContext(context);
-  vm.runInContext(`${SOURCE}\nglobalThis.api = { trackSearchResults, trackSearchPick, trackSearchCleared, trackTagLookup, trackWalkOpen, trackFeature, trackViewSoon, trackClick, trackLocation, initTracker, trackerFlushQueue, setTrackingConsent, startLocationTracking, stopLocationTracking };`, context);
+  vm.runInContext(`${SOURCE}\nglobalThis.api = { trackSearchResults, trackSearchPick, trackSearchCleared, trackTagLookup, trackSearchClosed, trackTagDrop, trackWalkOpen, trackFeature, trackViewSoon, trackClick, trackLocation, initTracker, trackerFlushQueue, setTrackingConsent, startLocationTracking, stopLocationTracking };`, context);
   const queued = () => JSON.parse(storage.get("ff-track-queue") || "[]");
   const fire = (target, type) => Promise.all((listeners[target].get(type) || []).map((fn) => fn({ type })));
   return { api: context.api, sent, queued, timers, context, fire, clock };
@@ -576,19 +576,25 @@ test("a tree tag is read from what was typed, and longer or phone-like numbers a
   for (const query of ["07700900123", "07700 900123", "123456", "0123456", "a104", "m11", "oak 42"]) assert.equal(tagQuery(query), null, query);
 });
 
-test("a tag lookup is recorded with no position, and a number that grows into a phone number records nothing", () => {
-  const app = loadTracker({ state: { userLocation: { latitude: 51.65, longitude: 0.04 } } });
-  app.api.trackTagLookup("42", true);
-  const [event] = app.queued();
-  assert.deepEqual(Object.keys(event).sort(), ["matched", "tagNumber", "ts", "type", "uid"]);
-  const typing = loadTracker();
-  const timers = [];
-  typing.context.setTimeout = (fn) => timers.push(fn);
-  typing.context.clearTimeout = (id) => { if (id) timers[id - 1] = null; };
-  typing.api.trackTagLookup("77009", false);
-  typing.api.trackSearchResults("07700900123", 0);
-  for (const fn of timers) fn?.();
-  assert.deepEqual(typing.queued(), []);
+test("a tag lookup waits for a pick or for Search to close, and carries no position", () => {
+  for (const finish of [(api) => api.trackSearchClosed(), (api) => api.trackSearchPick("42", "tree", { tagNumber: "42" })]) {
+    const { api, queued } = loadTracker({ state: { userLocation: { latitude: 51.65, longitude: 0.04 } } });
+    api.trackTagLookup("42", true); // this harness runs every timer at once: the pause has passed
+    assert.deepEqual(queued(), []);
+    finish(api);
+    const [event] = queued();
+    assert.deepEqual(Object.keys(event).sort(), ["matched", "tagNumber", "ts", "type", "uid"]);
+  }
+});
+
+test("a pause part way through a phone number records nothing, even when Search is then closed", () => {
+  const { api, queued } = loadTracker();
+  api.trackTagLookup("7700", false); // "07700", then a pause
+  assert.deepEqual(queued(), []);
+  api.trackTagDrop(); // the next digit is typed
+  api.trackSearchResults("07700900123", 0);
+  api.trackSearchClosed();
+  assert.deepEqual(queued(), []);
 });
 
 test("tag lookups are kept by the server, survive packing and are summarised for the admin", () => {

@@ -1340,7 +1340,7 @@ test("a \"nearest\" link that opens the first result by itself records no pick",
   expect(types).not.toContain("search_pick");
 });
 
-test("a tree tag search is recorded as its number, and whether a tree has it; a phone number records nothing", async ({ page }) => {
+test("a tree tag search is recorded when Search closes, never on a pause, and a phone number records nothing", async ({ page }) => {
   await page.route(/\/api\/track/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.addInitScript(() => localStorage.setItem("ff-track-v1", "1"));
   await skipOnboarding(page);
@@ -1350,11 +1350,23 @@ test("a tree tag search is recorded as its number, and whether a tree has it; a 
   await page.locator("#searchToggle").click();
   const events = () => page.evaluate(() => JSON.parse(localStorage.getItem("ff-track-queue") || "[]")
     .filter((e) => ["search", "tag"].includes(e.type)).map(({ uid, ts, ...rest }) => rest));
+  const input = page.locator("#mapSearchInput");
+  const close = () => page.locator("#nearbyToggle").click();
+
+  // A phone number typed with a pause after its first five digits.
+  await input.pressSequentially("07700");
+  await page.waitForTimeout(2500);
+  expect(await events()).toEqual([]);
+  await input.pressSequentially("900123");
+  await close();
+  await expect(page.locator("#mapSearchInput")).toHaveCount(0);
+  expect(await events()).toEqual([]);
 
   const onMap = await page.evaluate(() => state.trees.some((tree) => Number(tree.tagNumber) === 42));
-  await page.locator("#mapSearchInput").fill("#0042");
-  await expect.poll(events).toEqual([{ type: "tag", tagNumber: "42", matched: onMap }]);
-  await page.locator("#mapSearchInput").fill("07700900123");
+  await page.locator("#searchToggle").click();
+  await input.fill("#0042");
   await page.waitForTimeout(2500);
-  expect(await events()).toHaveLength(1);
+  expect(await events()).toEqual([]);
+  await close();
+  await expect.poll(events).toEqual([{ type: "tag", tagNumber: "42", matched: onMap }]);
 });

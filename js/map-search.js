@@ -1194,6 +1194,7 @@ function setSearchQuery(value) {
     searchCameraAppliedKey = "";
   }
   state.searchQuery = next;
+  if (typeof trackTagDrop === "function") trackTagDrop();
   searchQueryRetarget = true;
   syncLiveQueryStringForScreen();
   // A new query always supersedes the fit pending for the old one, and the next render arms a fresh fit for it

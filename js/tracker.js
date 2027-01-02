@@ -279,13 +279,14 @@ function trackerSearchFlush() {
   trackerSendEvent({ ts: new Date().toISOString(), ...pending.event });
 }
 
-// The newest typed query replaces whatever was waiting; `key` is null when it is not to be recorded.
-function trackerSearchSettle(key, event) {
+// The newest typed query replaces whatever was waiting; `key` is null when it is not to be recorded. A `held` one is not
+// sent on the pause: only a pick, or Search closing, says it is finished.
+function trackerSearchSettle(key, event, { held = false } = {}) {
   if (!hasTrackingConsent()) return;
   clearTimeout(_trackerSearchTimer);
   _trackerSearchTimer = null;
   _trackerSearchPending = key && key !== _trackerSearchSent ? { key, event } : null;
-  if (_trackerSearchPending) _trackerSearchTimer = setTimeout(trackerSearchFlush, TRACKER_SEARCH_SETTLE_MS);
+  if (_trackerSearchPending && !held) _trackerSearchTimer = setTimeout(trackerSearchFlush, TRACKER_SEARCH_SETTLE_MS);
 }
 
 // Called each time results are drawn for a typed query; one event goes once they stop changing.
@@ -294,9 +295,20 @@ function trackSearchResults(query, resultCount) {
   trackerSearchSettle(text || null, { type: "search", query: text, resultCount });
 }
 
-// A tree tag looked up: `matched` says whether a tree on the map carries that number.
+// A tree tag looked up: `matched` says whether a tree on the map carries that number. Held back, since a pause part way
+// through typing a phone number leaves digits that look like a tag.
 function trackTagLookup(tagNumber, matched) {
-  trackerSearchSettle(`tag:${tagNumber}`, { type: "tag", tagNumber, matched });
+  trackerSearchSettle(`tag:${tagNumber}`, { type: "tag", tagNumber, matched }, { held: true });
+}
+
+// The field has changed: the number that was in it is not what is being looked up.
+function trackTagDrop() {
+  if (_trackerSearchPending?.event.type === "tag") _trackerSearchPending = null;
+}
+
+// Search is no longer open, so a number still held is final.
+function trackSearchClosed() {
+  if (_trackerSearchPending?.event.type === "tag") trackerSearchFlush();
 }
 
 // The field was emptied: the same words typed again are a new search.
@@ -380,6 +392,7 @@ function trackViewSoon() {
   _trackerViewDue = true;
   setTimeout(() => {
     _trackerViewDue = false;
+    if (typeof state !== "undefined" && !state.searchScreenOpen) trackSearchClosed();
     // The launch is recorded when boot ends (routerBootFinished), and nothing is remembered without consent.
     if ((typeof routerBooting !== "undefined" && routerBooting) || !hasTrackingConsent()) return;
     const view = trackerViewFor(window.location.pathname, window.location.hash);
