@@ -240,6 +240,24 @@ test.describe("Searching the map", () => {
     await expect(page).toHaveScreenshot("search-results-walks.png");
   });
 
+  test("Escape in Search opened over Places clears the query, leaving Search open at the same address", { tag: "@desktop" }, async ({ page }) => {
+    await page.goto("/places/");
+    await page.waitForFunction(() => townsPageMapShowing());
+    await page.click("#searchToggle");
+    const input = page.locator("#mapSearchInput");
+    await input.fill("oak");
+    await expect(page.locator("#mapSearchResults .nearest-item").first()).toBeVisible();
+    const address = page.url();
+
+    for (const press of ["first", "second"]) {
+      await input.press("Escape");
+      expect(page.url(), `${press} Escape`).toBe(address);
+      await expect(input, `${press} Escape`).toHaveValue("");
+      await expect(page.locator("#inspectorTitle"), `${press} Escape`).toHaveText("Search");
+      await expect(page.locator("#mapSearchResults .search-examples"), `${press} Escape`).toBeVisible();
+    }
+  });
+
   test("the search icon opens Search, with its glyph, focus ring and example searches", async ({ page }) => {
     await test.step("the search icon in the main navigation opens the search screen", async () => {
       await expect(page.locator("#searchToggle")).toBeVisible();

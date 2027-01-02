@@ -105,8 +105,9 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   if (!restoreToken) writeHistoryEntry(onTownsPage() ? "replaceState" : "pushState", { ...(history.state || {}), townPicker: townPickerState.token }, "/places/");
   // Focus is not inside the bar, so Escape is heard on the document while choosing.
   // Over an open bus, stop or train panel the press is that one's (js/transit.js), whichever of the two hears it first.
+  // Under Search, Settings or another screen opened over the map the press is that screen's too (Search's field clears itself).
   townPickerState.onEscape = (event) => {
-    if (event.key === "Escape" && !event.defaultPrevented && !window.Transit?.isOpen() && townPickerState.overlay === overlay) { event.preventDefault(); closeTownPicker({ viaHistory: true }); }
+    if (event.key === "Escape" && !event.defaultPrevented && !window.Transit?.isOpen() && townPickerState.overlay === overlay && isOverviewScreenActive()) { event.preventDefault(); closeTownPicker({ viaHistory: true }); }
   };
   document.addEventListener("keydown", townPickerState.onEscape);
 }
