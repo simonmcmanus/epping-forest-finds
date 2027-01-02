@@ -1804,7 +1804,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     const stays = alike(3);
     flown = !grown || calm.matches || stays ? 1 : 0;
     /* the town pointed at is let go only as the camera leaves: from nature to food it stays, but for the room that a lower card gives it, and so does the name */
-    if (!alike(2)) {
+    /* but for one chosen from the filters' list, whose view of it is what has changed */
+    if (!alike(2) && !(zoom && zoom === over && now().free)) {
       over = zoom = null;
       api?.point(null);
     }

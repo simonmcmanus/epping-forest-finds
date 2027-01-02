@@ -873,7 +873,7 @@ test.describe("the homepage story", () => {
     await list.selectOption("Loughton");
     await expect(lead).toHaveText(/^[\d,]+ places and features in Loughton$/);
     await expect(page.locator("#storyStatus")).toHaveText(/^[\d,]+ places and features in Loughton$/);
-    expect(await page.evaluate(() => window.__forest.pointed)).toBe("loughton");
+    await expect.poll(() => page.evaluate(() => window.__forest.look.mix[0][0].towns), "the map goes in to it").toEqual(["loughton"]);
     const food = filters.getByRole("button", { name: /Food/ });
     await food.click();
     await expect(lead).toHaveText(`${await food.locator("strong").textContent()} places to eat, drink and shop in Loughton`);
