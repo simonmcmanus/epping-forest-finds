@@ -19,13 +19,19 @@ async function record(page, slowTokens = []) {
     }
     window.__entrance = [];
     const real = Element.prototype.animate;
+    const ids = new WeakMap();
+    let nextId = 0;
     Element.prototype.animate = function animate(frames, options) {
       if (options && options.id === "entrance") {
+        const scheduled = performance.now() + options.delay;
+        if (!ids.has(this)) ids.set(this, ++nextId);
         window.__entrance.push({
+          nodeId: ids.get(this),
           target: this.id || (this.closest("[data-forest-panel]") ? "card" : this.closest(".town-about") ? "about" : this.closest(".towns-index") ? "link" : String(this.className)),
           props: [...new Set([].concat(frames).flatMap((frame) => Object.keys(frame)))].sort(),
           delay: options.delay,
-          end: options.delay + options.duration,
+          scheduled,
+          end: scheduled + options.duration,
         });
       }
       return real.call(this, frames, options);
@@ -65,15 +71,50 @@ test.describe("Places panel entrance", () => {
       expect(dealt.length).toBeGreaterThanOrEqual(6);
       expect(dealt.length).toBeLessThanOrEqual(name === "card" ? 8 : 11);
       for (const animation of all) expect(animation.props).toEqual(["opacity", "translate"]);
+      expect(new Set(all.map((a) => a.nodeId)).size).toBe(all.length);
       // Each row starts after the one above it, and everything is over in about half a second.
-      const delays = dealt.slice(0, 6).map((a) => a.delay);
-      expect(delays).toEqual([...delays].sort((a, b) => a - b));
-      expect(new Set(delays).size).toBe(delays.length);
-      expect(Math.max(...all.map((a) => a.end))).toBeLessThan(700);
+      const starts = dealt.slice(0, 6).map((a) => a.scheduled);
+      expect(starts).toEqual([...starts].sort((a, b) => a - b));
+      expect(new Set(starts).size).toBe(starts.length);
+      expect(Math.max(...all.map((a) => a.end)) - Math.min(...all.map((a) => a.scheduled))).toBeLessThan(700);
       expect(await atRest(page, rows)).toBe(true);
       expect(await atRest(page, "#inspectorTitle")).toBe(true);
     });
   }
+
+  test("a parser pause between Places rows keeps the same stagger @desktop", async ({ page }) => {
+    await record(page);
+    // A delayed blocking script between two server-rendered rows forces distinct
+    // mutation scans, as a streamed HTML response can on a busy connection.
+    await page.route("**/__entrance-parser-pause.js", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 90));
+      await route.fulfill({ contentType: "application/javascript", body: "// parsing may continue" });
+    });
+    await page.route("**/places/", async (route) => {
+      const response = await route.fetch();
+      const html = await response.text();
+      const afterFourth = '<li><a class="town-link" href="/places/chingford/">';
+      expect(html).toContain(afterFourth);
+      await route.fulfill({ response, body: html.replace(afterFourth,
+        '<script src="/__entrance-parser-pause.js"></script>' + afterFourth) });
+    });
+    await open(page, "/places/");
+    await done(page);
+    const all = await played(page);
+    const rows = all.filter((a) => a.target === "link");
+    expect(rows.length).toBeGreaterThanOrEqual(6);
+    expect(rows.length).toBeLessThanOrEqual(8);
+    expect(new Set(all.map((a) => a.nodeId)).size).toBe(all.length);
+    for (const animation of all) expect(animation.props).toEqual(["opacity", "translate"]);
+    // Reproduce the old failure: a later scan uses a shorter relative delay.
+    expect(rows[4].delay).toBeLessThan(rows[3].delay);
+    const starts = rows.slice(0, 6).map((a) => a.scheduled);
+    expect(starts).toEqual([...starts].sort((a, b) => a - b));
+    expect(new Set(starts).size).toBe(starts.length);
+    expect(Math.max(...all.map((a) => a.end)) - Math.min(...all.map((a) => a.scheduled))).toBeLessThan(700);
+    expect(await atRest(page, CARD)).toBe(true);
+    expect(await atRest(page, "#inspectorTitle")).toBe(true);
+  });
 
   test("the cards that replace the page's own list carry on, they do not start over @desktop", async ({ page }) => {
     await record(page, ["slow"]);
@@ -131,3 +172,4 @@ for (const path of ["/places/", "/places/loughton/"]) {
     expect(await played(page)).toEqual([]);
   });
 }
+
