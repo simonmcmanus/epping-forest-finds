@@ -1513,3 +1513,61 @@ test.describe("the gold boundary on the 3D map", () => {
     });
   }
 });
+
+// Back into 3D from a 2D map that is turned to the compass or leans back with a raised phone: one move. The flat map does
+// not first turn or lie down by itself, and the 3D camera begins just as that map was seen.
+test.describe("back into 3D from a turned or leaning map", () => {
+  const turned = async (page) => {
+    await face(page, 90);
+    await page.evaluate(() => { window.__facing = setInterval(() => { state.compassLastEventAt = performance.now(); state.compassHeadingTarget = 90; startCompassSmoothing(); }, 250); });
+    await expect.poll(() => bearingUp(page)).toBe(90);
+  };
+  const raised = async (page) => {
+    await page.evaluate(() => {
+      const raise = () => window.dispatchEvent(Object.assign(new Event("deviceorientation"), { alpha: null, beta: 55, gamma: 0 }));
+      raise();
+      window.__facing = setInterval(raise, 250);
+    });
+    await expect.poll(() => page.evaluate(() => state.renderedTiltRotateXDeg)).toBeGreaterThan(45);
+    await page.waitForFunction(() => !tiltBetaInMotion());
+  };
+  for (const { to, path } of [{ to: "the forest", path: "/places/" }, { to: "a town", path: "/places/loughton/" }]) for (const [how, move] of [["turned", turned], ["raised", raised]]) {
+    test(`to ${to}, with the phone ${how}, the 3D map takes over the flat one as it stands`, async ({ page }) => {
+      test.setTimeout(240_000);
+      await open(page, path, { engine: "real", view: "auto" });
+      const settled = () => page.waitForFunction(() => placesMap3d.map?.state.fade === 1 && !placesMap3d.map.state.moving && !placesMapStanding(), null, { timeout: 120_000, polling: 100 });
+      await settled();
+      await goTo(page, "/nearby");
+      await isFlat(page);
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await move(page);
+      await page.waitForFunction(() => state.viewportAnimationFrame == null && state.headingUpEntryAnim == null);
+      await page.evaluate((points) => {
+        const stage = document.getElementById("placesMapStage");
+        let flat = null, first = null;
+        window.__join = null;
+        const sample = () => {
+          const s = placesMap3d, canvas = stage.querySelector("canvas");
+          const fade = canvas.style.visibility !== "hidden" && stage.dataset.mode !== "hidden" ? Number(canvas.style.opacity || "0") : 0;
+          const apart = (a, b) => Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1])));
+          if (!fade) {
+            flat = points.map(([lon, lat]) => { const p = worldToScreen(projectLonLat(lon, lat)); return [p.x / pixelRatio(), p.y / pixelRatio()]; });
+            first = first || flat;
+          } else {
+            const raised = points.map(([lon, lat]) => s.map.place(lon, lat));
+            window.__join = { join: apart(flat, raised), moved: apart(first, flat) };
+            return;
+          }
+          requestAnimationFrame(sample);
+        };
+        sample();
+      }, [[HERE.longitude, HERE.latitude], [PUB.longitude, PUB.latitude]]);
+      await goTo(page, path);
+      await page.waitForFunction(() => window.__join !== null, null, { timeout: 90_000 });
+      const { join, moved } = await page.evaluate(() => window.__join);
+      expect(moved, "the flat map does not move first").toBeLessThan(12);
+      expect(join, "pixels between the two maps' ground as one gives way to the other").toBeLessThan(12);
+      await page.evaluate(() => clearInterval(window.__facing));
+    });
+  }
+});

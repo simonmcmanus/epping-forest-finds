@@ -78,6 +78,7 @@ const placesMap3d = {
   routeHandoffTarget: null,
   routePitchHeld: false,
   lastRouteFlatPose: null,
+  leanPose: null,
   // Places' own sheet on a phone: `before` is what it was when Places opened, `sheet` how Places had it when a town was opened.
   // `covered`: that was kept because Settings or the like only went over Places.
   before: null, sheet: null, covered: false,
@@ -621,7 +622,8 @@ function placesMapSync({ rising = false } = {}) {
       if (sink) sink();
     } else {
       placesMapPaint();
-      placesMapMove(!opens && placesMapRises() ? s.map.leave(placesMapAgain()) : s.map.open({ animate: opens }));
+      const lean = !opens && s.map.over ? placesMapFromLean().fromFlat : null;
+      placesMapMove(lean || (!opens && placesMapRises()) ? s.map.leave({ ...placesMapAgain(), ...(lean ? { fromFlat: lean } : {}) }) : s.map.open({ animate: opens }));
     }
     if (opens) placesMapPrepare("forest");
     return;
@@ -686,7 +688,7 @@ function placesMapSync({ rising = false } = {}) {
   const gentle = !covered && s.routeHandoffTown === slug;
   // A town's fit can temporarily evaluate the destination (level) pitch before it
   // calls moveCamera. The last visible route paint is what the reader actually saw.
-  const fromFlat = gentle && !prefersReducedMotion() ? s.lastRouteFlatPose : null;
+  const fromFlat = covered || prefersReducedMotion() ? null : gentle ? s.lastRouteFlatPose : s.leanPose;
   placesMapShow(screen);
   // The picture it comes up out of. From 3D the 2D map stays hidden, and is painted when the town falls into it. A town with
   // pins on it comes up out of a picture without any.
@@ -844,6 +846,7 @@ function placesMapShow(mode, { measured = false } = {}) {
   const going = s.landing && s.dropAt && !prefersReducedMotion() ? { markers: s.landing.markers, at: performance.now() } : null;
   placesMapLanded();
   s.mode = mode;
+  s.leanPose = null;
   if (mode !== "falling") s.routePitchHeld = false;
   if (!mode.startsWith("place:")) s.outside = null;
   s.move += 1;
@@ -1476,6 +1479,7 @@ function placesMapRemove() {
   s.routeHandoffTarget = null;
   s.routePitchHeld = false;
   s.lastRouteFlatPose = null;
+  s.leanPose = null;
   // The next map is made ready afresh.
   s.ready = "";
   placesMapKeep(false);
@@ -1528,17 +1532,23 @@ function placesMapLeave({ stay = false } = {}) {
   if (!s.map || !s.map.has("forest") || s.still) { placesMapStillUp(); return; }
   // Up out of whatever the 2D map is showing. With reduced motion there is no such rise: the still picture comes over it at
   // once, so the 2D map is never seen moved out to all the towns.
-  if (s.mode === "hidden" && !(s.opened && placesMapRises())) {
+  if (s.mode === "hidden" && !(s.opened && (placesMapRises() || (placesMapFromLean().fromFlat && s.map.over)))) {
     if (s.came && prefersReducedMotion()) placesMapStillUp();
     return;
   }
   s.size = "";
   placesMapMeasure();
   placesMapOwn();
-  const moved = s.map.leave({ ...placesMapAgain(), stay });
+  const moved = s.map.leave({ ...placesMapAgain(), stay, ...placesMapFromLean() });
   placesMapShow("forest", { measured: true });
   s.leaving = true;
   placesMapMove(moved);
+}
+
+// The 2D map was last seen turned or leaning back (placesMapDrew): the 3D camera begins just as it did, in one move.
+function placesMapFromLean() {
+  const { mode, leanPose } = placesMap3d;
+  return mode === "hidden" && leanPose && !prefersReducedMotion() ? { fromFlat: leanPose } : {};
 }
 
 // Back from what was opened on the forest itself is to the forest as it was seen then. From a town that the reader went on to
@@ -1574,9 +1584,10 @@ function placesMapSnap() {
   if (!s.map) return false;
   // Back to a town from a view of its map: it comes up out of the picture that is there now, before the camera leaves it.
   const routeReturn = screen.startsWith("town:") && s.routeHandoffTown === placesMapSlug(screen);
-  if (!placesMapRaised(s.mode) && screen.startsWith("town:") && screen !== s.screen && s.map.has(screen) && !prefersReducedMotion() && (placesMapFlat() || routeReturn)) {
+  const leanReturn = Boolean(s.leanPose);
+  if (!placesMapRaised(s.mode) && screen.startsWith("town:") && screen !== s.screen && s.map.has(screen) && !prefersReducedMotion() && (placesMapFlat() || routeReturn || leanReturn)) {
     placesMapSync({ rising: true });
-    if (routeReturn && s.mode === screen) return true;
+    if ((routeReturn || leanReturn) && s.mode === screen) return true;
   }
   // And so does the forest, back from a place that was opened straight from it.
   if (!placesMapRaised(s.mode) && screen === "forest" && s.map.has(screen)) placesMapLeave();
@@ -1599,6 +1610,8 @@ function placesMapDrew() {
     placesMapLandingMarkers();
     s.under = placesMapCamera();
     s.map.mapDrawn();
+    // Where a move back into 3D begins from a map that is turned or leans back (placesMapFromLean).
+    if (s.mode === "hidden") s.leanPose = placesMapFlat() ? null : placesMapHandoffViewport({ tilted: tiltActive() });
     if (s.mode === "hidden" && s.routeHandoffTown && state.selected && typeof history === "object" && history.state?.ffTapDirections) {
       s.lastRouteFlatPose = placesMapHandoffViewport({ tilted: tiltActive() });
       const target = selectedCompassTarget();
@@ -2716,7 +2729,7 @@ function placesMapStill(screen) {
   // A town that is made rises by itself, if it can come up out of what is there now.
   // A picture of something else gives way to this town's, which hands over to the live one.
   if (placesMapStanding() && s.still.slug === is) placesMapStillFollow();
-  else if (placesMapStanding() || !(s.map && s.map.has(`town:${is}`) && (prefersReducedMotion() || placesMapFlat()))) placesMapStillUp({ town: is });
+  else if (placesMapStanding() || !(s.map && s.map.has(`town:${is}`) && (prefersReducedMotion() || placesMapFlat() || s.leanPose))) placesMapStillUp({ town: is });
 }
 
 // The share of the clear part of the map that the forest takes across and down, and how far to the right of its middle that is,
