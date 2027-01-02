@@ -1541,7 +1541,7 @@ test.describe("the homepage story", () => {
     const card = stop(page, "tag");
     await expect(card.locator("h2")).toHaveText("Verify a tree to earn a coin");
     await expect(card.locator(".lead")).toHaveText(/^\d\d,000 trees all over the forest have a tag\.$/);
-    await expect(card.locator("h3"), "two parts: find out about the tree, then verify it").toHaveText(["1. Look up a tag number to find its age and the monarch", "2. Then verify it to earn a coin"]);
+    await expect(card.locator("h3"), "two parts: find out about the tree, then verify it").toHaveText(["1. Look up a tag number to find its age and the monarch", "2. Then verify the tree for your coin"]);
     await expect(card, "it stands beside the herd, and the way is on the cows' card").not.toContainText("-minute walk");
     await expect(card.getByRole("link"), "and the way into the town is there too").toHaveText(["Look up a tag number"]);
     await expect(stop(page, "cows").getByRole("link", { name: "Go into Loughton" })).toHaveAttribute("href", "/places/loughton/");

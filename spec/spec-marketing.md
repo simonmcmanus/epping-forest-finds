@@ -542,7 +542,7 @@ has where there is no way to any of them. While it is pastures that are found, i
 cow and the distance and time of its nearest. All are measured from the one station, so that they
 can be compared. The rows have their places, still empty, while the word is typed, so the card stays as high.
 
-**The tagged tree's card is in two parts** (owner: “split the tree tags into two parts”): 1, look up a tag number to find its age and the monarch, above the record; 2, verify it to earn a coin, above the check.
+**The tagged tree's card is in two parts** (owner: “split the tree tags into two parts”): 1, look up a tag number to find its age and the monarch, above the record; 2, verify the tree for its coin, above the check.
 
 **The filters are not the end** (owner: “maybe the beta section should be peeking in slightly so you can see there is something more to come”). The filters stop is 4.5rem short of a screen, so the top of the beta's waiting list is in view under its card.
 
