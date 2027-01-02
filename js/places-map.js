@@ -564,8 +564,10 @@ function placesMapSync({ rising = false } = {}) {
       return;
     }
     // From the forest only what was tapped on it is something to go in on.
-    if (!sameRoute && placesMapRaised(s.mode) && placesMapDetail() && (placesMapFlat() || placesMapRouteLanding()) && (s.mode !== "forest" || (tap && tap.slug))) placesMapDrop(tap);
-    else placesMapHide(tap);
+    const into = !sameRoute && placesMapRaised(s.mode) && placesMapDetail() && (placesMapFlat() || placesMapRouteLanding()) && (s.mode !== "forest" || Boolean(tap && tap.slug));
+    const lean = into && placesMapRaisedPhone();
+    if (into && !lean) placesMapDrop(tap);
+    else placesMapHide(tap, { lean });
     return;
   }
   // Community's town comes up, and goes down again, under the camera (placesMapNear).
@@ -857,23 +859,32 @@ function placesMapShow(mode, { measured = false } = {}) {
   placesMapMeasure();
 }
 
+// The phone is held up far enough that the flat map it is going to leans back. A town cannot fall into that: it would
+// come down to a view from overhead that then leans back, two moves where the camera can make one.
+function placesMapRaisedPhone() {
+  return !prefersReducedMotion() && hasRealLocation() && typeof tiltBetaTargetNow === "function" && tiltBetaTargetNow() > TILT_BETA_THRESHOLD;
+}
+
+// After a deliberate destination tap, what the camera-matched return to `slug` needs (placesMapSync). `gentle`: this was one.
+function placesMapHandOn(slug) {
+  const s = placesMap3d;
+  const target = typeof history === "object" && history.state?.ffTapDirections && selectedCompassTarget();
+  if (!target || prefersReducedMotion()) return { gentle: false };
+  const at = target.point ? unprojectPoint(target.point) : null;
+  const routeAnchor = at && Number.isFinite(at.longitude) && Number.isFinite(at.latitude) ? [at.longitude, at.latitude] : null;
+  Object.assign(s, { routeHandoffTown: slug, routeHandoffTarget: routeAnchor, lastRouteFlatPose: null });
+  return { gentle: true, routeAnchor };
+}
+
 // From 3D into the 2D map of what has just been opened. The town falls into it and is gone when it lands.
 function placesMapDrop(tap) {
   const s = placesMap3d;
   const from = s.mode === "forest" ? { slug: tap.slug } : {};
   s.aside = from.slug ? window.location.href : "";
-  const target = typeof history === "object" && history.state?.ffTapDirections && selectedCompassTarget();
-  const gentle = Boolean(target && !prefersReducedMotion());
-  const at = gentle && target.point ? unprojectPoint(target.point) : null;
-  const routeAnchor = at && Number.isFinite(at.longitude) && Number.isFinite(at.latitude) ? [at.longitude, at.latitude] : null;
-  if (gentle) {
-    s.routeHandoffTown = from.slug || placesMapSlug(s.mode);
-    s.routeHandoffTarget = routeAnchor;
-    s.lastRouteFlatPose = null;
-    // While the town falls to the 2D ground, the flat pitch stays where that
-    // plane actually is. The phone's pitch can ease in from it once visible.
-    s.routePitchHeld = true;
-  }
+  const { gentle, routeAnchor } = placesMapHandOn(from.slug || placesMapSlug(s.mode));
+  // While the town falls to the 2D ground, the flat pitch stays where that
+  // plane actually is. The phone's pitch can ease in from it once visible.
+  if (gentle) s.routePitchHeld = true;
   placesMapShow("falling");
   // Heading entry normally advances on flat draws. The 3D map covers those until the
   // landing, so settle the hidden heading/route before painting the sheet: the visible
@@ -1411,8 +1422,9 @@ function placesMapPinAt(point) {
   return top ? { x: top[0] * dpr, y: top[1] * dpr } : placesMapToScreen(point);
 }
 
-// Fades it off over the 2D map, which carries on with the app's own camera move underneath.
-function placesMapHide(tap) {
+// Fades it off over the 2D map, which carries on with the app's own camera move underneath. `lean`: in place of a fall
+// into a map that leans back with the phone: its camera goes to that pitch as it fades.
+function placesMapHide(tap, { lean = false } = {}) {
   const s = placesMap3d;
   if (!s.map) return;
   const wasCovered = placesMapCovering();
@@ -1420,6 +1432,14 @@ function placesMapHide(tap) {
   // after the same-route flat framing has been settled by nav3dSettleFlat.
   const matchRoute = wasCovered && s.mode.startsWith("place:") && s.navKey && s.navKey === nav3dKeyOf() && !prefersReducedMotion();
   if (wasCovered) { forgetFilterPins(); settleRingFades(); }
+  if (lean) {
+    const forest = s.mode === "forest";
+    s.aside = forest ? window.location.href : "";
+    const { gentle } = placesMapHandOn(forest ? tap.slug : placesMapSlug(s.mode));
+    // The flat map has its pitch and heading before it shows.
+    tiltBetaLand();
+    if (gentle && selectedNavigationHeadingUpActive()) nav3dSettleFlat();
+  }
   placesMapLanded();
   s.mode = "hidden";
   s.leaving = false;
@@ -1434,8 +1454,9 @@ function placesMapHide(tap) {
     placesMapMark("hidden");
     if (placesMapNavigationOn()) placesMapSchedule();
   };
-  const toFlat = matchRoute ? placesMapHandoffViewport({ tilted: tiltActive() }) : null;
+  const toFlat = matchRoute || lean ? placesMapHandoffViewport({ tilted: tiltActive() }) : null;
   Promise.resolve(s.map.hide({ link: tap ? tap.link : undefined, ...(toFlat ? { toFlat } : {}) })).then(gone, gone);
+  if (lean) startCompassSmoothing();
   requestDraw();
 }
 
@@ -1560,6 +1581,8 @@ function placesMapSnap() {
   // And so does the forest, back from a place that was opened straight from it.
   if (!placesMapRaised(s.mode) && screen === "forest" && s.map.has(screen)) placesMapLeave();
   if (s.mode === "falling") return true;
+  // A map that leans back with the phone has no fall into it (placesMapSync): the 3D camera makes that move too.
+  if (screen === "none" && placesMapRaisedPhone() && placesMapCovering()) return true;
   // A place that is looked at: the 3D map makes the move.
   if (screen.startsWith("place:") && !placesMapNavigationOn()) return true;
   if (s.mode === "forest") {

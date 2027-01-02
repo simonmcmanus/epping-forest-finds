@@ -272,6 +272,12 @@ function tiltBetaRest() {
   return moved;
 }
 
+// The pitch is where it is heading at once, for a map that is about to be uncovered with it (js/places-map.js).
+function tiltBetaLand() {
+  tiltBetaRest();
+  _tiltProjectionCache = undefined;
+}
+
 // The 0-1 share of the tilt the nearby fit's zoom-in follows. It tracks the phone pitch without the
 // ease-in out of flat that the camera angle has (but keeps the ease into the cap): the tilted fit is a
 // little wider than the level frame at the same zoom, so the zoom-in has to start building as soon as the

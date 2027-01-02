@@ -376,6 +376,31 @@ test.describe("Location tap directions", () => {
     await expect.poll(() => page.evaluate(() => [...state.overviewFilters])).toEqual(["pubs"]);
     await expect(page.locator("#inspectorTitle")).toContainText("Pubs & bars");
   });
+  test("with the phone raised, a 3D town gives way to the flat map already leaning back, not to one seen from overhead", async ({ page }) => {
+    await open(page, "/places/loughton/pubs/", { view: "auto", on: null });
+    await page.waitForFunction(() => canGuideToPlaces());
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.evaluate(() => {
+      const raise = () => window.dispatchEvent(Object.assign(new Event("deviceorientation"), { alpha: null, beta: 55, gamma: 0 }));
+      raise();
+      window.__raised = setInterval(raise, 200);
+      window.__tilts = [];
+      const sample = () => {
+        if (stage.dataset.mode !== "town") window.__tilts.push(tiltRotateXDeg());
+        window.__tiltFrame = requestAnimationFrame(sample);
+      };
+      const stage = document.getElementById("placesMapStage");
+      sample();
+    });
+    await page.locator('#inspectorBody [data-overview-type="landmark"]').filter({ hasText: PUB.name }).first().click();
+    await isFlat(page);
+    await expect.poll(() => page.evaluate(() => state.renderedTiltRotateXDeg)).toBeGreaterThan(45);
+    await waitForFrames(page, 10);
+    const tilts = await page.evaluate(() => { cancelAnimationFrame(window.__tiltFrame); clearInterval(window.__raised); return window.__tilts; });
+    expect(tilts.length).toBeGreaterThan(0);
+    expect(Math.min(...tilts), "the camera makes one move: never down to overhead and then back up").toBeGreaterThan(45);
+  });
   test("a deliberate Settings change applies to the same active route when returning, without another history step", async ({ page }, testInfo) => {
     await open(page, "/nearby?show=pubs", { view: "auto", on: null });
     await page.waitForFunction(() => canGuideToPlaces());
