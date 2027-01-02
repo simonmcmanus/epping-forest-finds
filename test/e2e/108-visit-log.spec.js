@@ -46,6 +46,8 @@ test.describe("standing at a place", () => {
   test.use({ geolocation: AT_PLACE, permissions: ["geolocation"] });
 
   test("standing within 10 m of a place stamps its screen, and the count rises only for a new stay", async ({ page, context }) => {
+    // This test compares same-day wording on both visits, not a change of calendar day.
+    await page.clock.setFixedTime(SNAPSHOT_NOW);
     await setup(page, PLACE_HASH);
     await expect(page.locator(LINE)).toContainText(FIRST_TODAY);
     // Verifying a place earns nothing, so its screen offers no coin.
