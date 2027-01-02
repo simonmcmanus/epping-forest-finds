@@ -1006,7 +1006,8 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 }
 
 /* ---------- the tagged tree's two parts: look it up, then verify it ---------- */
-.stop-card h3.part { margin: var(--space-3) 0 0; font-size: .92rem; line-height: 1.35; }
+.stop-card p.part { margin: var(--space-2) 0 0; font-size: .92rem; font-weight: 700; line-height: 1.3; }
+@media (max-height: 560px) { .stop-card p.part { margin-top: 0; font-size: .8rem; line-height: 1.2; } }
 
 /* ---------- the filters, and the list of whose figures they show ---------- */
 .cats { margin-top: var(--space-4); }
