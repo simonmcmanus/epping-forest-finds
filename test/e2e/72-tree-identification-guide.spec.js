@@ -596,22 +596,59 @@ test.describe("How to identify card", () => {
     await page.waitForFunction(() => document.getAnimations().every((a) => !(a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest(".tree-guide-stack"))));
     await waitForUiToSettle(page);
   };
+  const readCardFrame = () => {
+    const card = document.querySelector(".tree-detail .tree-guide");
+    const top = card.getBoundingClientRect();
+    const r = (el) => { const b = el.getBoundingClientRect(); return [b.x - top.x, b.y - top.y, b.width, b.height]; };
+    const q = (sel) => card.querySelector(sel);
+    const body = q(":scope > .tree-guide-body");
+    const lastRow = [...body.querySelectorAll(".tree-guide-link, .sources-block .sources-row")].pop();
+    return {
+      isOpen: card.open, moving: card.classList.contains("tree-guide-moving"), card: top.bottom, cardHeight: top.height, bodyHeight: body.getBoundingClientRect().height,
+      summary: r(q(":scope > summary")), head: r(q(".tree-guide-summary-head")), text: r(q(".tree-guide-summary-text")), pill: r(q(".tree-guide-toggle")),
+      content: body.getBoundingClientRect().bottom, overflow: getComputedStyle(card).overflow,
+      thumbs: ["fruit", "bark", "leaf"].map((kind) => { const t = q(`.tree-guide-row-btn[data-photo="${kind}"]`); const b = t.getBoundingClientRect(); return { x: b.x + b.width / 2 - top.x, y: b.y + b.height / 2 - top.y, w: b.width }; }),
+    };
+  };
   const sampleCard = async (page, frames = 34) => { await settled(page); return sampleEvery(page,
     () => { document.querySelector(".tree-detail .tree-guide > summary").click(); },
-    () => {
+    readCardFrame, frames, 16); };
+
+  // The reverse flight is shorter than the opening. A loaded browser can miss every
+  // rendered close frame after the immediate sample, even with in-page rAF sampling.
+  // Seek the real browser animations on their common timeline instead of guessing
+  // how many frames the runner can draw, then let the real close finish normally.
+  const sampleClosingCard = async (page) => {
+    await settled(page);
+    return page.evaluate((sampleSrc) => {
+      const sample = (0, eval)(`(${sampleSrc})`);
       const card = document.querySelector(".tree-detail .tree-guide");
-      const top = card.getBoundingClientRect();
-      const r = (el) => { const b = el.getBoundingClientRect(); return [b.x - top.x, b.y - top.y, b.width, b.height]; };
-      const q = (sel) => card.querySelector(sel);
-      const body = q(":scope > .tree-guide-body");
-      const lastRow = [...body.querySelectorAll(".tree-guide-link, .sources-block .sources-row")].pop();
-      return {
-        isOpen: card.open, moving: card.classList.contains("tree-guide-moving"), card: top.bottom, cardHeight: top.height, bodyHeight: body.getBoundingClientRect().height,
-        summary: r(q(":scope > summary")), head: r(q(".tree-guide-summary-head")), text: r(q(".tree-guide-summary-text")), pill: r(q(".tree-guide-toggle")),
-        content: body.getBoundingClientRect().bottom, overflow: getComputedStyle(card).overflow,
-        thumbs: ["fruit", "bark", "leaf"].map((kind) => { const t = q(`.tree-guide-row-btn[data-photo="${kind}"]`); const b = t.getBoundingClientRect(); return { x: b.x + b.width / 2 - top.x, y: b.y + b.height / 2 - top.y, w: b.width }; }),
-      };
-    }, frames, 16); };
+      card.querySelector(":scope > summary").click();
+      const move = card.treeGuideMove;
+      if (!move || move.target || !card.open) throw new Error("expected a real closing move");
+      const anims = move.anims.map(animation => ({
+        animation,
+        end: animation.effect.getComputedTiming().endTime,
+      }));
+      const end = Math.max(...anims.map(a => a.end));
+      if (!Number.isFinite(end) || end <= 0) throw new Error("no closing timeline");
+      for (const {animation} of anims) animation.pause();
+      const frames = [];
+      try {
+        for (const fraction of [0, 0.25, 0.5, 0.75, 1]) {
+          // Stay just before each individual end so its finish handler cannot
+          // remove the move while its geometry is still being measured.
+          for (const {animation, end: ownEnd} of anims) {
+            animation.currentTime = Math.min(end * fraction, Math.max(0, ownEnd - 1));
+          }
+          frames.push(sample());
+        }
+      } finally {
+        for (const {animation} of anims) animation.play();
+      }
+      return frames;
+    }, readCardFrame.toString());
+  };
   const near = (a, b, tolerance, label) => a.forEach((v, i) => expect(Math.abs(v - b[i]), `${label}[${i}]`).toBeLessThanOrEqual(tolerance));
   const restState = (guide) => guide.evaluate((card) => {
     const top = card.getBoundingClientRect();
@@ -665,10 +702,15 @@ test.describe("How to identify card", () => {
       await page.emulateMedia({ reducedMotion: "no-preference" });
       const guide = page.locator(".tree-detail .tree-guide");
       await expect.poll(() => guide.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
-      const samples = await sampleCard(page);
-      const openFrames = samples.filter((x) => x.isOpen);
-      expect(openFrames[0].thumbs[2].y - openFrames[openFrames.length - 1].thumbs[2].y, "the leaf thumbnail rose back up into the strip").toBeGreaterThan(40);
-      expect(openFrames[0].thumbs[0].y - openFrames[openFrames.length - 1].thumbs[0].y, "and so did the buds & fruit thumbnail, which no longer just fades").toBeGreaterThan(40);
+      const samples = await sampleClosingCard(page);
+      expect(samples.every(s => s.isOpen && s.moving), "every sample measures the actual closing move").toBe(true);
+      const first = samples[0], last = samples[samples.length - 1];
+      expect(first.thumbs[2].y - last.thumbs[2].y, "the leaf thumbnail rose back up into the strip").toBeGreaterThan(40);
+      expect(first.thumbs[0].y - last.thumbs[0].y, "and so did the buds & fruit thumbnail, which no longer just fades").toBeGreaterThan(40);
+      for (const i of [0, 2]) {
+        expect(samples.some(s => first.thumbs[i].y - s.thumbs[i].y > 15 && s.thumbs[i].y - last.thumbs[i].y > 15),
+          `${STACK_KINDS[i]} flies between its row and the strip rather than vanishing`).toBe(true);
+      }
       await expect(guide).toHaveJSProperty("open", false);
       await expect(guide.locator("> summary .tree-guide-stack")).toBeVisible();
       await expect(stackPhoto(guide, "bark")).toBeVisible();
