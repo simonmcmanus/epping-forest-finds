@@ -11208,6 +11208,7 @@ test("settings Your account offers email updates only to someone who is not invi
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
     let html = app.settingsAccountHtml({ signedIn: false });
     assertHasElement(html, 'a#settingsSignup[href="/#signup"]', "not invited: the sign-up link is offered");
+    assert.match(html, /<a id="settingsSignup"[^>]*>Join the beta<\/a>/, "not invited: the link reads Join the beta");
     assertHasElement(html, "a#settingsSignIn", "not invited: already-invited people can still sign in");
     assertShowsText(html, "Already in the beta? Sign in with the same account you used to join.");
     assertShowsText(html, "Not in the beta yet? You can also choose to get the weekly Ledger by email.");
