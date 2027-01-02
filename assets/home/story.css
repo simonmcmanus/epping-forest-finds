@@ -1005,6 +1005,9 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
   .six .fact { padding-block: var(--space-1); }
 }
 
+/* ---------- the tagged tree's two parts: look it up, then verify it ---------- */
+.stop-card h3.part { margin: var(--space-3) 0 0; font-size: .92rem; line-height: 1.35; }
+
 /* ---------- the filters, and the list of whose figures they show ---------- */
 .cats { margin-top: var(--space-4); }
 /* a little smaller than on the other cards, so that all there is to say of a town takes two lines */
