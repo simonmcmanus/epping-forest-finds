@@ -14,9 +14,9 @@
         "ratingDate": "2026-02-10T00:00:00"
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Hugs With Mugs Store",
-      "runs": 1,
+      "runs": 2,
       "signal": "new",
       "source": "fsa"
     },
@@ -78,9 +78,9 @@
         "ratingDate": "2025-10-28T00:00:00"
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Epping Sandwhich Bar & Bakery",
-      "runs": 1,
+      "runs": 2,
       "signal": "new",
       "source": "fsa"
     },
@@ -168,26 +168,6 @@
       "firstSeen": "2026-11-14",
       "lastSeen": "2026-11-14",
       "name": "Billet Road Post Office & Convenience Store",
-      "runs": 1,
-      "signal": "new",
-      "source": "fsa"
-    },
-    "fsa/1137425": {
-      "confident": true,
-      "detail": {
-        "address": "730 Chigwell Road, Woodford Green, IG8 8AL",
-        "authority": "Redbridge",
-        "businessType": "Restaurant/Cafe/Canteen",
-        "category": "restaurant",
-        "fhrsId": 1137425,
-        "lat": 51.606819,
-        "lon": 0.0556276,
-        "name": "Magazin Romanesc",
-        "ratingDate": "2026-06-17T00:00:00"
-      },
-      "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
-      "name": "Magazin Romanesc",
       "runs": 1,
       "signal": "new",
       "source": "fsa"
@@ -338,9 +318,9 @@
         "ratingDate": "2024-07-02T00:00:00"
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "London Academy of Sustainable Development Construction College",
-      "runs": 1,
+      "runs": 2,
       "signal": "new",
       "source": "fsa"
     },
@@ -556,9 +536,9 @@
         "ratingDate": "2024-12-17T00:00:00"
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Glade Food & Wines",
-      "runs": 1,
+      "runs": 2,
       "signal": "new",
       "source": "fsa"
     },
@@ -796,9 +776,9 @@
         "ratingDate": "2026-01-13T00:00:00"
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Triobite",
-      "runs": 1,
+      "runs": 2,
       "signal": "new",
       "source": "fsa"
     },
@@ -816,14 +796,14 @@
         "ratingDate": "2026-09-03T00:00:00"
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Frred and Dougs",
-      "runs": 1,
+      "runs": 2,
       "signal": "new",
       "source": "fsa"
     },
     "fsa/1924898": {
-      "confident": true,
+      "confident": false,
       "detail": {
         "address": "We Are Onest Ltd, 134 Church Hill, Loughton, Essex, IG10 1LH",
         "authority": "Epping Forest",
@@ -902,9 +882,9 @@
         "ratingDate": "1901-01-01T00:00:00"
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "The coriander Epping",
-      "runs": 1,
+      "runs": 2,
       "signal": "new",
       "source": "fsa"
     },
@@ -974,86 +954,6 @@
       "signal": "new",
       "source": "fsa"
     },
-    "fsa/2027782": {
-      "confident": true,
-      "detail": {
-        "address": "483 Hale End Road, Chingford, London, E4 9PT",
-        "authority": "Waltham Forest",
-        "businessType": "Restaurant/Cafe/Canteen",
-        "category": "restaurant",
-        "fhrsId": 2027782,
-        "lat": 51.6069015,
-        "lon": 0.0008812,
-        "name": "Part Deux",
-        "ratingDate": "2026-12-10T00:00:00"
-      },
-      "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
-      "name": "Part Deux",
-      "runs": 1,
-      "signal": "new",
-      "source": "fsa"
-    },
-    "fsa/2027787": {
-      "confident": true,
-      "detail": {
-        "address": "87 Station Road, Chingford, London, E4 7BU",
-        "authority": "Waltham Forest",
-        "businessType": "Restaurant/Cafe/Canteen",
-        "category": "restaurant",
-        "fhrsId": 2027787,
-        "lat": 51.6319058,
-        "lon": 0.0058541,
-        "name": "Maison Miel Bakery",
-        "ratingDate": "1901-01-01T00:00:00"
-      },
-      "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
-      "name": "Maison Miel Bakery",
-      "runs": 1,
-      "signal": "new",
-      "source": "fsa"
-    },
-    "fsa/2027788": {
-      "confident": true,
-      "detail": {
-        "address": "563 High Road Leytonstone, Leytonstone, London, E11 4PB",
-        "authority": "Waltham Forest",
-        "businessType": "Restaurant/Cafe/Canteen",
-        "category": "restaurant",
-        "fhrsId": 2027788,
-        "lat": 51.5608445,
-        "lon": 0.0081081,
-        "name": "Le Bon Gout",
-        "ratingDate": "1901-01-01T00:00:00"
-      },
-      "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
-      "name": "Le Bon Gout",
-      "runs": 1,
-      "signal": "new",
-      "source": "fsa"
-    },
-    "fsa/2027791": {
-      "confident": true,
-      "detail": {
-        "address": "77 - 79 Station Road, Chingford, London, E4 7BU",
-        "authority": "Waltham Forest",
-        "businessType": "Restaurant/Cafe/Canteen",
-        "category": "restaurant",
-        "fhrsId": 2027791,
-        "lat": 51.631705,
-        "lon": 0.0054984,
-        "name": "Flame Breakfast Cocktail and Grill",
-        "ratingDate": "1901-01-01T00:00:00"
-      },
-      "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
-      "name": "Flame Breakfast Cocktail and Grill",
-      "runs": 1,
-      "signal": "new",
-      "source": "fsa"
-    },
     "fsa/2027886": {
       "confident": true,
       "detail": {
@@ -1068,29 +968,9 @@
         "ratingDate": "2025-06-11T00:00:00"
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Dooley'y Grill and Bar",
-      "runs": 1,
-      "signal": "new",
-      "source": "fsa"
-    },
-    "fsa/2027889": {
-      "confident": true,
-      "detail": {
-        "address": "83 Kings Wood Park, Epping, Essex, CM16 6FA",
-        "authority": "Epping Forest",
-        "businessType": "Retailers - other",
-        "category": "convenience",
-        "fhrsId": 2027889,
-        "lat": 51.7035208,
-        "lon": 0.1247596,
-        "name": "NorthVale",
-        "ratingDate": "1901-01-01T00:00:00"
-      },
-      "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
-      "name": "NorthVale",
-      "runs": 1,
+      "runs": 2,
       "signal": "new",
       "source": "fsa"
     },
@@ -1201,6 +1081,26 @@
       "lastSeen": "2026-10-15",
       "name": "Pizza Express",
       "runs": 11,
+      "signal": "new",
+      "source": "fsa"
+    },
+    "fsa/443358": {
+      "confident": true,
+      "detail": {
+        "address": "58-66 High Road, South Woodford, E18 2QL",
+        "authority": "Redbridge",
+        "businessType": "Retailers - other",
+        "category": "convenience",
+        "fhrsId": 443358,
+        "lat": 51.593371,
+        "lon": 0.022655,
+        "name": "Odeon Cinema",
+        "ratingDate": "2021-08-12T00:00:00"
+      },
+      "firstSeen": "2027-01-02",
+      "lastSeen": "2027-01-02",
+      "name": "Odeon Cinema",
+      "runs": 1,
       "signal": "new",
       "source": "fsa"
     },
@@ -1636,9 +1536,9 @@
         "ratingDate": "2024-11-14T00:00:00"
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Arfan Supermarket",
-      "runs": 1,
+      "runs": 2,
       "signal": "new",
       "source": "fsa"
     },
@@ -1700,9 +1600,9 @@
         "ratingDate": "2026-12-15T00:00:00"
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "The Duke of Wellington P.H",
-      "runs": 1,
+      "runs": 2,
       "signal": "new",
       "source": "fsa"
     },
@@ -1764,9 +1664,9 @@
         "ratingDate": "2026-06-19T00:00:00"
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Tariq Halal Meat",
-      "runs": 1,
+      "runs": 2,
       "signal": "new",
       "source": "fsa"
     },
@@ -1833,6 +1733,26 @@
       "lastSeen": "2026-10-15",
       "name": "The Holly Bush",
       "runs": 11,
+      "signal": "new",
+      "source": "fsa"
+    },
+    "fsa/629894": {
+      "confident": true,
+      "detail": {
+        "address": "Warren Wood Public House, Epping New Road, Buckhurst Hill, Essex, IG9 5UA",
+        "authority": "Epping Forest",
+        "businessType": "Pub/bar/nightclub",
+        "category": "pub",
+        "fhrsId": 629894,
+        "lat": 51.633038,
+        "lon": 0.028884,
+        "name": "Krz Evolutions",
+        "ratingDate": "1901-01-01T00:00:00"
+      },
+      "firstSeen": "2027-01-02",
+      "lastSeen": "2027-01-02",
+      "name": "Krz Evolutions",
+      "runs": 1,
       "signal": "new",
       "source": "fsa"
     },
@@ -1968,6 +1888,26 @@
       "signal": "new",
       "source": "fsa"
     },
+    "fsa/907481": {
+      "confident": true,
+      "detail": {
+        "address": "Holyfield Road, Waltham Abbey, Essex, EN9 2EG",
+        "authority": "Epping Forest",
+        "businessType": "Pub/bar/nightclub",
+        "category": "pub",
+        "fhrsId": 907481,
+        "lat": 51.7062026,
+        "lon": -0.0032677,
+        "name": "Fishers Green Sailing Club",
+        "ratingDate": "1901-01-01T00:00:00"
+      },
+      "firstSeen": "2027-01-02",
+      "lastSeen": "2027-01-02",
+      "name": "Fishers Green Sailing Club",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
     "fsa/916934": {
       "confident": true,
       "detail": {
@@ -1982,9 +1922,9 @@
         "ratingDate": "2026-11-03T00:00:00"
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Uffizzi Pizzeria and Pasta Bar",
-      "runs": 1,
+      "runs": 2,
       "signal": "new",
       "source": "fsa"
     },
@@ -2120,6 +2060,120 @@
       "signal": "new",
       "source": "fsa"
     },
+    "manual/130410583": {
+      "confident": false,
+      "detail": {
+        "address": "186 Hoe Street, Walthamstow, London E17 4QH",
+        "category": "theatre",
+        "id": "manual/soho-theatre-walthamstow",
+        "lat": 51.5859579,
+        "lon": -0.0204373,
+        "name": "Soho Theatre Walthamstow (former Granada Cinema)",
+        "osmId": 130410583,
+        "osmType": "manual"
+      },
+      "firstSeen": "2027-01-02",
+      "lastSeen": "2027-01-02",
+      "name": "Soho Theatre Walthamstow (former Granada Cinema)",
+      "runs": 1,
+      "signal": "missing",
+      "source": "osm"
+    },
+    "manual/158854148": {
+      "confident": false,
+      "detail": {
+        "address": "High Street, Walthamstow, London E17",
+        "category": "library",
+        "id": "manual/walthamstow-central-library",
+        "lat": 51.5842576,
+        "lon": -0.0210823,
+        "name": "Walthamstow Central Library",
+        "osmId": 158854148,
+        "osmType": "manual"
+      },
+      "firstSeen": "2027-01-02",
+      "lastSeen": "2027-01-02",
+      "name": "Walthamstow Central Library",
+      "runs": 1,
+      "signal": "missing",
+      "source": "osm"
+    },
+    "manual/240678704": {
+      "confident": false,
+      "detail": {
+        "address": "High Road Leyton, London E10 5QH",
+        "category": "library",
+        "id": "manual/leyton-public-library",
+        "lat": 51.5585226,
+        "lon": -0.0073248,
+        "name": "Leyton Public Library",
+        "osmId": 240678704,
+        "osmType": "manual"
+      },
+      "firstSeen": "2027-01-02",
+      "lastSeen": "2027-01-02",
+      "name": "Leyton Public Library",
+      "runs": 1,
+      "signal": "missing",
+      "source": "osm"
+    },
+    "manual/582690478": {
+      "confident": false,
+      "detail": {
+        "address": "382 Lea Bridge Road, London E10 7HU",
+        "category": "library",
+        "id": "manual/lea-bridge-library",
+        "lat": 51.5707268,
+        "lon": -0.0235624,
+        "name": "Lea Bridge Carnegie Library",
+        "osmId": 582690478,
+        "osmType": "manual"
+      },
+      "firstSeen": "2027-01-02",
+      "lastSeen": "2027-01-02",
+      "name": "Lea Bridge Carnegie Library",
+      "runs": 1,
+      "signal": "missing",
+      "source": "osm"
+    },
+    "manual/58960422": {
+      "confident": false,
+      "detail": {
+        "address": "207 High Road, South Woodford, London E18 2PA",
+        "category": "church",
+        "id": "manual/st-marys-south-woodford",
+        "lat": 51.59792752602667,
+        "lon": 0.020152850681739914,
+        "name": "St Mary\u2019s Church, South Woodford",
+        "osmId": 58960422,
+        "osmType": "manual"
+      },
+      "firstSeen": "2027-01-02",
+      "lastSeen": "2027-01-02",
+      "name": "St Mary\u2019s Church, South Woodford",
+      "runs": 1,
+      "signal": "missing",
+      "source": "osm"
+    },
+    "manual/75125377": {
+      "confident": false,
+      "detail": {
+        "address": "Snakes Lane West, Woodford Green, IG8 0DX",
+        "category": "library",
+        "id": "manual/woodford-green-library",
+        "lat": 51.60757888,
+        "lon": 0.03240862,
+        "name": "Woodford Green Library & Gym",
+        "osmId": 75125377,
+        "osmType": "manual"
+      },
+      "firstSeen": "2027-01-02",
+      "lastSeen": "2027-01-02",
+      "name": "Woodford Green Library & Gym",
+      "runs": 1,
+      "signal": "missing",
+      "source": "osm"
+    },
     "node/10005125311": {
       "confident": true,
       "detail": {
@@ -2133,9 +2187,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Baden-Powell Bust",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -2152,9 +2206,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "The Chief\u2019s Drum",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -2171,9 +2225,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Baden-Powell Statue",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -2190,9 +2244,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -2209,9 +2263,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Shake a Shake",
-      "runs": 1,
+      "runs": 2,
       "signal": "missing",
       "source": "osm"
     },
@@ -2228,9 +2282,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -2327,9 +2381,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -2346,9 +2400,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Chunk",
-      "runs": 1,
+      "runs": 2,
       "signal": "missing",
       "source": "osm"
     },
@@ -2413,14 +2467,14 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
     "node/2018958211": {
-      "confident": false,
+      "confident": true,
       "detail": {
         "address": null,
         "category": "restaurant",
@@ -2439,9 +2493,9 @@
         "website": null
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Village Indiya",
-      "runs": 1,
+      "runs": 2,
       "signal": "changed",
       "source": "osm"
     },
@@ -2514,9 +2568,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -2533,9 +2587,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -2576,9 +2630,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -2595,9 +2649,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Tesco Express",
-      "runs": 1,
+      "runs": 2,
       "signal": "missing",
       "source": "osm"
     },
@@ -2642,9 +2696,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Mr Bakery",
-      "runs": 1,
+      "runs": 2,
       "signal": "missing",
       "source": "osm"
     },
@@ -2661,9 +2715,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Loughton BBQ",
-      "runs": 1,
+      "runs": 2,
       "signal": "missing",
       "source": "osm"
     },
@@ -2708,9 +2762,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Bishops",
-      "runs": 1,
+      "runs": 2,
       "signal": "missing",
       "source": "osm"
     },
@@ -2755,9 +2809,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "El Cafecito/Belle Juin",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -2774,9 +2828,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -2793,9 +2847,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -2812,9 +2866,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "High Beech Kiosk",
-      "runs": 1,
+      "runs": 2,
       "signal": "missing",
       "source": "osm"
     },
@@ -2859,9 +2913,9 @@
         "osmType": "relation"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -2878,9 +2932,9 @@
         "osmType": "relation"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Ripley Grange",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -2897,9 +2951,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -2930,9 +2984,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -2949,9 +3003,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -2968,14 +3022,14 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Drinking Fountain",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
     "way/1071350971": {
-      "confident": false,
+      "confident": true,
       "detail": {
         "address": "686 High Road Leytonstone London E11 3AA",
         "category": "restaurant",
@@ -2994,9 +3048,9 @@
         "website": "https://www.homiesondonkeys.com/"
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Homies on Donkies",
-      "runs": 1,
+      "runs": 2,
       "signal": "changed",
       "source": "osm"
     },
@@ -3013,9 +3067,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "The Pigsty",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3032,9 +3086,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Eccles (Baden-Powell\u2019s Caravan)",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3051,9 +3105,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Columbarium",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3070,9 +3124,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Promise Path",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3104,8 +3158,34 @@
       "signal": "changed",
       "source": "osm"
     },
-    "way/1592323749": {
+    "way/1299953062": {
       "confident": false,
+      "detail": {
+        "address": null,
+        "category": "library",
+        "id": "manual/wanstead-library",
+        "lat": 51.5758271,
+        "lon": 0.0252928,
+        "name": "Wanstead Library and Churchill Room",
+        "openingHours": "Mo,Tu,Th,Fr 10:00-18:00; We 10:00-20:00; Sa 10:00-17:00",
+        "osmId": 1299953062,
+        "osmType": "way",
+        "phone": null,
+        "previousCategory": "library",
+        "previousName": "Wanstead Library",
+        "reason": "now trading as Wanstead Library and Churchill Room",
+        "status": "open",
+        "website": null
+      },
+      "firstSeen": "2027-01-02",
+      "lastSeen": "2027-01-02",
+      "name": "Wanstead Library and Churchill Room",
+      "runs": 1,
+      "signal": "changed",
+      "source": "osm"
+    },
+    "way/1592323749": {
+      "confident": true,
       "detail": {
         "address": null,
         "category": "place_of_worship",
@@ -3120,9 +3200,9 @@
         "website": null
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Sewardstone Park Credmatorium",
-      "runs": 1,
+      "runs": 2,
       "signal": "new",
       "source": "osm"
     },
@@ -3139,9 +3219,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3158,9 +3238,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3177,9 +3257,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3220,9 +3300,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "The Larder at the Butler's Retreat",
-      "runs": 1,
+      "runs": 2,
       "signal": "missing",
       "source": "osm"
     },
@@ -3239,9 +3319,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Manor House",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3258,9 +3338,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Dower House",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3277,10 +3357,32 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Arabin House",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
+      "source": "osm"
+    },
+    "way/450058980": {
+      "confident": false,
+      "detail": {
+        "address": "2 Church Hill",
+        "category": "restaurant",
+        "lat": 51.6507793,
+        "lon": 0.0583605,
+        "name": "Zizzi",
+        "openingHours": null,
+        "osmId": 450058980,
+        "osmType": "way",
+        "phone": null,
+        "status": "open",
+        "website": "https://www.zizzi.co.uk/italian/restaurants/loughton"
+      },
+      "firstSeen": "2027-01-02",
+      "lastSeen": "2027-01-02",
+      "name": "Zizzi",
+      "runs": 1,
+      "signal": "new",
       "source": "osm"
     },
     "way/452993162": {
@@ -3352,9 +3454,28 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "The Black Cottage",
-      "runs": 29,
+      "runs": 30,
+      "signal": "missing",
+      "source": "osm"
+    },
+    "way/497238947": {
+      "confident": false,
+      "detail": {
+        "address": null,
+        "category": "building",
+        "id": "way/497238947",
+        "lat": 51.6541626,
+        "lon": 0.1162615,
+        "name": "Piggotts Farmhouse",
+        "osmId": 497238947,
+        "osmType": "way"
+      },
+      "firstSeen": "2027-01-02",
+      "lastSeen": "2027-01-02",
+      "name": "Piggotts Farmhouse",
+      "runs": 1,
       "signal": "missing",
       "source": "osm"
     },
@@ -3371,9 +3492,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "City of London Cemetery and Crematorium",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3418,9 +3539,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3437,9 +3558,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3484,9 +3605,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "St Nicholas' Chapel",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3503,14 +3624,14 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Copped Hall Temple",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
     "way/595097794": {
-      "confident": false,
+      "confident": true,
       "detail": {
         "address": "17 Cambridge Park London E11 2PU",
         "category": "restaurant",
@@ -3525,9 +3646,9 @@
         "website": null
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "The Corriander",
-      "runs": 1,
+      "runs": 2,
       "signal": "new",
       "source": "osm"
     },
@@ -3544,14 +3665,14 @@
         "osmType": "way"
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Double Bubble",
-      "runs": 1,
+      "runs": 2,
       "signal": "missing",
       "source": "osm"
     },
     "way/685459484": {
-      "confident": false,
+      "confident": true,
       "detail": {
         "address": "31 Chingford Road London E4 8SB",
         "category": "convenience",
@@ -3566,9 +3687,9 @@
         "website": null
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Local Express",
-      "runs": 1,
+      "runs": 2,
       "signal": "new",
       "source": "osm"
     },
@@ -3613,9 +3734,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3660,9 +3781,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3679,9 +3800,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "The Warren",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3698,9 +3819,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3717,9 +3838,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "The Farm",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3832,9 +3953,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3851,9 +3972,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "The Royal Regency",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3870,9 +3991,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3889,9 +4010,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Ladderstile Farmhouse",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3908,9 +4029,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3927,9 +4048,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Park Cottage",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3946,9 +4067,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3965,9 +4086,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -3984,9 +4105,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Pakes Farmhouse",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -4003,9 +4124,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "The Cottage",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -4022,9 +4143,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Heathfield Cottage",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -4041,9 +4162,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "Baldocks",
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
@@ -4088,14 +4209,14 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": null,
-      "runs": 29,
+      "runs": 30,
       "signal": "missing",
       "source": "osm"
     },
     "way/97417749": {
-      "confident": false,
+      "confident": true,
       "detail": {
         "address": null,
         "category": "pub",
@@ -4110,9 +4231,9 @@
         "website": null
       },
       "firstSeen": "2026-12-26",
-      "lastSeen": "2026-12-26",
+      "lastSeen": "2027-01-02",
       "name": "The 3 Colts",
-      "runs": 1,
+      "runs": 2,
       "signal": "new",
       "source": "osm"
     }
@@ -4121,14 +4242,14 @@
   "reportedMissing": [],
   "sources": {
     "fsa": {
-      "checkedAt": "2026-12-26",
+      "checkedAt": "2027-01-02",
       "population": 941
     },
     "osm": {
-      "checkedAt": "2026-12-26",
-      "population": 2591
+      "checkedAt": "2027-01-02",
+      "population": 2595
     }
   },
-  "updatedAt": "2026-12-26",
+  "updatedAt": "2027-01-02",
   "version": 1
 }
