@@ -184,9 +184,34 @@ variant("secondFilter", HALL, also("id:pump", ["churches"]), { state: member({ f
 variant("secondFilterBeyond", { lat: 51.668, lon: 0.03 }, also("id:kingsoak", ["churches"]), { state: member({ filters: ["churches"] }) });
 variant("onePlaceTwoFilters", north(HALL, -15), also("id:hall", ["historic"]), { state: member({ filters: ["historic", "plaques"] }) });
 
+const sweepWallet = (coins, animationRank, animationAccount = "account-a") => member({
+  wallet: { coins, level: "Woodward", levelCoin: "woodward", animationRank, animationAccount },
+});
+const shimmerCases = [
+  ["first", 0, sweepWallet(12, 1)],
+  ["unchanged", 1, sweepWallet(12, 1)],
+  ["earned", 2, sweepWallet(13, 1)],
+  ["duplicate", 2, sweepWallet(13, 1)],
+  ["rankUp", 3, sweepWallet(13, 2)],
+  ["decrease", 4, sweepWallet(11, 1)],
+  ["returnedToHigh", 5, sweepWallet(13, 2)],
+  ["ordinary", 124, sweepWallet(13, 2)],
+  ["quiet", 125, sweepWallet(13, 2)],
+  ["quietDuplicate", 125, sweepWallet(13, 2)],
+  ["unknown", 126, member({ wallet: null })],
+  ["oldClient", 127, member()],
+  ["knownAgain", 128, sweepWallet(13, 2)],
+  ["anotherAccount", 130, sweepWallet(1000, 6, "account-b")],
+  ["noBeta", 131, member({ walksMember: false })],
+  ["newBaseline", 132, sweepWallet(1000, 6, "account-b")],
+  ["clockBack", 0, sweepWallet(1000, 6, "account-b")],
+  ["rewardAfterQuietGap", 300, sweepWallet(1001, 6, "account-b")],
+  ["rewardAgain", 301, sweepWallet(1002, 6, "account-b")],
+].map(([name, minutes, state]) => ({ name, state, now: NOW + minutes * MINUTE }));
 let models;
 let loaded;
 let real;
+let shimmers;
 if (!skip) {
   test.before(() => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "widget-core-"));
@@ -210,12 +235,35 @@ if (!skip) {
     const away = (tree) => Math.hypot(tree.lat - hall.lat, (tree.lon - hall.lon) * 0.62);
     real = { place: "Lopping Hall", path: hall.path, item: tiles.flat().reduce((best, tree) => (away(tree) < away(best) ? tree : best)).key };
     add("realData", { lat: hall.lat, lon: hall.lon }, { folder: out, state: member({ filters: [...usual, "plaques"], visits: { [hall.key]: visit(1) } }) });
-    ({ models, trees: loaded } = JSON.parse(execFileSync(driver, { input: JSON.stringify({ folder: FIXTURES, cases: Object.values(cases) }), maxBuffer: 16 * 1024 * 1024 })));
+    ({ models, trees: loaded, shimmers } = JSON.parse(execFileSync(driver, { input: JSON.stringify({ folder: FIXTURES, cases: Object.values(cases), shimmerCases }), maxBuffer: 16 * 1024 * 1024 })));
     fs.rmSync(dir, { recursive: true, force: true });
   });
 }
 
 const check = (name, body) => test(name, { skip }, () => body());
+check("small coin shimmer advances only on new highs or a quiet natural refresh", () => {
+  const phase = (name) => shimmers[name].sweep?.right;
+  const identity = (name) => shimmers[name].sweep?.identity;
+  for (const [name, right] of [["first", false], ["unchanged", false], ["earned", true], ["duplicate", true],
+    ["rankUp", false], ["decrease", false], ["returnedToHigh", false], ["ordinary", false], ["quiet", true],
+    ["quietDuplicate", true], ["knownAgain", true], ["anotherAccount", false], ["newBaseline", false],
+    ["clockBack", false], ["rewardAfterQuietGap", true], ["rewardAgain", false]]) assert.equal(phase(name), right, name);
+  assert.equal(shimmers.decrease.record.highestCoins, 13);
+  assert.equal(shimmers.decrease.record.highestRank, 2);
+  for (const name of ["unchanged", "earned", "duplicate", "rankUp", "decrease", "returnedToHigh", "ordinary", "quiet", "quietDuplicate", "knownAgain"]) {
+    assert.equal(identity(name), identity("first"), name);
+  }
+  assert.equal(shimmers.unknown.sweep ?? null, null);
+  assert.equal(shimmers.oldClient.sweep ?? null, null);
+  assert.deepEqual(shimmers.unknown.record, shimmers.quietDuplicate.record);
+  assert.deepEqual(shimmers.oldClient.record, shimmers.unknown.record);
+  assert.notEqual(identity("anotherAccount"), identity("first"));
+  assert.equal(shimmers.noBeta.record ?? null, null);
+  assert.equal(shimmers.noBeta.sweep ?? null, null);
+  assert.notEqual(identity("newBaseline"), identity("anotherAccount"));
+  assert.equal(shimmers.clockBack.record.lastShimmerAt, shimmers.newBaseline.record.lastShimmerAt);
+  assert.equal(shimmers.rewardAfterQuietGap.record.lastShimmerAt, NOW + 300 * MINUTE);
+});
 // The last of each: whether the row shows a coin. It never says how many.
 const texts = (rows) => rows.map((row) => [row.title, row.detail, row.coin]);
 const open = (p) => `eppingforestfinds://open${p}`;

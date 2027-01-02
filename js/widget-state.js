@@ -44,7 +44,20 @@ function widgetWallet() {
   if (!score) return null;
   const points = typeof pointsHudTotal === "function" ? pointsHudTotal() : score.points;
   const rank = communityRank(points, score.keptRank || 0);
-  return { coins: Math.max(0, Math.round(Number(points) || 0)), level: rank.name, levelCoin: rank.coin };
+  const wallet = { coins: Math.max(0, Math.round(Number(points) || 0)), level: rank.name, levelCoin: rank.coin };
+  // A local iPhone-only identity and rank order let the widget distinguish earned increases from a switch
+  // of account or level art. The app group stays on the phone; do not send this to Android or the watch.
+  const account = Native.platform === "ios" ? Native.auth?.account?.account : null;
+  const known = typeof communityReadAccount === "function" ? communityReadAccount() : null;
+  if (typeof account === "string" && account && known?.signedIn && known.account === account &&
+      typeof communityIdentityConfirmed !== "undefined" && communityIdentityConfirmed &&
+      typeof communityIdentitySettled !== "undefined" && communityIdentitySettled &&
+      typeof communityAccountSwitching !== "undefined" && !communityAccountSwitching &&
+      typeof communityScopeForeign !== "undefined" && !communityScopeForeign && typeof communityRankIndex === "function") {
+    wallet.animationAccount = account;
+    wallet.animationRank = communityRankIndex(points, score.keptRank || 0);
+  }
+  return wallet;
 }
 
 function widgetState() {

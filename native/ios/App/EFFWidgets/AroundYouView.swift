@@ -20,7 +20,7 @@ struct AroundYouView: View {
         if let model = entry.model {
             Group {
                 switch family {
-                case .systemSmall: SmallView(small: model.small, signedIn: model.signedIn, wallet: model.wallet)
+                case .systemSmall: SmallView(small: model.small, signedIn: model.signedIn, wallet: model.wallet, coinSweep: entry.coinSweep)
                 case .systemMedium: MediumView(medium: model.medium, wallet: model.wallet)
                 case .accessoryRectangular: LockScreenView(lock: model.lockScreen)
                 default: LargeView(large: model.large, wallet: model.wallet)
@@ -238,9 +238,13 @@ struct MediumView: View {
 }
 
 struct SmallView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isLuminanceReduced) private var luminanceReduced
+    @Environment(\.widgetRenderingMode) private var renderingMode
     let small: AroundYouModel.Small
     let signedIn: Bool
     var wallet: AroundYouModel.Wallet? = nil
+    var coinSweep: WalletShimmerState.Sweep? = nil
 
     // A cached entry from an older build has no new presentation, so still provide its safe
     // location label and never show a level to a signed-out reader.
@@ -308,6 +312,38 @@ struct SmallView: View {
     private var artwork: some View {
         Picture(path: hero.icon)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay {
+                if signedIn, wallet != nil, let sweep = coinSweep, !reduceMotion, !luminanceReduced, renderingMode == .fullColor {
+                    CoinShimmer(path: hero.icon, sweep: sweep)
+                        .id(sweep.identity)
+                        .transition(.identity)
+                        .accessibilityHidden(true)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+}
+
+/// A WidgetKit data-update animation, not a timer or an on-tap animation. Both resting positions leave
+/// the highlight completely outside the artwork. The next natural timeline can move it through once.
+private struct CoinShimmer: View {
+    let path: String
+    let sweep: WalletShimmerState.Sweep
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            let height = proxy.size.height
+            let travel = width + height * 0.25
+            LinearGradient(colors: [.clear, .white.opacity(0.55), .clear], startPoint: .leading, endPoint: .trailing)
+                .frame(width: width * 0.32, height: height * 1.25)
+                .rotationEffect(.degrees(18))
+                .offset(x: sweep.right ? travel : -travel)
+                .frame(width: width, height: height)
+                .clipped()
+                .mask { Picture(path: path).frame(maxWidth: .infinity, maxHeight: .infinity) }
+                .animation(.easeInOut(duration: 1.1), value: sweep.right)
+        }
     }
 }
 

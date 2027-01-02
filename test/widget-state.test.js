@@ -153,3 +153,27 @@ test("on the website, starting a walk or starting it again stores nothing for th
   app.context.walkLockRestart("w");
   assert.deepEqual([...app.stored.keys()], []);
 });
+
+test("only a confirmed iPhone wallet supplies the local shimmer identity and numeric rank", () => {
+  const extra = {
+    readWalkProgress: () => ({}), walkLockStored: () => ({ ended: {} }), walksEnabled: () => true,
+    communityReadScore: () => ({ points: 30, keptRank: 2 }),
+    communityRank: () => ({ name: "Woodward", coin: "woodward" }),
+    communityRankIndex: (points, keptRank) => { assert.equal(points, 30); assert.equal(keptRank, 2); return 2; },
+    communityReadAccount: () => ({ signedIn: true, account: "account-a" }),
+    communityIdentityConfirmed: true, communityIdentitySettled: true, communityAccountSwitching: false, communityScopeForeign: false,
+  };
+  const known = { coins: 30, level: "Woodward", levelCoin: "woodward" };
+  const native = (platform, account = "account-a", token = "secret") => ({ platform, widget: { setState: async () => true },
+    auth: { ready: Promise.resolve(), onChange() {}, token: () => token, account: { signedIn: true, account } } });
+  const wallet = (platform, override = {}, account, token) => ({ ...load({ ...extra, ...override, Native: native(platform, account, token) }).context.widgetWallet() });
+  assert.deepEqual(wallet("ios"), { ...known, animationAccount: "account-a", animationRank: 2 });
+  assert.deepEqual(wallet("android"), known);
+  assert.deepEqual(wallet("ios", { communityIdentityConfirmed: false }), known);
+  assert.deepEqual(wallet("ios", { communityIdentitySettled: false }), known);
+  assert.deepEqual(wallet("ios", { communityAccountSwitching: true }), known);
+  assert.deepEqual(wallet("ios", { communityScopeForeign: true }), known);
+  assert.deepEqual(wallet("ios", {}, "account-b"), known);
+  assert.deepEqual(wallet("ios", { walksEnabled: () => false }), {});
+  assert.deepEqual(wallet("ios", {}, "account-a", null), {});
+});

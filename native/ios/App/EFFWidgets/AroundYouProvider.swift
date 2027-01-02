@@ -5,6 +5,7 @@ struct AroundYouEntry: TimelineEntry {
     let date: Date
     /// Nil only if the bundled data could not be read.
     let model: AroundYouModel?
+    var coinSweep: WalletShimmerState.Sweep? = nil
 }
 
 struct AroundYouProvider: AppIntentTimelineProvider {
@@ -24,7 +25,7 @@ struct AroundYouProvider: AppIntentTimelineProvider {
     }
 
     func timeline(for configuration: AroundYouIntent, in context: Context) async -> Timeline<AroundYouEntry> {
-        let entries = await entries(configuration)
+        let entries = await entries(configuration, shimmer: context.family == .systemSmall && !context.isPreview)
         let next = entries.first?.model.map { Date(timeIntervalSince1970: $0.nextRefresh / 1000) }
         return Timeline(entries: entries, policy: .after(next ?? Date().addingTimeInterval(15 * 60)))
     }
@@ -41,13 +42,13 @@ struct AroundYouProvider: AppIntentTimelineProvider {
 
     /// Now, and the moments the same reading gets too old to verify with and then to call current, in case
     /// iOS is late with the next reload.
-    private func entries(_ configuration: AroundYouIntent) async -> [AroundYouEntry] {
+    private func entries(_ configuration: AroundYouIntent, shimmer: Bool = false) async -> [AroundYouEntry] {
         let (authorisation, fix) = await locate()
         let now = Date()
         guard let data = try? AroundYou.loadData(folder: Self.dataFolder, near: fix) else {
             return [AroundYouEntry(date: now, model: nil)]
         }
-        let state = SharedStore.state()
+        let (state, coinSweep) = SharedStore.stateForTimeline(now: now, small: shimmer)
         var dates = [now]
         if let fix = fix {
             dates += [AroundYou.verifyFixAge, AroundYou.oldFixAge]
@@ -66,7 +67,7 @@ struct AroundYouProvider: AppIntentTimelineProvider {
         return dates.sorted().map { date in
             AroundYouEntry(date: date, model: AroundYou.model(
                 data: data, state: state, fix: fix, authorisation: authorisation,
-                settings: configuration.settings, now: date))
+                settings: configuration.settings, now: date), coinSweep: coinSweep)
         }
     }
 
