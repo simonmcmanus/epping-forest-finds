@@ -254,12 +254,14 @@ struct SmallView: View {
             if signedIn {
                 Link(destination: link(AroundYou.url("/community"))) {
                     artwork
-                        .overlay(alignment: .bottomTrailing) {
+                        .overlay(alignment: .topTrailing) {
                             if let wallet = wallet {
                                 VStack(spacing: 1) {
                                     Text("\(wallet.coins)")
                                         .font(Fonts.strong)
                                         .foregroundStyle(Theme.forestInk)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.75)
                                     Picture(path: "icons/coin.png")
                                         .frame(width: 14, height: 14)
                                         .accessibilityHidden(true)

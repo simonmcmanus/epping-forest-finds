@@ -264,3 +264,24 @@ test("home-screen widget separates rank artwork, balance, location and filters",
   assert.match(footer, /UpdatedLine\(text: updated\)/);
   assert.match(footer, /if let wallet = wallet \{ WalletCount\(wallet: wallet\) \}/);
 });
+
+test("the compact wallet count sits in the top corner and the larger headers need no arrow", () => {
+  const views = read("EFFWidgets", "AroundYouView.swift");
+  const components = read("EFFWidgets", "Components.swift");
+  const section = (source, name, next) => source.slice(source.indexOf(`struct ${name}:`), source.indexOf(`struct ${next}:`));
+  const small = section(views, "SmallView", "LockScreenView");
+  const header = section(components, "HeaderView", "RowView");
+  const row = section(components, "RowView", "LineRow");
+  assert.match(small, /if signedIn \{[\s\S]*?artwork\s*\.overlay\(alignment: \.topTrailing\) \{\s*if let wallet = wallet \{/);
+  assert.doesNotMatch(small, /\.overlay\(alignment: \.bottomTrailing\)/);
+  assert.match(small, /Picture\(path: hero\.icon\)\s*\.frame\(maxWidth: \.infinity, maxHeight: \.infinity\)/);
+  assert.match(small, /\} else \{\s*artwork\s*\}/, "signed-out readers have artwork only");
+  for (const [name, next] of [["LargeView", "MediumView"], ["MediumView", "SmallView"]]) {
+    assert.match(section(views, name, next), /HeaderView\(/, `${name} uses the shared header`);
+  }
+  assert.doesNotMatch(header, /Chevron\(|header\.chevron/);
+  assert.match(header, /Link\(destination: link\(header\.url\)\)/);
+  assert.match(header, /if let stamp = header\.stamp \{\s*VisitStamp\(/);
+  assert.match(header, /\.contentShape\(Rectangle\(\)\)\s*\.accessibilityElement\(children: \.combine\)/);
+  assert.match(row, /Chevron\(/, "row arrows are unaffected");
+});

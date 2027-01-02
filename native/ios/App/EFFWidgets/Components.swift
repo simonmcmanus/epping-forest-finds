@@ -295,10 +295,9 @@ struct HeaderView: View {
                 Spacer(minLength: 0)
                 if let stamp = header.stamp {
                     VisitStamp(stamp: stamp, diameter: compact ? 40 : 52)
-                } else if header.chevron {
-                    Chevron()
                 }
             }
+            .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
         }
     }
