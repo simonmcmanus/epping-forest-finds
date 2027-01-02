@@ -109,8 +109,66 @@ public struct AppState: Codable {
         public var level: String
         /// The level's coin id: "woodward" (js/community.js COMMUNITY_RANKS).
         public var levelCoin: String?
+        /// Optional, iPhone-only, confirmed account identity and numeric rank. Never a sign-in token or name.
+        public var animationAccount: String? = nil
+        public var animationRank: Int? = nil
     }
     public var wallet: Wallet?
+}
+
+/// Durable phase shared by the small widgets. The entry renderer only sees the opaque sweep, not account details.
+/// Its two resting positions are off the artwork, so changing phase sweeps once without an extra timeline entry.
+struct WalletShimmerState: Codable, Equatable {
+    struct Sweep: Codable, Equatable {
+        var identity: UUID
+        var right: Bool
+    }
+    struct Update: Codable, Equatable {
+        var record: WalletShimmerState?
+        var sweep: Sweep?
+    }
+
+    var account: String
+    var coins: Int
+    var rank: Int
+    var highestCoins: Int
+    var highestRank: Int
+    var lastShimmerAt: Double
+    var sweep: Sweep
+
+    /// Let the existing timeline refresh occasionally, never schedule a new refresh for the shine.
+    private static let quietInterval = 2.0 * 60 * 60_000
+
+    static func update(previous: Self?, state: AppState?, now: Double) -> Update {
+        guard state?.walksMember == true else { return Update(record: nil, sweep: nil) }
+        // A cached or not-yet-confirmed identity cannot earn a shine. Keep the record through a transient
+        // unavailable wallet, so it cannot award an old balance again once the same account is known.
+        guard let wallet = state?.wallet, let account = wallet.animationAccount, !account.isEmpty,
+              let rank = wallet.animationRank, rank >= 0, wallet.coins >= 0 else {
+            return Update(record: previous, sweep: nil)
+        }
+        guard var next = previous, next.account == account else {
+            let first = Self(account: account, coins: wallet.coins, rank: rank, highestCoins: wallet.coins,
+                             highestRank: rank, lastShimmerAt: now, sweep: Sweep(identity: UUID(), right: false))
+            return Update(record: first, sweep: first.sweep)
+        }
+        let decreased = wallet.coins < next.coins || rank < next.rank
+        let earned = !decreased && (wallet.coins > next.highestCoins || rank > next.highestRank)
+        let unchanged = wallet.coins == next.coins && rank == next.rank
+        let quiet = unchanged && now - next.lastShimmerAt >= quietInterval
+        if earned || quiet {
+            next.sweep.right.toggle()
+            next.lastShimmerAt = max(now, next.lastShimmerAt)
+        } else if !unchanged {
+            // A correction or a return to a former high is not a new reward and postpones a cosmetic shine.
+            next.lastShimmerAt = max(now, next.lastShimmerAt)
+        }
+        next.coins = wallet.coins
+        next.rank = rank
+        next.highestCoins = max(next.highestCoins, wallet.coins)
+        next.highestRank = max(next.highestRank, rank)
+        return Update(record: next, sweep: next.sweep)
+    }
 }
 
 public struct LocationFix: Codable {

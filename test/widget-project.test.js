@@ -285,3 +285,22 @@ test("the compact wallet count sits in the top corner and the larger headers nee
   assert.match(header, /\.contentShape\(Rectangle\(\)\)\s*\.accessibilityElement\(children: \.combine\)/);
   assert.match(row, /Chevron\(/, "row arrows are unaffected");
 });
+
+test("small widget shimmer is a masked, accessible timeline animation, not a timer or a separate tap", () => {
+  const views = read("EFFWidgets", "AroundYouView.swift");
+  const provider = read("EFFWidgets", "AroundYouProvider.swift");
+  const store = read("EFFWidgets", "SharedStore.swift");
+  const small = views.slice(views.indexOf("struct SmallView:"), views.indexOf("struct LockScreenView:"));
+  assert.match(views, /case \.systemSmall: SmallView\([^\n]*coinSweep: entry\.coinSweep\)/);
+  assert.match(small, /if signedIn, wallet != nil, let sweep = coinSweep, !reduceMotion, !luminanceReduced, renderingMode == \.fullColor/);
+  assert.match(small, /CoinShimmer\(path: hero\.icon, sweep: sweep\)\s*\.id\(sweep\.identity\)\s*\.transition\(\.identity\)\s*\.accessibilityHidden\(true\)\s*\.allowsHitTesting\(false\)/);
+  assert.match(small, /\.offset\(x: sweep\.right \? travel : -travel\)[\s\S]*?\.mask \{ Picture\(path: path\)[\s\S]*?\.animation\(\.easeInOut\(duration: 1\.1\), value: sweep\.right\)/);
+  assert.match(small, /Link\(destination: link\(AroundYou\.url\("\/community"\)\)\)/);
+  assert.doesNotMatch(small, /Timer\(|TimelineView\(|repeatForever|onAppear|onTapGesture|Task\.sleep/);
+  assert.match(provider, /entries\(configuration, shimmer: context\.family == \.systemSmall && !context\.isPreview\)/);
+  assert.match(provider, /snapshot\([\s\S]*?return await entries\(configuration\)/);
+  assert.match(provider, /dates\.sorted\(\)\.map[\s\S]*?coinSweep: coinSweep/);
+  assert.match(store, /shimmerLock\.lock\(\)\s*defer \{ shimmerLock\.unlock\(\) \}[\s\S]*?WalletShimmerState\.update/);
+  assert.doesNotMatch(store, /reloadTimelines|reloadAllTimelines/);
+  assert.doesNotMatch(provider, /reloadTimelines|reloadAllTimelines/);
+});
