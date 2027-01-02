@@ -3112,3 +3112,17 @@ test("as the train goes past a part of the forest by the line, a sign stands ove
   assert.ok(await go(passing) > 0, "no sign stands over it");
   assert.equal(await go(LOOKS.woodford), 0, "the sign is still there further on");
 });
+
+test('at the walks "You" is simply there: it does not fall onto the map', async (t) => {
+  inPage(t);
+  const [W, { story }] = await Promise.all([forest(), engine("story/story.js")]);
+  const { cam } = lens(SCREENS[0]);
+  const tale = story({
+    W, london: noLondon(), host: { within: (_, work) => work(), onError() {}, insets: () => ({}), stopped: () => false }, canvas: { style: {} }, groups: W.towns.map(() => new T.Group()),
+    scene: new T.Scene(), night: { value: 0 }, changed() {}, reframe: () => false, cam, size: () => ({ w: 390, h: 664 }), phone: () => true, calm: () => false, dive: { on: false }, covers: () => true,
+  });
+  tale.drop.turn("reader");
+  const walks = [{ box: [0, 51.6, 0.1, 51.7], placed: true }, 0, {}];
+  tale.look({ mix: [walks, walks, 0] });
+  assert.equal(tale.drop.step(0.02, new T.Vector3(), 8, 0.5, "0, 0, 0"), null);
+});

@@ -116,7 +116,7 @@
     tag: { ms: 3300, more: 3100, rest: 1000, short: true, look: { tagged: true, yaw: -0.45, pitch: 0.26, tall: 0.6, train: ["main", "Loughton"] }, streets: ["loughton", "high-beach"] },
     /* The walks go by on their rail, and the last of them, by the veteran trees, is picked (`goBy`), each in its own time (`starts`). One whose route is shown is seen from above by itself (`near`), with all of its
        stops, as that by the veteran trees is, and `look` is for the others, whose lines and names come up over the ground of all of them (`walkLook`), and for as long as nothing of them has come */
-    walks: { ms: 0, short: true, even: true, look: { box: ALL_WALKS, yaw: -0.3, pitch: 0.95, share: [0.96, 0.94] }, near: { yaw: [-0.9, 0.3], pitch: 0.75, share: [0.94, 0.94] }, streets: ["loughton", "high-beach", "chingford"] },
+    walks: { ms: 0, short: true, even: true, look: { box: ALL_WALKS, yaw: -0.3, pitch: 0.95, share: [0.96, 0.94], placed: true }, near: { yaw: [-0.9, 0.3], pitch: 0.75, share: [0.94, 0.94], placed: true }, streets: ["loughton", "high-beach", "chingford"] },
     /* All of the app's own walk by the veteran trees is seen from above, and stays: its line, which was picked at the walks, and its eight trees. One after another they are checked and pay their coins, the
        first after `first` ms and then one in each `each` (`checked`), while the card tells of three of them for three seconds or more (`telling`) */
     trees: { ms: 12000, even: true, first: 1900, each: 1050, look: { veterans: true, yaw: -0.9, pitch: 0.75, share: [0.9, 0.84] }, streets: ["high-beach", "loughton"] },
@@ -418,7 +418,7 @@
   /* the last is pressed, and the others go back (story.css) */
   const picks = (yes) => rail.classList.toggle("is-picked", yes);
   /* what the map has in view for card `n` */
-  const walkLook = (n) => (numbers[n] === "veterans" ? { ...STOPS.trees.look, lit: -1 } : handed && !onlyNamed(n) ? { ...STOPS.walks.near, walk: numbers[n] } : STOPS.walks.look);
+  const walkLook = (n) => (numbers[n] === "veterans" ? { ...STOPS.trees.look, lit: -1, placed: true } : handed && !onlyNamed(n) ? { ...STOPS.walks.near, walk: numbers[n] } : STOPS.walks.look);
   /* the camera is on its way from one of them to another */
   let hops = false;
   /* card `i` comes to the middle, and its walk onto the map */

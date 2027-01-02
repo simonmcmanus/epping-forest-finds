@@ -526,6 +526,8 @@ Until `walks.json` has come the map has all five walks' ground in view (`ALL_WAL
 camera has set out for that ground, or 0.2 where it is there already. The names of the walks before it on the rail stay. The one whose card is in the middle has the first choice of its place, moves aside for the edge of the screen, and one that would then lie on another is left out, as its card has the
 name. With the movement stopped they are there at once. With no movement wanted the card is the list of all five, and the map has Save the forest whole.
 
+**"You" at the walks** does not fall onto the map (owner: “the walks section animates in the you dot - it doesnt need to do that”). A look of a walk is `placed`, and a reader who has shared their place sees the dot simply there.
+
 **Finding the cows.** The search is on the journey's card, under “This stop: Loughton”. It begins over all of the forest, as at nature, with “You” at
 Loughton station and no cows to be seen. The card is a search that looks as the app's own does, in
 the page's own CSS: a field with its magnifier and clear mark, how many it finds and from which station

@@ -889,7 +889,11 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
         falls.turn('reader');
         lead?.hold(null);
         shapes.leave();
-      } else shapes.turn(o.mix, o.next);
+      } else {
+        shapes.turn(o.mix, o.next);
+        /* a look where "You" is `placed` has no fall onto the map: it is simply there */
+        if (o.mix.slice(0, 2).some(([v]) => v?.placed)) falls.turn('reader', true);
+      }
       if (!reframe()) return null;
       return riding?.next || null;
     },
