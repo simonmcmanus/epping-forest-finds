@@ -1,7 +1,7 @@
 {
   "type": "FeatureCollection",
   "name": "Other Landmarks",
-  "generatedAt": "2026-11-15T02:14:15.820581Z",
+  "generatedAt": "2027-01-02T06:58:31.867732Z",
   "source": {
     "name": "OpenStreetMap via Overpass API",
     "license": "Open Data Commons Open Database License (ODbL)",
@@ -7664,7 +7664,7 @@
         "heritage": 2,
         "website": "https://www.walthamforest.gov.uk/libraries/local-libraries/leyton-library",
         "address": "High Road Leyton, London E10 5QH",
-        "description": "Grade II listed public library with a chamfered corner entrance, classical sash-window façades and a prominent slate-roofed clock tower. The library sits beside, not within, the red-brick former Leyton Town Hall.",
+        "description": "Grade II listed public library with a chamfered corner entrance, classical sash-window fa\u00e7ades and a prominent slate-roofed clock tower. The library sits beside, not within, the red-brick former Leyton Town Hall.",
         "distanceToForestBoundaryMetres": 983.0,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -7754,7 +7754,7 @@
         "heritage": 2,
         "website": "https://sohotheatre.com/walthamstow-about/",
         "address": "186 Hoe Street, Walthamstow, London E17 4QH",
-        "description": "The Grade II* listed former Granada Cinema, opened in 1930, was restored and reopened as Soho Theatre Walthamstow in May 2025. Its Spanish Baroque street façade fronts a deep former cinema auditorium.",
+        "description": "The Grade II* listed former Granada Cinema, opened in 1930, was restored and reopened as Soho Theatre Walthamstow in May 2025. Its Spanish Baroque street fa\u00e7ade fronts a deep former cinema auditorium.",
         "distanceToForestBoundaryMetres": 1224.0,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -7794,12 +7794,204 @@
         ]
       }
     },
-    {"type":"Feature","id":"manual/broadmead-blenheim-court","geometry":{"type":"Point","coordinates":[0.03860916,51.59995107]},"properties":{"id":"manual/broadmead-blenheim-court","osmType":"manual","osmId":null,"name":"Blenheim Court (Broadmead flats)","category":"building","categoryLabel":"Building","amenity":null,"shop":null,"highway":null,"tourism":null,"historic":null,"railway":null,"barrier":null,"entrance":null,"heritage":null,"website":"https://www.towerblock.eca.ed.ac.uk/node/56628.html","phone":null,"address":"Orchard Estate, Woodford","description":"One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.","access":"private"}},
-    {"type":"Feature","id":"manual/broadmead-sunset-court","geometry":{"type":"Point","coordinates":[0.03952036,51.60059362]},"properties":{"id":"manual/broadmead-sunset-court","osmType":"manual","osmId":null,"name":"Sunset Court (Broadmead flats)","category":"building","categoryLabel":"Building","amenity":null,"shop":null,"highway":null,"tourism":null,"historic":null,"railway":null,"barrier":null,"entrance":null,"heritage":null,"website":"https://www.towerblock.eca.ed.ac.uk/node/56628.html","phone":null,"address":"Orchard Estate, Woodford","description":"One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.","access":"private"}},
-    {"type":"Feature","id":"manual/broadmead-liston-way","geometry":{"type":"Point","coordinates":[0.0383122,51.6015863]},"properties":{"id":"manual/broadmead-liston-way","osmType":"manual","osmId":null,"name":"Liston Way (Broadmead flats)","category":"building","categoryLabel":"Building","amenity":null,"shop":null,"highway":null,"tourism":null,"historic":null,"railway":null,"barrier":null,"entrance":null,"heritage":null,"website":"https://www.towerblock.eca.ed.ac.uk/node/56628.html","phone":null,"address":"Orchard Estate, Woodford","description":"One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.","access":"private"}},
-    {"type":"Feature","id":"manual/broadmead-elizabeth-court","geometry":{"type":"Point","coordinates":[0.03989799,51.60131847]},"properties":{"id":"manual/broadmead-elizabeth-court","osmType":"manual","osmId":null,"name":"Elizabeth Court (Broadmead flats)","category":"building","categoryLabel":"Building","amenity":null,"shop":null,"highway":null,"tourism":null,"historic":null,"railway":null,"barrier":null,"entrance":null,"heritage":null,"website":"https://www.towerblock.eca.ed.ac.uk/node/56628.html","phone":null,"address":"Orchard Estate, Woodford","description":"One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.","access":"private"}},
-    {"type":"Feature","id":"manual/broadmead-lambourne-court","geometry":{"type":"Point","coordinates":[0.03938193,51.60011238]},"properties":{"id":"manual/broadmead-lambourne-court","osmType":"manual","osmId":null,"name":"Lambourne Court (Broadmead flats)","category":"building","categoryLabel":"Building","amenity":null,"shop":null,"highway":null,"tourism":null,"historic":null,"railway":null,"barrier":null,"entrance":null,"heritage":null,"website":"https://www.towerblock.eca.ed.ac.uk/node/56628.html","phone":null,"address":"Orchard Estate, Woodford","description":"One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.","access":"private"}},
-    {"type":"Feature","id":"manual/broadmead-coopersale-close","geometry":{"type":"Point","coordinates":[0.03905804,51.60110554]},"properties":{"id":"manual/broadmead-coopersale-close","osmType":"manual","osmId":null,"name":"Coopersale Close (Broadmead flats)","category":"building","categoryLabel":"Building","amenity":null,"shop":null,"highway":null,"tourism":null,"historic":null,"railway":null,"barrier":null,"entrance":null,"heritage":null,"website":"https://www.towerblock.eca.ed.ac.uk/node/56628.html","phone":null,"address":"Orchard Estate, Woodford","description":"One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.","access":"private"}},
+    {
+      "type": "Feature",
+      "id": "manual/broadmead-blenheim-court",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.03860916,
+          51.59995107
+        ]
+      },
+      "properties": {
+        "id": "manual/broadmead-blenheim-court",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Blenheim Court (Broadmead flats)",
+        "category": "building",
+        "categoryLabel": "Building",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.towerblock.eca.ed.ac.uk/node/56628.html",
+        "phone": null,
+        "address": "Orchard Estate, Woodford",
+        "description": "One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.",
+        "access": "private"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/broadmead-sunset-court",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.03952036,
+          51.60059362
+        ]
+      },
+      "properties": {
+        "id": "manual/broadmead-sunset-court",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Sunset Court (Broadmead flats)",
+        "category": "building",
+        "categoryLabel": "Building",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.towerblock.eca.ed.ac.uk/node/56628.html",
+        "phone": null,
+        "address": "Orchard Estate, Woodford",
+        "description": "One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.",
+        "access": "private"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/broadmead-liston-way",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0383122,
+          51.6015863
+        ]
+      },
+      "properties": {
+        "id": "manual/broadmead-liston-way",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Liston Way (Broadmead flats)",
+        "category": "building",
+        "categoryLabel": "Building",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.towerblock.eca.ed.ac.uk/node/56628.html",
+        "phone": null,
+        "address": "Orchard Estate, Woodford",
+        "description": "One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.",
+        "access": "private"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/broadmead-elizabeth-court",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.03989799,
+          51.60131847
+        ]
+      },
+      "properties": {
+        "id": "manual/broadmead-elizabeth-court",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Elizabeth Court (Broadmead flats)",
+        "category": "building",
+        "categoryLabel": "Building",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.towerblock.eca.ed.ac.uk/node/56628.html",
+        "phone": null,
+        "address": "Orchard Estate, Woodford",
+        "description": "One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.",
+        "access": "private"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/broadmead-lambourne-court",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.03938193,
+          51.60011238
+        ]
+      },
+      "properties": {
+        "id": "manual/broadmead-lambourne-court",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Lambourne Court (Broadmead flats)",
+        "category": "building",
+        "categoryLabel": "Building",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.towerblock.eca.ed.ac.uk/node/56628.html",
+        "phone": null,
+        "address": "Orchard Estate, Woodford",
+        "description": "One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.",
+        "access": "private"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/broadmead-coopersale-close",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.03905804,
+          51.60110554
+        ]
+      },
+      "properties": {
+        "id": "manual/broadmead-coopersale-close",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Coopersale Close (Broadmead flats)",
+        "category": "building",
+        "categoryLabel": "Building",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.towerblock.eca.ed.ac.uk/node/56628.html",
+        "phone": null,
+        "address": "Orchard Estate, Woodford",
+        "description": "One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.",
+        "access": "private"
+      }
+    },
     {
       "type": "Feature",
       "id": "manual/st-marys-south-woodford",
@@ -7814,7 +8006,7 @@
         "id": "manual/st-marys-south-woodford",
         "osmType": "manual",
         "osmId": 58960422,
-        "name": "St Mary’s Church, South Woodford",
+        "name": "St Mary\u2019s Church, South Woodford",
         "category": "church",
         "categoryLabel": "Church",
         "amenity": "place_of_worship",
@@ -7842,6 +8034,73 @@
         }
       }
     },
-    {"type":"Feature","id":"manual/tamar-square-tower","geometry":{"type":"Point","coordinates":[0.03208793,51.60683715]},"properties":{"id":"manual/tamar-square-tower","osmType":"manual","osmId":null,"name":"Tamar Square tower","category":"building","categoryLabel":"Building","amenity":null,"shop":null,"highway":null,"tourism":null,"historic":null,"railway":null,"barrier":null,"entrance":null,"heritage":null,"website":"https://www.redbridge.gov.uk/media/10519/lbr-2753-redbridge-characterisation-study-june-14-pt3.pdf","phone":null,"address":"Tamar Square, Woodford Green","description":"A distinctive late-twentieth-century residential tower rising above the Tamar Square estate near Woodford station. Private homes, not a visitor attraction.","access":"private"}}
+    {
+      "type": "Feature",
+      "id": "manual/tamar-square-tower",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.03208793,
+          51.60683715
+        ]
+      },
+      "properties": {
+        "id": "manual/tamar-square-tower",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Tamar Square tower",
+        "category": "building",
+        "categoryLabel": "Building",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.redbridge.gov.uk/media/10519/lbr-2753-redbridge-characterisation-study-june-14-pt3.pdf",
+        "phone": null,
+        "address": "Tamar Square, Woodford Green",
+        "description": "A distinctive late-twentieth-century residential tower rising above the Tamar Square estate near Woodford station. Private homes, not a visitor attraction.",
+        "access": "private"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/sewardstone-park-credmatorium",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0059175,
+          51.654218
+        ]
+      },
+      "properties": {
+        "id": "manual/sewardstone-park-credmatorium",
+        "osmType": "way",
+        "osmId": 1592323749,
+        "name": "Sewardstone Park Credmatorium",
+        "category": "place_of_worship",
+        "categoryLabel": "Place Of Worship",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 87.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    }
   ]
 }

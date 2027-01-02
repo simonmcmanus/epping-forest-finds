@@ -252,6 +252,24 @@ class TestApplyChangeset(unittest.TestCase):
         self.assertEqual(len(log["added"]), 1)
         self.assertEqual(log["skipped"], [])
 
+    def test_a_new_place_with_a_name_already_used_as_an_id_gets_a_unique_id(self):
+        # "Village Indiya" exists in Epping's data with the id manual/village-indiya;
+        # a second branch of the same name in Loughton is a different place and must
+        # not share that id, or redirects and corrections meant for one reach the other.
+        master = make_master()
+        master["features"].append({
+            "type": "Feature", "id": "manual/village-indiya",
+            "geometry": {"type": "Point", "coordinates": [0.020, 51.652]},
+            "properties": {"id": "manual/village-indiya", "name": "Village Indiya", "category": "restaurant"},
+        })
+        changeset = {"add": [{"name": "Village Indiya", "category": "restaurant", "lon": 0.057, "lat": 51.652}]}
+        log = awc.apply_changeset(master, changeset, self.segments, self.ref_lat_rad)
+        ids = [f["id"] for f in master["features"]]
+        self.assertEqual(len(log["added"]), 1)
+        self.assertEqual(len(ids), len(set(ids)), f"duplicate ids: {ids}")
+        self.assertNotEqual(log["added"][0]["id"], "manual/village-indiya")
+        self.assertEqual(master["features"][-1]["properties"]["id"], master["features"][-1]["id"])
+
     def test_add_skips_a_duplicate_of_something_added_in_the_same_run(self):
         # Two sources describing one new place in one week -- the register's
         # spelling and OpenStreetMap's.

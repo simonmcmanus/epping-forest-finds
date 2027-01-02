@@ -328,6 +328,16 @@ jobs:
                get the current point count / category breakdown.
 
             2. Research this week's changes:
+               Web research is mandatory, not optional. Before you write
+               the edition, run WebSearch for every item marked (a), (c),
+               (d) and (g) below, and list each query with today's
+               date under a "Searches run" heading in the PR body. If a
+               search errors, retry it once with different wording. The only
+               acceptable reason for a search not to run is a tool error you
+               saw, and then you name that error. Never write "web research
+               not done" or similar in the PR body or your result. If a
+               check cannot run, stop and say which check and why, so a
+               person can rerun it.
                a. Business closures/openings: web-search news for each
                   settlement. Check each candidate against
                   data/local-landmarks-food.geojson (and, for a hall,

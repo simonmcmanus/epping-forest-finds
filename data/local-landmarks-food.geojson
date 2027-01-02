@@ -1,7 +1,7 @@
 {
   "type": "FeatureCollection",
   "name": "Food & Drink",
-  "generatedAt": "2026-12-26T09:42:52.427549Z",
+  "generatedAt": "2027-01-02T06:58:31.800908Z",
   "source": {
     "name": "OpenStreetMap via Overpass API",
     "license": "Open Data Commons Open Database License (ODbL)",
@@ -11905,7 +11905,7 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          5.9e-05,
+          0.000059,
           51.6085789
         ]
       },
@@ -11971,7 +11971,7 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          6.56e-05,
+          0.0000656,
           51.6075671
         ]
       },
@@ -12004,7 +12004,7 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          -6.99e-05,
+          -0.0000699,
           51.6072965
         ]
       },
@@ -25496,7 +25496,7 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          -3.66e-05,
+          -0.0000366,
           51.6083649
         ]
       },
@@ -44123,7 +44123,7 @@
         "phone": null,
         "address": "4 Sun Street, Waltham Abbey, EN9 1EE",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 1189.0,
+        "distanceToForestBoundaryMetres": 1189,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "ledgerUrl": null
       }
@@ -44298,7 +44298,7 @@
         "phone": null,
         "address": "40 Highbridge Street, Waltham Abbey, EN9 1BS",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 1473.0,
+        "distanceToForestBoundaryMetres": 1473,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "ledgerUrl": null
       }
@@ -44403,7 +44403,7 @@
         "phone": null,
         "address": "87 Station Road, Chingford, London, E4 7BU",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 216.0,
+        "distanceToForestBoundaryMetres": 216,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "ledgerUrl": null
       }
@@ -44544,6 +44544,76 @@
         "address": "83 Kings Wood Park, Epping, Essex, CM16 6FA",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 243.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/fishers-green-sailing-club-2",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0032677,
+          51.7062026
+        ]
+      },
+      "properties": {
+        "id": "manual/fishers-green-sailing-club-2",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Fishers Green Sailing Club",
+        "category": "pub",
+        "categoryLabel": "Pub",
+        "amenity": "pub",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "Holyfield Road, Waltham Abbey, Essex, EN9 2EG",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 0.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/village-indiya-2",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0530804,
+          51.6450973
+        ]
+      },
+      "properties": {
+        "id": "manual/village-indiya-2",
+        "osmType": "node",
+        "osmId": 2018958211,
+        "name": "Village Indiya",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 22.9,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "ledgerUrl": null
       }

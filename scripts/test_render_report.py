@@ -763,7 +763,7 @@ class PointsPinTests(unittest.TestCase):
         html = render_findings([transit("central", points=[self.INSIDE_A, self.INSIDE_B])])
         self.assertEqual(map_pin_count(html), 2)
         self.assertIn('<span class="pin-chip', html)
-        self.assertIn("1 thing to know about this week", html)
+        self.assertIn("1 road or access notice", html)
 
     def test_points_outside_the_map_get_no_pin_and_no_chip(self):
         html = render_findings([transit("central", points=[self.OUTSIDE])])
@@ -788,7 +788,20 @@ class PointsPinTests(unittest.TestCase):
     def test_top_level_position_still_pins_and_counts_once(self):
         html = render_findings([transit(lon=0.05, lat=51.62), transit(points=[self.INSIDE_A, self.INSIDE_B])])
         self.assertEqual(map_pin_count(html), 3)
-        self.assertIn("2 things to know about this week", html)
+        self.assertIn("2 road or access notices", html)
+        self.assertNotIn("things to know", html)
+
+    def test_the_summary_says_what_was_found_added_closed_and_disrupted(self):
+        html = rr.render_map_section(
+            {"type": "FeatureCollection", "features": []},
+            [dict(transit(lon=0.05, lat=51.62), category="opening", number=1),
+             dict(transit(lon=0.05, lat=51.62), category="closing", number=2),
+             dict(transit(lon=0.05, lat=51.62), category="road", number=3)],
+            cow_icon="",
+        )
+        self.assertIn("Found 1 new place and added it to the map", html)
+        self.assertIn("1 place reported closed", html)
+        self.assertIn("1 road or access notice", html)
 
     def test_the_side_list_lists_a_multi_point_finding_once(self):
         html = rr.render_map_side_list([dict(transit(points=[self.INSIDE_A, self.INSIDE_B]), number=1)])
