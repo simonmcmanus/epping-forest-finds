@@ -722,7 +722,7 @@ function settingsAccountHtml(account, note = "", notInBeta = false) {
       <button id="settingsSignOut" class="button button-ghost button-small settings-btn" type="button" data-action="native-signout">Sign out</button>${noteHtml}`;
     }
     const failed = typeof communityNativeSigninNote === "function" ? communityNativeSigninNote() : "";
-    return `<p class="settings-description">Sign in to keep your Community coins on any device. You can still use the app without signing in.</p>
+    return `<p class="settings-description">Already in the beta? Sign in to continue as you and keep your Community coins on any device. You can still use the app without signing in.</p>
     ${communityNativeSigninButtonHtml("button settings-btn", "Sign in").replace('id="nativeSigninButton"', 'id="settingsSignIn"')}${noteHtml || (failed ? `<p class="report-note" role="status">${escapeHtml(failed)}</p>` : "")}`;
   }
   if (account && account.signedIn) {
