@@ -7749,6 +7749,8 @@ test.describe("A town's page from its first paint", () => {
     }, force);
     await page.goto(path, { waitUntil: "commit" });
     await expect(page.locator("#inspector")).toBeVisible();
+    // The panel can be there before the first frame has been noted, and there is nothing to read until one has.
+    await page.waitForFunction(() => window.__frames.length > 0);
     return release;
   }
   const frames = (page) => page.evaluate(() => window.__frames.slice());
@@ -9805,6 +9807,141 @@ test.describe("The question about location on /places/", () => {
     } else expect(at.x + at.width).toBeLessThanOrEqual((await page.locator("#inspector").boundingBox()).x);
     expect(await asked(page)).toBe(0);
   });
+
+  // A first visit with the forest stood and the card up, and nothing more being drawn.
+  async function standingForest(page, width, height) {
+    await page.setViewportSize({ width, height });
+    await openReal(page, "/places/", { asks: true, drawn: true });
+    await expect(card(page)).toBeVisible();
+    await expect(page.locator("#consentBannerTitle")).toHaveText("Allow location & cookies");
+    await expect.poll(() => page.evaluate(() => Boolean(placesMap3d.map?.has("forest")) && !placesMap3d.map.state.opening && !placesMap3d.map.state.moving)).toBe(true);
+    await page.addStyleTag({ content: "#loadingOverlay, #compassCalibrationBanner { display: none !important; }" });
+    await drawnStill(page);
+  }
+  // Once the forest has stopped being drawn, so has the map.
+  async function drawnStill(page) {
+    await waitForUiToSettle(page);
+    let last = -1;
+    await expect.poll(async () => { const now = await page.evaluate(() => placesMap3d.map.state.frames); const still = now === last; last = now; return still; }, { intervals: [500] }).toBe(true);
+  }
+
+  test("snapshot: the question about location on the forest of /places/ on a short phone", async ({ page }) => {
+    test.skip(test.info().project.name !== "mobile", "a phone's screen");
+    await standingForest(page, 390, 664);
+    await expect(page).toHaveScreenshot("places-3d-forest-location-card-short.png");
+  });
+
+  test("snapshot: the question about location on the forest of /places/ on a phone on its side", async ({ page }) => {
+    test.skip(test.info().project.name !== "mobile", "a phone's screen");
+    await standingForest(page, 844, 390);
+    await expect(page).toHaveScreenshot("places-3d-forest-location-card-side.png");
+  });
+
+  test("snapshot: location refused on the forest of /places/ on a short phone", async ({ page }) => {
+    test.skip(test.info().project.name !== "mobile", "a phone's screen");
+    await standingForest(page, 390, 664);
+    await card(page).getByRole("button", { name: "Enable location & cookies" }).click();
+    await expect(page.locator("#consentBannerTitle")).toHaveText("Location is off");
+    await expect(card(page)).toBeVisible();
+    await expect.poll(() => page.evaluate(() => !placesMap3d.map.state.opening && !placesMap3d.map.state.moving)).toBe(true);
+    await drawnStill(page);
+    await expectForestClearOfCard(page);
+    await drawnStill(page);
+    await expect(page).toHaveScreenshot("places-3d-forest-location-off-short.png");
+  });
+
+  async function landOf(page) {
+    return page.evaluate(() => {
+      const dots = [...placesMap3d.map.state.land, ...placesMap3d.map.state.foot].flat();
+      const [x, y] = [0, 1].map((k) => dots.map((dot) => dot[k]));
+      return { left: Math.min(...x), top: Math.min(...y), right: Math.max(...x), foot: Math.max(...y) };
+    });
+  }
+  async function expectForestClearOfCard(page) {
+    const { width, height } = page.viewportSize();
+    const [ask, panel] = [await card(page).boundingBox(), await page.locator("#inspector").boundingBox()];
+    // What the panel leaves: above a phone's sheet, or beside a side panel. The free part is the largest of what is above,
+    // below and beside the card there, for a forest about two thirds as wide as it is high.
+    const [right, foot] = panel.width > width * 0.8 ? [width, panel.y] : [panel.x, height];
+    const room = ([x0, y0, x1, y1]) => Math.min(x1 - x0, (y1 - y0) * 0.67);
+    const [left, from, end, to] = [[0, 0, right, ask.y], [0, ask.y + ask.height, right, foot], [0, 0, ask.x, foot], [ask.x + ask.width, 0, right, foot]]
+      .sort((a, b) => room(b) - room(a))[0];
+    await expect.poll(async () => {
+      const at = await landOf(page);
+      return at.left >= left - 1 && at.right <= end + 1 && at.top >= from - 1 && at.foot <= to + 1;
+    }, `the whole forest in ${[left, from, end, to].map(Math.round)}`).toBe(true);
+    return { ask, left, from, end, to };
+  }
+
+  // The card takes whichever end of the map leaves the forest the most room: on a short phone it stands about the middle,
+  // and on a phone on its side there is room only beside it.
+  for (const [width, height] of [[390, 664], [375, 553], [393, 659], [430, 740], [390, 844], [844, 390]]) {
+    test(`on a first visit the whole forest is to be seen clear of the card, at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await openReal(page, "/places/", { asks: true });
+      await expect(card(page)).toBeVisible();
+      await expect.poll(() => page.evaluate(() => Boolean(placesMap3d.map?.has("forest")) && !placesMap3d.map.state.opening && !placesMap3d.map.state.moving)).toBe(true);
+      await waitForUiToSettle(page);
+      const { ask, left, from, end, to } = await expectForestClearOfCard(page);
+      const land = () => landOf(page);
+      const at = await land();
+      // Large enough to be seen: it all but fills that part one way or the other.
+      // On a phone on its side the names round the forest take most of what little height there is, card or no card.
+      if (height < 500) {
+        await page.locator("#consentBannerDecline").dispatchEvent("click");
+        await expect(card(page)).toBeHidden();
+        // The card's cut gone from what the map is framed in, and then the map at rest.
+        await expect.poll(() => page.evaluate(() => placesMap3d.insets.left)).toBeLessThan(ask.x + ask.width / 2);
+        await expect.poll(() => page.evaluate(() => placesMap3d.map.state.opening || placesMap3d.map.state.moving)).toBeFalsy();
+        await waitForUiToSettle(page);
+        const bare = await land();
+        expect(at.foot - at.top, "as large as with no card").toBeGreaterThan((bare.foot - bare.top) * 0.9);
+      } else {
+        const share = Math.max((at.right - at.left) / (end - left), (at.foot - at.top) / (to - from));
+        expect(share, "the forest's share of the free part").toBeGreaterThan(0.75);
+      }
+    });
+  }
+
+  // A button is to be had when all of it is in the card and on the screen, large enough for a finger, and what is there to be touched.
+  const notInReach = (button) => button.evaluate((el) => {
+    const at = el.getBoundingClientRect();
+    const card = el.closest(".consent-banner").getBoundingClientRect();
+    const inside = at.left >= card.left && at.right <= card.right && at.top >= Math.max(0, card.top) && at.bottom <= Math.min(innerHeight, card.bottom);
+    const hit = [[0.5, 0.5], [0.1, 0.15], [0.9, 0.85]].every(([x, y]) => el.contains(document.elementFromPoint(at.left + at.width * x, at.top + at.height * y)));
+    return inside && hit && at.height >= 43.5 && at.width >= 43.5 ? "" : `${el.textContent.trim()}: ${[at.left, at.top, at.right, at.bottom].map(Math.round)} in ${[card.left, card.top, card.right, card.bottom].map(Math.round)}, hit ${hit}`;
+  });
+  // The fade above the buttons: whether there are more words below, how deep it is, and whether it lies on the words as they stand.
+  const fadeAbove = (page) => page.evaluate(() => {
+    const ask = document.getElementById("consentBanner");
+    const actions = ask.querySelector(".consent-banner-actions");
+    const fade = getComputedStyle(actions, "::before");
+    const deep = fade.content === "none" ? 0 : parseFloat(fade.height);
+    const words = ask.querySelector(".consent-banner-copy").getBoundingClientRect();
+    return { more: ask.scrollHeight - ask.clientHeight > 1, deep, over: words.bottom > actions.getBoundingClientRect().top - deep + 0.5 };
+  });
+  for (const [width, height, text] of [[844, 390, 100], [667, 375, 100], [390, 664, 100], [844, 390, 150], [390, 664, 200]]) {
+    test(`on a first visit both answers of the location card are in reach at ${width}x${height} with text at ${text}% @desktop`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page, "/places/", { asks: true });
+      await expectForest(page);
+      await expect(card(page)).toBeVisible();
+      await page.addStyleTag({ content: `:root { font-size: ${text}%; } #loadingOverlay, #compassCalibrationBanner { display: none !important; }` });
+      await waitForUiToSettle(page);
+      const answers = ["Not now", "Enable location & cookies"].map((name) => card(page).getByRole("button", { name }));
+      for (const answer of answers) await expect.poll(() => notInReach(answer)).toBe("");
+      // Words that do not all fit fade away above the buttons, and no others do.
+      const { more, deep, over } = await fadeAbove(page);
+      expect(deep).toBeGreaterThanOrEqual(8);
+      expect(over).toBe(more);
+      // The words still scroll to the privacy link, by the keyboard too, and the buttons stay where they are.
+      const link = card(page).getByRole("link", { name: "Privacy Policy" });
+      await link.focus();
+      await expect(link).toBeInViewport({ ratio: 1 });
+      expect(await link.evaluate((el) => { const at = el.getClientRects()[0]; return el.contains(document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2)); })).toBe(true);
+      for (const answer of answers) await expect.poll(() => notInReach(answer)).toBe("");
+    });
+  }
 
   test("Not now closes it for good @desktop", async ({ page }) => {
     await open(page, "/places/", { asks: true });
