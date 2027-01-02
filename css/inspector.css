@@ -6483,3 +6483,93 @@ img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height:
   /* The back chip stands further in, beside the button: the handle's grab area stops short of it. */
   .inspector:has(> .panel-fold):has(.town-crumb) > .inspector-drag-handle::after { right: calc(50% - var(--space-4)); }
 }
+
+/* Find's empty state: a physical tag first, with the existing universal search below it. */
+.search-tag-card {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--tint-border);
+  border-radius: 16px;
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+}
+.search-tag-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.search-tag-plate {
+  display: block;
+  width: 54px;
+  height: 54px;
+  flex: 0 0 54px;
+}
+.search-tag-heading > div { min-width: 0; }
+.search-tag-heading label, .search-other-label {
+  display: block;
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--ok-ink);
+  line-height: 1.25;
+}
+.search-tag-heading p {
+  margin: var(--space-1) 0 0;
+  line-height: 1.35;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.search-other-label { color: var(--ink); }
+.search-tag-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.search-tag-entry input,
+.search-tag-entry button {
+  min-width: 0;
+  min-height: var(--tap-target);
+  border-radius: 12px;
+  font: inherit;
+  box-sizing: border-box;
+}
+.search-tag-entry input {
+  width: 100%;
+  border: 1px solid var(--border-accent);
+  color: var(--ink);
+  background: var(--surface);
+  padding: 0 var(--space-2);
+  font-size: max(1rem, 16px);
+}
+.search-tag-entry input::placeholder { color: var(--muted); }
+.search-tag-entry button {
+  padding: 0 var(--space-3);
+  min-width: 68px;
+  background: var(--chip-ink);
+  color: var(--ok-bg);
+  font-weight: 700;
+}
+.search-tag-entry :is(input, button):focus-visible {
+  outline: 3px solid var(--nav);
+  outline-offset: 2px;
+}
+
+/* Both ways to find a place should be on-screen on a phone before the reader scrolls.
+   Use a consistently compact Find header for the entire search journey, not just the
+   empty state, so entering a query never changes the header or sheet's saved height. */
+@media (max-width: 600px) {
+  .inspector:has(.search-screen):not(.search-keyboard-editing) .panel-header {
+    --panel-icon: 44px;
+    --panel-icon-sm: 32px;
+  }
+  .inspector:has(.search-screen):not(.search-keyboard-editing) .inspector-body {
+    padding-top: var(--space-2);
+  }
+  .search-tag-card { padding: var(--space-2); }
+  .search-tag-plate { width: 44px; height: 44px; flex-basis: 44px; }
+  .search-screen { gap: var(--space-2); }
+  .search-tag-heading label, .search-other-label { font-size: 1rem; }
+}

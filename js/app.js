@@ -3821,6 +3821,7 @@ function setNavScreenActive(current = null, { preserveHighlight = false } = {}) 
   // A route left while the keyboard was still animating must not inherit Search's compact sheet.
   if (current !== els.searchToggle && els.inspector?.classList.contains("search-keyboard-editing")) {
     document.getElementById("mapSearchInput")?.blur();
+    document.getElementById("mapTagInput")?.blur();
     clearReportKeyboardInset();
   }
   const nav = document.querySelector(".inspector-actions");

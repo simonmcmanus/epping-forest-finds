@@ -166,11 +166,11 @@ test.describe("the native app shell", () => {
     await page.waitForFunction(() => routerBooting === false && hasRealLocation());
     // The reader opens Search while the walk address is still waiting for its file.
     await page.locator("#searchToggle").click();
-    await expect(page.locator("#inspectorTitle")).toHaveText("Search");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Find");
     release();
     await page.waitForFunction(() => Boolean(loadedWalks()));
 
-    await expect(page.locator("#inspectorTitle")).toHaveText("Search");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Find");
     await expect(page.locator("#inspectorBody .walk-detail")).toHaveCount(0);
   });
 

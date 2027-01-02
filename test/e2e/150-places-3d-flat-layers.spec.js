@@ -58,7 +58,7 @@ test("the 3D forest on /places/ comes up without downloading the flat map's big 
   await settledForest(page);
   expect(asked).toEqual([]);
   await page.locator("#searchToggle").click();
-  await expect(page.locator("#inspectorTitle")).toHaveText("Search");
+  await expect(page.locator("#inspectorTitle")).toHaveText("Find");
   await expectAllLoaded(page, asked);
 });
 

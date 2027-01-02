@@ -48,7 +48,7 @@ test.describe("Panel springs back to its default size", () => {
   });
 
   for (const [name, selector, url] of [
-    ["Search", "#searchToggle", /\/nearby\/search$/],
+    ["Find", "#searchToggle", /\/nearby\/search$/],
     ["Community", "#reportToggle", /\/community/],
     ["Settings", "#settingsToggle", /\/settings/],
   ]) {
@@ -93,7 +93,7 @@ test.describe("Panel springs back to its default size", () => {
     await expect(result).toBeVisible();
     await shrinkPanel(page);
     await result.click();
-    await expect(page.locator("#inspectorTitle")).not.toHaveText("Search");
+    await expect(page.locator("#inspectorTitle")).not.toHaveText("Find");
     await expectDefaultSize(page, defaultHeight);
   });
 
@@ -320,7 +320,7 @@ test.describe("Panel and camera move together", () => {
       await shrinkPanel(page);
       await watchCamera(page);
       await result.click();
-      await expect(page.locator("#inspectorTitle")).not.toHaveText("Search");
+      await expect(page.locator("#inspectorTitle")).not.toHaveText("Find");
       await expectDefaultSize(page, defaultHeight);
       await expectNoFitAfterPanelSettles(page);
       const framing = await page.evaluate(() => {

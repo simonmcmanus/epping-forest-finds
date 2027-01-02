@@ -1417,7 +1417,7 @@ function setupReportKeyboardAvoidance() {
   // layout settles), leaving the sheet raised and the map canvas at its keyboard-open height. When a
   // text field loses focus, re-read the viewport once the keyboard has had time to animate away.
   document.addEventListener("focusout", (event) => {
-    if (!event.target?.matches?.("#mapSearchInput, #reportDetails")) return;
+    if (!event.target?.matches?.("#mapSearchInput, #mapTagInput, #reportDetails")) return;
     if (!els.inspector?.classList.contains("keyboard-avoiding")) return;
     retryReportViewportAfterEditing();
   });
@@ -1428,7 +1428,7 @@ function setupReportKeyboardAvoidance() {
 function retryReportViewportAfterEditing() {
   if (!els.inspector?.classList.contains("keyboard-avoiding")) return;
   [0, 350].forEach((delay) => setTimeout(() => requestAnimationFrame(() => {
-    if (document.activeElement?.matches?.("#mapSearchInput, #reportDetails")) return;
+    if (document.activeElement?.matches?.("#mapSearchInput, #mapTagInput, #reportDetails")) return;
     handleReportViewportChange();
   }), delay));
 }
@@ -1442,7 +1442,7 @@ function handleReportViewportChange() {
   const viewport = window.visualViewport;
   const inset = Math.max(0, window.innerHeight - (viewport.height + viewport.offsetTop));
   const searchEditing = state.searchScreenOpen && isBottomSheetLayout()
-    && (document.activeElement?.id === "mapSearchInput" || els.inspector.classList.contains("search-keyboard-editing"))
+    && (["mapSearchInput", "mapTagInput"].includes(document.activeElement?.id) || els.inspector.classList.contains("search-keyboard-editing"))
     && (viewport.scale === undefined || Math.abs(viewport.scale - 1) < 0.01)
     && window.innerHeight - viewport.height >= REPORT_KEYBOARD_INSET_MIN_PX;
   if (searchEditing) {
@@ -1499,6 +1499,7 @@ function clearReportKeyboardInset() {
   els.inspector.style.removeProperty("--search-visual-height");
   els.inspectorActions?.classList.remove("search-keyboard-obscured");
   if (wasSearchEditing && state.searchScreenOpen) {
+    syncSearchTagLookup({ collapse: true });
     if (hadDoneFocus) {
       els.inspectorTitle.tabIndex = -1;
       els.inspectorTitle.focus({ preventScroll: true });
@@ -2157,12 +2158,28 @@ function setupSearchAndNavHandlers() {
     if (event.target.closest(".nearest-item")) appHaptic("select");
   });
 
+  els.inspectorBody.addEventListener("submit", (event) => {
+    const form = event.target.closest("#mapTagLookup");
+    if (!form) return;
+    event.preventDefault();
+    submitSearchTag(form.querySelector("#mapTagInput"));
+  });
+
   els.inspectorBody.addEventListener("focusin", (event) => {
+    const editor = event.target.closest("#mapSearchInput, #mapTagInput");
+    const screen = editor?.closest(".search-screen");
+    if (screen) screen.dataset.searchEditor = editor.id === "mapTagInput" ? "tag" : "general";
     const item = event.target.closest(".nearest-item");
     if (item) item.scrollIntoView({ block: "nearest" });
   });
 
   els.inspectorBody.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && event.target.closest?.("#mapTagInput")) {
+      event.preventDefault();
+      event.target.value = "";
+      if (els.inspector.classList.contains("search-keyboard-editing")) finishSearchEditing();
+      return;
+    }
     // Escape inside the rail closes the open card and puts focus back on its icon.
     if (event.key === "Escape" && event.target.closest?.(".filter-rail") && nearbyRailGroup()) {
       event.preventDefault();
@@ -2258,7 +2275,9 @@ function setupSearchAndNavHandlers() {
         // Leave the field unfocused so a tapped chip does not raise the phone keyboard.
         if (document.activeElement === input) input.blur();
       }
+      document.getElementById("mapTagInput")?.blur();
       setSearchQuery(searchExample.dataset.searchExample);
+      syncSearchTagLookup({ collapse: true });
       return;
     }
     const searchResult = event.target.closest("[data-search-type][data-search-key]");

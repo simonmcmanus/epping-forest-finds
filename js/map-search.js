@@ -723,10 +723,11 @@ function scheduleSearchKeyboardFit() {
 }
 
 function finishSearchEditing() {
-  const input = document.getElementById("mapSearchInput");
   if (els.inspector?.classList.contains("search-keyboard-editing")) searchKeyboardCommitted = true;
-  input?.blur();
+  document.getElementById("mapSearchInput")?.blur();
+  document.getElementById("mapTagInput")?.blur();
   finishPendingSearch();
+  syncSearchTagLookup({ collapse: true });
   retryReportViewportAfterEditing();
 }
 
@@ -995,13 +996,57 @@ function searchIconHtml(className = "app-icon title-icon title-icon-sm") {
   return headerUiIconHtml("search", className);
 }
 
+// The same pressed aluminium artwork as the Find nav icon, without its lens at this larger scale.
+function searchTagPlateHtml() {
+  return `<svg class="search-tag-plate" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><defs><linearGradient id="find-tag-metal" x1=".04" y1="0" x2=".85" y2="1"><stop offset="0" stop-color="#dbe5e4"/><stop offset=".48" stop-color="#adbdbc"/><stop offset="1" stop-color="#d9dfdb"/></linearGradient></defs><g transform="translate(12 12) rotate(-9) scale(.94) translate(-12 -12)"><path d="M1.7 5.3h2.1c.95 0 1.15 1.08 2.15 1.08S7.2 5.3 8.15 5.3h1.7c.95 0 1.18 1.08 2.15 1.08s1.2-1.08 2.15-1.08h1.7c.95 0 1.2 1.08 2.15 1.08s1.2-1.08 2.15-1.08h2.15v13.4h-2.15c-.95 0-1.2-1.08-2.15-1.08s-1.2 1.08-2.15 1.08h-1.7c-.95 0-1.2-1.08-2.15-1.08s-1.2 1.08-2.15 1.08h-1.7c-.95 0-1.2-1.08-2.15-1.08s-1.2 1.08-2.15 1.08H1.7Z" fill="url(#find-tag-metal)" stroke="#687b77" stroke-width=".85"/><path d="M2.6 6.8v10.4M3.2 6.5h.8M19.8 18.1h1.7" stroke="#f5f8f1" stroke-width=".55"/><circle cx="4.2" cy="12.2" r="1.13" fill="#a49176" stroke="#6d6e64" stroke-width=".32"/><path d="M3.8 11.8l.8-.2" stroke="#e2ceb0" stroke-width=".45"/><circle cx="19.8" cy="12.2" r="1.13" fill="#a49176" stroke="#6d6e64" stroke-width=".32"/><path d="M19.4 11.8l.8-.2" stroke="#e2ceb0" stroke-width=".45"/><path d="M6.4 10.1 8 8.8v6.1M10.1 10.2c0-1.9 3.35-1.9 3.35 0 0 1.1-2.15 2.9-3.35 4.7h3.4M15.1 8.8h3.1l-1.65 2.35c2.3-.2 2.35 3.75-.05 3.75-.65 0-1.2-.2-1.6-.6" stroke="#e6efeb" stroke-width=".85" transform="translate(.17 .22)"/><path d="M6.4 10.1 8 8.8v6.1M10.1 10.2c0-1.9 3.35-1.9 3.35 0 0 1.1-2.15 2.9-3.35 4.7h3.4M15.1 8.8h3.1l-1.65 2.35c2.3-.2 2.35 3.75-.05 3.75-.65 0-1.2-.2-1.6-.6" stroke="#465b56" stroke-width=".75"/></g></svg>`;
+}
+
+function searchTagLookupHtml(hidden) {
+  return `<form id="mapTagLookup" class="search-tag-card"${hidden ? " hidden" : ""}>
+    <div class="search-tag-heading">${searchTagPlateHtml()}<div><label for="mapTagInput">Find a tree by its tag</label><p id="mapTagHint">Enter the number stamped on the plate.</p></div></div>
+    <div class="search-tag-entry"><input id="mapTagInput" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="search" pattern="[0-9]*[1-9][0-9]*" required placeholder="e.g. 15597" aria-label="Tree tag number" aria-describedby="mapTagHint"><button id="mapTagFind" type="submit">Find</button></div>
+  </form>`;
+}
+
+// Keep the actual editor node stable while results are changing. In the keyboard layout CSS
+// temporarily compacts the active form; with a desktop field still focused don't move it from
+// under the reader while they type. The tag card returns with the empty query.
+function syncSearchTagLookup({ collapse = false } = {}) {
+  const card = document.getElementById("mapTagLookup");
+  if (!card) return;
+  const empty = !state.searchSpecies && !normalizeSearchText(state.searchQuery);
+  const keep = !collapse && !state.searchSpecies && !card.hidden && document.activeElement?.id === "mapSearchInput";
+  card.hidden = !(empty || keep);
+  const label = document.getElementById("mapSearchOtherLabel");
+  if (label) label.hidden = card.hidden;
+  const tag = document.getElementById("mapTagInput");
+  if (card.hidden && tag) tag.value = "";
+}
+
+function submitSearchTag(input) {
+  const value = String(input?.value || "").trim();
+  if (!searchPhysicalTagKey(value) || !/^[0-9]+$/.test(value)) return;
+  const general = document.getElementById("mapSearchInput");
+  if (general) general.value = value;
+  const screen = input.closest(".search-screen");
+  if (screen) screen.dataset.searchEditor = "general";
+  searchResultsTab = "places";
+  setSearchQuery(value);
+  // Like the phone's Search key: show all hits, never choose a physical tree implicitly.
+  finishSearchEditing();
+  syncSearchTagLookup({ collapse: true });
+}
+
 function searchScreenHtml() {
-  return `<div class="search-screen">
+  const hasQuery = Boolean(state.searchSpecies || normalizeSearchText(state.searchQuery));
+  return `<div class="search-screen" data-search-editor="general">
+    ${searchTagLookupHtml(hasQuery)}
+    <label id="mapSearchOtherLabel" class="search-other-label" for="mapSearchInput"${hasQuery ? " hidden" : ""}>Or search anything else</label>
     <div class="search-entry"><div class="search-field">
       <svg class="search-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
       <input id="mapSearchInput" class="search-number" type="search" inputmode="search" autocomplete="off"
         autocapitalize="off" spellcheck="false" enterkeyhint="search"
-        placeholder="Search trees, places, roads…" aria-label="Search the map"
+        placeholder="Pubs, cafés, walks, tree species…" aria-label="Search the map"
         value="${escapeHtml(state.searchQuery)}">
       <button id="mapSearchClear" class="search-clear" type="button" aria-label="Clear search"${state.searchQuery ? "" : " hidden"}>✕</button>
     </div><button id="mapSearchDone" type="button" class="search-done">Done</button></div>
@@ -1071,6 +1116,7 @@ function paintSearchResults(query, found, { refit = true, announce = true, prese
   }
   const clearButton = document.getElementById("mapSearchClear");
   if (clearButton) clearButton.hidden = !state.searchQuery;
+  syncSearchTagLookup();
   updateOverviewDirectionArrows();
   // Say the outcome once typing pauses, rather than re-reading the list on every keystroke.
   const summary = container.querySelector(".nearby-heading strong, .empty-state-hint, p.empty") || container.querySelector(".town-notice p");
@@ -1148,7 +1194,7 @@ function openSearchScreen({ keepTab = false } = {}) {
   if (els.nearbyToggle) els.nearbyToggle.hidden = false;
   setNavScreenActive(els.searchToggle);
   els.inspectorTools.hidden = true;
-  els.inspectorTitle.textContent = "Search";
+  els.inspectorTitle.textContent = "Find";
   els.inspectorType.textContent = "Find anything on the map";
   // Not auto-focused: opening the screen from the nav bar should show the field and the map
   // behind it, not summon the keyboard immediately. The field is focused when the user taps it.
@@ -1202,6 +1248,7 @@ function setSearchQuery(value) {
 // the Nearby list can offer, be navigated to from here.
 function openSearchResult(type, key) {
   document.getElementById("mapSearchInput")?.blur?.();
+  document.getElementById("mapTagInput")?.blur?.();
   if (type === "town" || type === "walk") {
     const path = type === "town" ? townPagePathFor(key) : walkPagePathFor(key);
     navigateInApp(path);

@@ -10913,7 +10913,7 @@ test("opening Search is a screen of its own, and leaving it hands the map back t
   assert.equal(app.state.selected, null, "Search is not a selection");
   assert.equal(app.isOverviewScreenActive(), false, "so map taps do not move the nearby anchor");
   assert.equal(app.secondaryScreenActive(), true, "and the map keeps the nearby framing behind it");
-  assert.equal(app.els.inspectorTitle.textContent, "Search");
+  assert.equal(app.els.inspectorTitle.textContent, "Find");
   assert.equal(app.location.pathname, "/nearby/search", "the screen has its own URL, so back leaves it");
 
   app.goToInitialView();

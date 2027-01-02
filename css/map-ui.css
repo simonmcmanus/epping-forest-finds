@@ -611,6 +611,22 @@ a.nearest-item {
     background: var(--surface-panel-body);
   }
   .inspector.search-keyboard-editing .search-done { display: inline-flex; align-items: center; justify-content: center; }
+  /* Only the active editor occupies the compact sheet. The physical tag's Find button is its
+     keyboard action, while the universal editor keeps the existing Done and map strip. */
+  .inspector.search-keyboard-editing .search-other-label,
+  .inspector.search-keyboard-editing .search-screen[data-search-editor="general"] .search-tag-card,
+  .inspector.search-keyboard-editing .search-screen[data-search-editor="tag"] .search-entry,
+  .inspector.search-keyboard-editing .search-screen[data-search-editor="tag"] .search-tag-heading,
+  .inspector.search-keyboard-editing .search-screen[data-search-editor="tag"] .search-results,
+  .inspector.search-keyboard-editing .search-screen[data-search-editor="tag"] .search-missing { display: none; }
+  .inspector.search-keyboard-editing .search-screen[data-search-editor="tag"] .search-tag-card {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 0;
+    border: 0;
+    background: var(--surface-panel-body);
+  }
 
 }
 

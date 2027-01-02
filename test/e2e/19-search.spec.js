@@ -341,7 +341,7 @@ test.describe("Searching the map", () => {
       await input.press("Escape");
       expect(page.url(), `${press} Escape`).toBe(address);
       await expect(input, `${press} Escape`).toHaveValue("");
-      await expect(page.locator("#inspectorTitle"), `${press} Escape`).toHaveText("Search");
+      await expect(page.locator("#inspectorTitle"), `${press} Escape`).toHaveText("Find");
       await expect(page.locator("#mapSearchResults .search-examples"), `${press} Escape`).toBeVisible();
     }
   });
@@ -367,7 +367,7 @@ test.describe("Searching the map", () => {
       await page.click("#searchToggle");
 
       await page.waitForFunction(
-        () => document.getElementById("inspectorTitle")?.textContent?.includes("Search")
+        () => document.getElementById("inspectorTitle")?.textContent?.includes("Find")
       );
       await expect(page.locator("#mapSearchInput")).toBeVisible();
       await expect(page.locator("#searchToggle")).toHaveClass(/screen-active/);
@@ -815,7 +815,7 @@ test.describe("Searching the map", () => {
     });
     expect(badge).not.toBeNull();
     await tapCanvasPoint(page, badge);
-    await expect(page.locator("#inspectorTitle")).toHaveText("Search");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Find");
     await expect(page.locator(".pin-spread button")).toHaveCount(2);
     await page.getByRole("button", { name: "Search Cluster Fixture A", exact: true }).click();
     await expect(page.locator("#inspectorTitle")).toHaveText("Search Cluster Fixture A");
@@ -868,7 +868,7 @@ test.describe("Searching the map", () => {
     await test.step("the nearby button is the way back out of search", async () => {
       await page.click("#searchToggle");
       await page.waitForFunction(
-        () => document.getElementById("inspectorTitle")?.textContent?.includes("Search")
+        () => document.getElementById("inspectorTitle")?.textContent?.includes("Find")
       );
 
       await page.click("#nearbyToggle");
@@ -1181,7 +1181,7 @@ test.describe("Search's Walks tab", () => {
       return pending;
     });
     expect(wasPending, "the previous screen has a scan in progress").toBe(true);
-    await expect(page.locator("#inspectorTitle")).toHaveText("Search");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Find");
     await expect(places).toHaveAttribute("aria-pressed", "true");
     await expect.poll(() => page.evaluate(() => _searchSliceTimer === null)).toBe(true);
     expect(await page.evaluate(() => window.__staleTabFocus)).toEqual([]);
@@ -1304,4 +1304,83 @@ test.describe("Repeated tags with no location", () => {
     await expect(rows.first()).toHaveAttribute("data-search-key","r24675");
     await expect(rows.nth(1)).toHaveAttribute("data-search-key","r24676");
   });
+});
+
+// The dedicated numeric form is only an entry point to the existing search. It must never
+// choose a register identity for a physical tag that occurs in more than one place.
+test.describe("Find tag-first entry", () => {
+  test.use({geolocation:{latitude:51.656,longitude:.0637,accuracy:8},permissions:["geolocation"]});
+  test("numeric draft, exact matches, actual painted map, Back and Escape @desktop", async ({page},testInfo) => {
+    await setup(page);
+    await page.waitForFunction(() => hasRealLocation() && state.trees.some(t => String(t.recordNumber) === "24055"));
+    await page.locator("#searchToggle").click();
+    await expect(page.locator("#searchToggle")).toHaveAccessibleName("Find");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Find");
+    await expect(page).toHaveURL(/\/nearby\/search$/);
+    const tag=page.getByRole("textbox",{name:"Tree tag number"});
+    const input=page.locator("#mapSearchInput");
+    const button=page.locator("#mapTagFind");
+    await expect(tag).toBeVisible();
+    await expect(input).toBeVisible();
+    await expect(tag).toHaveAttribute("inputmode","numeric");
+    for (const control of [tag,button]) {
+      expect((await control.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    }
+    await page.screenshot({path:testInfo.outputPath("find-empty.png")});
+    await tag.fill("15597");
+    await expect(page).toHaveURL(/\/nearby\/search$/);
+    expect(await page.evaluate(()=>state.searchQuery)).toBe("");
+    await tag.press("Escape");
+    await expect(tag).toHaveValue("");
+    await expect(page).toHaveURL(/\/nearby\/search$/);
+    await tag.fill("15597");
+    await observePaintedSearch(page);
+    await button.click();
+    await expect(page).toHaveURL(/\/nearby\/search\?q=15597$/);
+    await expect(input).toHaveValue("15597");
+    await expect(page.locator("#mapTagLookup")).toBeHidden();
+    const rows=page.locator("#mapSearchResults [data-search-type='tree'][data-search-key]");
+    await expect(rows).toHaveCount(2);
+    expect((await rows.evaluateAll(els=>els.map(row=>row.dataset.searchKey))).sort()).toEqual(["r24055","r430"]);
+    const distances=await rows.evaluateAll(els=>els.map(row=>searchTagDistance(state.trees.find(t=>searchResultKey("tree",t)===row.dataset.searchKey))));
+    expect(distances[0]).toBeLessThan(distances[1]);
+    await expect(page.locator("#mapSearchResults")).not.toContainText("Off the map");
+    expect(await page.evaluate(()=>state.selected)).toBeNull();
+    await waitForPaintedSearch(page);
+    await page.screenshot({path:testInfo.outputPath("find-duplicate-tag.png")});
+    const record=await rows.first().getAttribute("data-search-key");
+    await rows.first().click();
+    await expect.poll(()=>page.evaluate(()=>searchResultKey("tree",state.selected?.item))).toBe(record);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/nearby\/search\?q=15597$/);
+    await expect(rows).toHaveCount(2);
+    await input.focus();
+    await input.press("Escape");
+    await expect(page).toHaveURL(/\/nearby\/search$/);
+    await expect(tag).toBeVisible();
+    await expect(input).toHaveValue("");
+    await input.evaluate(el=>window.__findUniversalEditor=el);
+    await input.fill("Railway Bell");
+    await expect(page.locator("#mapSearchResults .nearest-item").first()).toContainText("Railway Bell");
+    expect(await input.evaluate(el=>window.__findUniversalEditor===el && document.activeElement===el)).toBe(true);
+    await waitForPaintedSearch(page);
+  });
+
+  for (const width of [320,390]) {
+    test("compact "+width+"px dark layout, no horizontal overflow @desktop",async({page},testInfo)=>{
+      await page.setViewportSize({width,height:width===320?640:844});
+      await page.emulateMedia({colorScheme:"dark"});
+      await setup(page,"/nearby/search");
+      await expect(page.locator("#mapTagInput")).toBeVisible();
+      await expect(page.locator("#mapSearchInput")).toBeVisible();
+      const card=page.locator("#mapTagLookup");
+      expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+      const generalVisible = await page.locator("#mapSearchInput").evaluate(el => {
+        const field = el.getBoundingClientRect(), scroll = el.closest(".inspector-scroll").getBoundingClientRect();
+        return field.bottom <= scroll.bottom + 1 && field.top >= scroll.top;
+      });
+      expect(generalVisible).toBe(true);
+      await page.screenshot({path:testInfo.outputPath("find-"+width+"-dark.png")});
+    });
+  }
 });
