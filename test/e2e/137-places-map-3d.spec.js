@@ -9478,19 +9478,70 @@ test.describe("The question about location on /places/", () => {
     expect(await asked(page)).toBe(0);
   });
 
-  test("snapshot: the question about location on the forest of /places/ on a short phone", async ({ page }) => {
-    test.skip(test.info().project.name !== "mobile", "a phone's screen");
-    await page.setViewportSize({ width: 390, height: 664 });
+  // A first visit with the forest stood and the card up, and nothing more being drawn.
+  async function standingForest(page, width, height) {
+    await page.setViewportSize({ width, height });
     await openReal(page, "/places/", { asks: true, drawn: true });
     await expect(card(page)).toBeVisible();
+    await expect(page.locator("#consentBannerTitle")).toHaveText("Allow location & cookies");
     await expect.poll(() => page.evaluate(() => Boolean(placesMap3d.map?.has("forest")) && !placesMap3d.map.state.opening && !placesMap3d.map.state.moving)).toBe(true);
     await page.addStyleTag({ content: "#loadingOverlay, #compassCalibrationBanner { display: none !important; }" });
+    await drawnStill(page);
+  }
+  // Once the forest has stopped being drawn, so has the map.
+  async function drawnStill(page) {
     await waitForUiToSettle(page);
-    // Once the forest has stopped being drawn, so has the map.
     let last = -1;
     await expect.poll(async () => { const now = await page.evaluate(() => placesMap3d.map.state.frames); const still = now === last; last = now; return still; }, { intervals: [500] }).toBe(true);
+  }
+
+  test("snapshot: the question about location on the forest of /places/ on a short phone", async ({ page }) => {
+    test.skip(test.info().project.name !== "mobile", "a phone's screen");
+    await standingForest(page, 390, 664);
     await expect(page).toHaveScreenshot("places-3d-forest-location-card-short.png");
   });
+
+  test("snapshot: the question about location on the forest of /places/ on a phone on its side", async ({ page }) => {
+    test.skip(test.info().project.name !== "mobile", "a phone's screen");
+    await standingForest(page, 844, 390);
+    await expect(page).toHaveScreenshot("places-3d-forest-location-card-side.png");
+  });
+
+  test("snapshot: location refused on the forest of /places/ on a short phone", async ({ page }) => {
+    test.skip(test.info().project.name !== "mobile", "a phone's screen");
+    await standingForest(page, 390, 664);
+    await card(page).getByRole("button", { name: "Enable location & cookies" }).click();
+    await expect(page.locator("#consentBannerTitle")).toHaveText("Location is off");
+    await expect(card(page)).toBeVisible();
+    await expect.poll(() => page.evaluate(() => !placesMap3d.map.state.opening && !placesMap3d.map.state.moving)).toBe(true);
+    await drawnStill(page);
+    await expectForestClearOfCard(page);
+    await drawnStill(page);
+    await expect(page).toHaveScreenshot("places-3d-forest-location-off-short.png");
+  });
+
+  async function landOf(page) {
+    return page.evaluate(() => {
+      const dots = [...placesMap3d.map.state.land, ...placesMap3d.map.state.foot].flat();
+      const [x, y] = [0, 1].map((k) => dots.map((dot) => dot[k]));
+      return { left: Math.min(...x), top: Math.min(...y), right: Math.max(...x), foot: Math.max(...y) };
+    });
+  }
+  async function expectForestClearOfCard(page) {
+    const { width, height } = page.viewportSize();
+    const [ask, panel] = [await card(page).boundingBox(), await page.locator("#inspector").boundingBox()];
+    // What the panel leaves: above a phone's sheet, or beside a side panel. The free part is the largest of what is above,
+    // below and beside the card there, for a forest about two thirds as wide as it is high.
+    const [right, foot] = panel.width > width * 0.8 ? [width, panel.y] : [panel.x, height];
+    const room = ([x0, y0, x1, y1]) => Math.min(x1 - x0, (y1 - y0) * 0.67);
+    const [left, from, end, to] = [[0, 0, right, ask.y], [0, ask.y + ask.height, right, foot], [0, 0, ask.x, foot], [ask.x + ask.width, 0, right, foot]]
+      .sort((a, b) => room(b) - room(a))[0];
+    await expect.poll(async () => {
+      const at = await landOf(page);
+      return at.left >= left - 1 && at.right <= end + 1 && at.top >= from - 1 && at.foot <= to + 1;
+    }, `the whole forest in ${[left, from, end, to].map(Math.round)}`).toBe(true);
+    return { ask, left, from, end, to };
+  }
 
   // The card takes whichever end of the map leaves the forest the most room: on a short phone it stands about the middle,
   // and on a phone on its side there is room only beside it.
@@ -9501,22 +9552,8 @@ test.describe("The question about location on /places/", () => {
       await expect(card(page)).toBeVisible();
       await expect.poll(() => page.evaluate(() => Boolean(placesMap3d.map?.has("forest")) && !placesMap3d.map.state.opening && !placesMap3d.map.state.moving)).toBe(true);
       await waitForUiToSettle(page);
-      const [ask, panel] = [await card(page).boundingBox(), await page.locator("#inspector").boundingBox()];
-      // What the panel leaves: above a phone's sheet, or beside a side panel. The free part is the largest of what is above,
-      // below and beside the card there, for a forest about two thirds as wide as it is high.
-      const [right, foot] = panel.width > width * 0.8 ? [width, panel.y] : [panel.x, height];
-      const room = ([x0, y0, x1, y1]) => Math.min(x1 - x0, (y1 - y0) * 0.67);
-      const [left, from, end, to] = [[0, 0, right, ask.y], [0, ask.y + ask.height, right, foot], [0, 0, ask.x, foot], [ask.x + ask.width, 0, right, foot]]
-        .sort((a, b) => room(b) - room(a))[0];
-      const land = () => page.evaluate(() => {
-        const dots = [...placesMap3d.map.state.land, ...placesMap3d.map.state.foot].flat();
-        const [x, y] = [0, 1].map((k) => dots.map((dot) => dot[k]));
-        return { left: Math.min(...x), top: Math.min(...y), right: Math.max(...x), foot: Math.max(...y) };
-      });
-      await expect.poll(async () => {
-        const at = await land();
-        return at.left >= left - 1 && at.right <= end + 1 && at.top >= from - 1 && at.foot <= to + 1;
-      }, `the whole forest in ${[left, from, end, to].map(Math.round)}`).toBe(true);
+      const { ask, left, from, end, to } = await expectForestClearOfCard(page);
+      const land = () => landOf(page);
       const at = await land();
       // Large enough to be seen: it all but fills that part one way or the other.
       // On a phone on its side the names round the forest take most of what little height there is, card or no card.
