@@ -272,7 +272,7 @@ for (const screen of TOUCH) {
   });
 }
 
-test("London stands beside the line that goes there, whole, clear of the land, the names and their pointers, or not at all", async () => {
+test("London only pokes up from the bottom edge, small, clear of the land, the names and their pointers, or not at all", async () => {
   const some = [];
   for (const screen of [...TOUCH, LAPTOP_SCREEN]) {
     const at = screen.slice(0, 2).join(" by ");
@@ -281,6 +281,8 @@ test("London stands beside the line that goes there, whole, clear of the land, t
     if (screen === LAPTOP_SCREEN) assert.ok(box, "London is there on a laptop with a mouse");
     if (!box) continue;
     some.push(at);
+    assert.ok(Math.abs(box[1] + box[3] - (area.y + area.h)) < 1.5, `${at}: London pokes up from the bottom edge: ${box}`);
+    assert.ok(box[3] <= 55 && box[3] <= area.h * 0.1, `${at}: London takes little room, ${Math.round(box[3])}px of ${area.h}`);
     if (process.env.SHOW) console.error("LONDON", at, box.map(Math.round).join(" "));
     assert.ok(box[0] >= area.x - 0.5 && box[1] >= area.y - 0.5 && box[0] + box[2] <= area.x + area.w + 0.5 && box[1] + box[3] <= area.y + area.h + 0.5, `${at}: London is in the clear part: ${box}`);
     for (let u = 0; u <= 1; u += 0.05) for (let v = 0; v <= 1; v += 0.05) assert.ok(!land.some((ring) => inLand([box[0] + box[2] * u, box[1] + box[3] * v], ring)), `${at}: London is over the land`);
