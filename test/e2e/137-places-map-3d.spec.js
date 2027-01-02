@@ -7967,7 +7967,7 @@ test.describe("A town's page from its first paint", () => {
     expect(x + width).toBeGreaterThan(0);
     // It is answered there as anywhere else.
     await card.getByRole("button", { name: "OK" }).click();
-    await expect(card).toBeHidden();
+    await expect(page.locator("#consentBannerTitle", { hasText: "Usage data is on" })).toBeHidden();
   });
 
   test("the first-visit card comes over the town's picture if the live town takes long @desktop", async ({ page }) => {
@@ -9895,7 +9895,6 @@ test.describe("The question about location on /places/", () => {
   const card = (page) => page.locator("#consentBanner");
   const asked = (page) => page.evaluate(() => window.__positionAsks);
   const phone = (page) => page.viewportSize().width < 800;
-  const inLoughton = { permissions: ["geolocation"], geolocation: { latitude: 51.6417, longitude: 0.0555, accuracy: 5 } };
 
   test("a first visit to /places/ shows the usage notice once the forest has stood, and asks the phone nothing before a tap @desktop", async ({ page }) => {
     await open(page, "/places/", { asks: true, hold: true, motion: true });
@@ -10007,7 +10006,9 @@ test.describe("The question about location on /places/", () => {
         expect(at.foot - at.top, "as large as with no card").toBeGreaterThan((bare.foot - bare.top) * 0.9);
       } else {
         const share = Math.max((at.right - at.left) / (end - left), (at.foot - at.top) / (to - from));
-        expect(share, "the forest's share of the free part").toBeGreaterThan(0.75);
+        // The one-button card is short, so a tall phone's free part is taller than the forest, held between the town
+        // names, can fill.
+        expect(share, "the forest's share of the free part").toBeGreaterThan(0.6);
       }
     });
   }
@@ -10027,23 +10028,27 @@ test.describe("The question about location on /places/", () => {
     const fade = getComputedStyle(actions, "::before");
     const deep = fade.content === "none" ? 0 : parseFloat(fade.height);
     const words = ask.querySelector(".consent-banner-copy").getBoundingClientRect();
-    return { more: ask.scrollHeight - ask.clientHeight > 1, deep, over: words.bottom > actions.getBoundingClientRect().top - deep + 0.5 };
+    // A lone short answer can stand beside the words, where the fade above it lies on none of them. A pixel of the
+    // last line's box is the browser's rounding of where the answers stick.
+    const at = actions.getBoundingClientRect();
+    const beside = at.left >= words.right - 0.5;
+    return { more: ask.scrollHeight - ask.clientHeight > 1, deep, beside, over: !beside && words.bottom > at.top - deep + 1 };
   });
   for (const [width, height, text] of [[844, 390, 100], [667, 375, 100], [390, 664, 100], [844, 390, 150], [390, 664, 200]]) {
-    test(`on a first visit both answers of the location card are in reach at ${width}x${height} with text at ${text}% @desktop`, async ({ page }) => {
+    test(`on a first visit the answer of the usage data card is in reach at ${width}x${height} with text at ${text}% @desktop`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await open(page, "/places/", { asks: true });
       await expectForest(page);
       await expect(card(page)).toBeVisible();
       await page.addStyleTag({ content: `:root { font-size: ${text}%; } #loadingOverlay, #compassCalibrationBanner { display: none !important; }` });
       await waitForUiToSettle(page);
-      const answers = ["Not now", "Enable location & cookies"].map((name) => card(page).getByRole("button", { name }));
+      const answers = ["OK"].map((name) => card(page).getByRole("button", { name }));
       for (const answer of answers) await expect.poll(() => notInReach(answer)).toBe("");
       // Words that do not all fit fade away above the buttons, and no others do.
-      const { more, deep, over } = await fadeAbove(page);
+      const { more, deep, beside, over } = await fadeAbove(page);
       expect(deep).toBeGreaterThanOrEqual(8);
-      expect(over).toBe(more);
-      // The words still scroll to the privacy link, by the keyboard too, and the buttons stay where they are.
+      expect(over).toBe(more && !beside);
+      // The words still scroll to the privacy link, by the keyboard too, and the button stays where it is.
       const link = card(page).getByRole("link", { name: "Privacy Policy" });
       await link.focus();
       await expect(link).toBeInViewport({ ratio: 1 });
@@ -10052,9 +10057,9 @@ test.describe("The question about location on /places/", () => {
     });
   }
 
-  test("Not now closes it for good @desktop", async ({ page }) => {
+  test("OK closes it for good @desktop", async ({ page }) => {
     await open(page, "/places/", { asks: true });
-    await card(page).getByRole("button", { name: "Not now" }).click();
+    await card(page).getByRole("button", { name: "OK" }).click();
     await expect(card(page)).toBeHidden();
     await page.reload();
     await expectForest(page);
@@ -10088,24 +10093,7 @@ test.describe("The question about location on /places/", () => {
     await expect(page.locator("#consentBannerTitle")).toHaveText("Usage data is on");
   });
 
-  test.describe("with location allowed by the phone", () => {
-    test.use(inLoughton);
-
-    test("Enable asks the phone, and You comes up on the forest, which stays @desktop", async ({ page }) => {
-      await openReal(page, "/places/", { asks: true, drawn: true });
-      expect(await asked(page)).toBe(0);
-      const sheet = await page.locator("#inspector").boundingBox();
-      await card(page).getByRole("button", { name: "Enable location & cookies" }).click();
-      await expect(card(page)).toBeHidden();
-      expect(await asked(page)).toBeGreaterThan(0);
-      await expect.poll(() => page.evaluate(() => Boolean(placesMap3d.map.you())), { timeout: 30000 }).toBe(true);
-      await expectForest(page);
-      await waitForUiToSettle(page);
-      expect((await page.locator("#inspector").boundingBox()).height).toBeCloseTo(sheet.height, 0);
-    });
-  });
-
-  test("when the phone refuses after Enable, /places/ says so @desktop", async ({ page }) => {
+  test("when the phone refuses location, /places/ says so @desktop", async ({ page }) => {
     await open(page, "/places/", { asks: true });
     await page.evaluate(() => showHighBeachNotice());
     await page.evaluate(() => { els.consentBanner.dataset.question = "location"; });
