@@ -240,6 +240,38 @@ test.describe("Searching the map", () => {
     await expect(page).toHaveScreenshot("search-results-walks.png");
   });
 
+  test("Escape in Search opened over Places clears the query, leaving Search open at the same address", { tag: "@desktop" }, async ({ page }) => {
+    await page.goto("/places/");
+    await page.waitForFunction(() => townsPageMapShowing());
+    await page.click("#searchToggle");
+    const input = page.locator("#mapSearchInput");
+    await input.fill("oak");
+    await expect(page.locator("#mapSearchResults .nearest-item").first()).toBeVisible();
+    const address = page.url();
+
+    for (const press of ["first", "second"]) {
+      await input.press("Escape");
+      expect(page.url(), `${press} Escape`).toBe(address);
+      await expect(input, `${press} Escape`).toHaveValue("");
+      await expect(page.locator("#inspectorTitle"), `${press} Escape`).toHaveText("Search");
+      await expect(page.locator("#mapSearchResults .search-examples"), `${press} Escape`).toBeVisible();
+    }
+  });
+
+  test("Escape in Settings opened over Places leaves Settings open at the same address", { tag: "@desktop" }, async ({ page }) => {
+    await page.goto("/places/");
+    await page.waitForFunction(() => townsPageMapShowing());
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    const address = page.url();
+
+    await page.keyboard.press("Escape");
+
+    expect(page.url()).toBe(address);
+    await expect(page.locator("#inspectorTitle")).toHaveText("Settings");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+  });
+
   test("the search icon opens Search, with its glyph, focus ring and example searches", async ({ page }) => {
     await test.step("the search icon in the main navigation opens the search screen", async () => {
       await expect(page.locator("#searchToggle")).toBeVisible();
@@ -888,13 +920,20 @@ test.describe("Search's Walks tab", () => {
     await expect(places).toBeFocused();
   });
 
-  test("walks sit under their own tab with a count, and the places and trees stay on the default tab", async ({ page }) => {
+  test("walks sit under their own tab with a count, and the places and trees stay on the default tab", { tag: "@desktop" }, async ({ page }) => {
     await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", "Turpin");
     const places = page.locator('#mapSearchResults [data-search-tab="places"]');
     const walks = page.locator('#mapSearchResults [data-search-tab="walks"]');
     await expect(walks).toContainText("Walks");
+    // The count stands apart from its label ("Walks 1", never "Walks1").
+    const gap = await walks.evaluate((tab) => {
+      const label = document.createRange();
+      label.selectNodeContents(tab.firstChild);
+      return tab.querySelector(".search-tab-count").getBoundingClientRect().left - label.getBoundingClientRect().right;
+    });
+    expect(gap).toBeGreaterThanOrEqual(3);
     await expect(places).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("#mapSearchResults .walk-card")).toHaveCount(0);
     await walks.click();
