@@ -10048,6 +10048,19 @@ test("a multi-word query no single field answers still matches when every word i
   assert.equal(app.searchEntryRank(entry, "oak 9999", ["oak", "9999"]), null);
 });
 
+test("physical tag matching works in Search's sandboxed renderer without the app normalization script", () => {
+  const stage = vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../js/map-search.js"), "utf8"), stage);
+  assert.equal(typeof stage.stripLeadingZeros, "undefined", "the design-system stage deliberately omits normalize.js");
+  for (const [input, expected] of [
+    ["", ""], [undefined, ""], [null, ""], ["oak", ""], ["EF 1234", ""], ["0", ""], ["0000", ""],
+    [" #0009 ", "9"], ["00015597", "15597"], [15597, "15597"], ["00100", "100"], ["12 34", ""],
+    ["12-34", ""], ["#09000", "9000"], ["0 9", ""],
+  ]) {
+    assert.equal(stage.searchPhysicalTagKey(input), expected, String(input));
+  }
+});
+
 test("a physical tag lookup lists exact tagged records only, otherwise a nearer record-number match still works", () => {
   resetSearchData(app);
   app.state.userLocation = makePoint(app, 0, 0);

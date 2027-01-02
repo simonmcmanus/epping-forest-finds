@@ -585,6 +585,10 @@ test.describe("town category pages", () => {
 
   test("snapshot: town Nearby page, Loughton, as a visitor with no script reads it", async ({ browser, baseURL, page }) => {
     const { viewport, deviceScaleFactor, isMobile, hasTouch } = test.info().project.use;
+    // The 1280x720 no-script desktop page is already captured full-page in
+    // 32-public-nojs-snapshots; retain the mobile viewport's own visual state.
+    test.skip(!isMobile && viewport?.width === 1280 && viewport?.height === 720 && deviceScaleFactor === 1,
+      "Identical desktop URL and viewport covered by the full-page no-script snapshot");
     const context = await browser.newContext({ baseURL, javaScriptEnabled: false, viewport, deviceScaleFactor, isMobile, hasTouch });
     const staticPage = await context.newPage();
     try {

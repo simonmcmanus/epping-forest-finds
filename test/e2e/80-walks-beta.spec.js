@@ -249,11 +249,20 @@ test.describe("walks beta guard", () => {
     await test.step("the Walks list re-renders after a back-forward cache restore", async () => {
       // Simulates the bfcache restore (a stale empty Nearby state on /walks); it is not real Safari.
       await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
-      await page.evaluate(() => {
+      // A scheduled background redraw can restore the cards between two Playwright calls.
+      // Install and verify the stale DOM and dispatch the real restore event in one browser
+      // task, checking its synchronous render before another task can do the work for it.
+      const restored = await page.evaluate(() => {
         els.inspectorBody.innerHTML = '<p class="empty">No nearby places found.</p>';
+        const stale = els.inspectorBody.querySelector("p.empty");
+        const staleVisible = stale?.textContent === "No nearby places found." && stale.getClientRects().length > 0;
+        window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+        return { staleVisible, cards: els.inspectorBody.querySelectorAll(".walk-card").length,
+          staleGone: !els.inspectorBody.textContent.includes("No nearby places found.") };
       });
-      await expect(page.getByText("No nearby places found.")).toBeVisible();
-      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+      expect(restored.staleVisible, "the stale Nearby paragraph was visible just before pageshow").toBe(true);
+      expect(restored.cards, "the actual restore event synchronously re-renders walk cards").toBeGreaterThan(0);
+      expect(restored.staleGone).toBe(true);
       await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
       await expect(page.getByText("No nearby places found.")).toHaveCount(0);
     });

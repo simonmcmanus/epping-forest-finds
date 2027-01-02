@@ -273,8 +273,9 @@ function searchResultLatLon(type, item) {
 // A physical number can be shared by different register records. A numeric query (including a
 // printed leading zero or #) is also an exact tag intent, even if it has only one digit.
 function searchPhysicalTagKey(value) {
-  const number = stripLeadingZeros(normalizeSearchText(value));
-  return /^[1-9][0-9]*$/.test(number) ? number : "";
+  // Reject everything except a positive numeric tag, then drop its printed leading zeros.
+  // This renderer is also used in the sandboxed design-system stage without normalize.js.
+  return /^0*([1-9][0-9]*)$/.exec(normalizeSearchText(value))?.[1] || "";
 }
 
 function searchTagKeyOf(tree) {
