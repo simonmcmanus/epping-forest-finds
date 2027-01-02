@@ -4039,14 +4039,18 @@ test.describe("The 3D Places map, moving", () => {
     expect(await page.evaluate(() => placesMap3d.map.has("forest"))).toBe(false);
   });
 
-  test("leaving the forest for Nearby fades to the 2D map, whose camera sets off from where it was", async ({ page }) => {
+  test("leaving the forest for Nearby fades to the 2D map already there, with the 3D camera going to meet it", async ({ page }) => {
     await openMoving(page, "/places/");
     const before = await look(page);
     await goTo(page, "/nearby");
-    const frames = [before, ...await film(page, (at) => gone(at) && at.scale !== before.scale)];
+    const frames = await film(page, (at) => gone(at) && at.scale !== before.scale);
     const fading = frames.filter((at) => at.opacity > 0 && at.opacity < 1);
     expect(fading.length).toBeGreaterThan(2);
-    frames.slice(1).forEach((at, i) => expect(at.scale / frames[i].scale, frames.map((f) => f.scale).join()).toBeLessThan(2));
+    // The 2D map is seen in one place only: where it ends up.
+    fading.forEach((at) => expect(at.scale / frames.at(-1).scale).toBeCloseTo(1, 2));
+    // And the 3D camera comes down towards it all the way.
+    fading.slice(1).forEach((at, i) => expect(at.dist).toBeLessThanOrEqual(fading[i].dist));
+    expect(fading.at(-1).dist).toBeLessThan(before.dist / 2);
   });
 
   test("the trains of a raised town fade as they cross the edge of its land, and stop at the station where it begins", async ({ page }) => {
@@ -8015,7 +8019,7 @@ test.describe("Round a raised town, and beside its railway", () => {
       return list.map(([lon, lat, sunk]) => {
         const [x, y] = sunk ? placesMap3d.map.lies([[lon, lat]]).at[0] : placesMap3d.map.place(lon, lat);
         const { data } = context.getImageData(Math.round(x) - half, Math.round(y) - half, half * 2 + 1, half * 2 + 1);
-        return Array.from({ length: data.length / 4 }, (_, i) => [...data.slice(i * 4, i * 4 + 3)]).map(([r, g, b]) => ({ light: r * 0.3 + g * 0.6 + b * 0.1, red: r > g }));
+        return Array.from({ length: data.length / 4 }, (_, i) => [...data.slice(i * 4, i * 4 + 3)]).map(([r, g, b]) => ({ light: r * 0.3 + g * 0.6 + b * 0.1, red: r - g > 45 }));
       });
     }, [shot.toString("base64"), places, side]);
   };
@@ -8049,6 +8053,7 @@ test.describe("Round a raised town, and beside its railway", () => {
   test("where a town's edge runs along a railway nothing of the railway hangs over it", async ({ page }) => {
     await openReal(page, "/places/leytonstone/", { drawn: true });
     // Just west of Leytonstone's edge, which is the middle of the Central line there.
+    // The gold of the town's own edge is drawn there too: it is not as red as anything of the line.
     const over = [[0.00003, 51.561], [-0.00101, 51.56025], [-0.00208, 51.55951], [-0.00317, 51.55877], [-0.00425, 51.55802], [-0.00531, 51.55722]];
     const red = (await dots(page, over, 1)).map((box) => box.filter((dot) => dot.red).length);
     expect(red.reduce((sum, n) => sum + n, 0), red.join()).toBeLessThan(4);
@@ -8455,12 +8460,18 @@ test.describe("When something does not come or comes late", () => {
     await expectForest(page);
     await page.evaluate(() => navigateInApp("/nearby"));
     await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
-    await page.evaluate(() => { window.placesMapFlat = () => false; window.__fake3d.coming = true; navigateInApp("/places/loughton/"); });
-    await expect.poll(() => calls(page).then((all) => all.at(-1))).toBe("enter:loughton");
+    // A town that is not made yet: one that is takes over the leaning map as it stands, with no picture.
+    await page.evaluate(() => {
+      const { map } = placesMap3d;
+      const { has, prepare } = map;
+      map.has = (part) => !part.startsWith("town:") && has(part);
+      map.prepare = (part) => part.startsWith("town:") ? new Promise(() => {}) : prepare(part);
+      window.placesMapFlat = () => false;
+      navigateInApp("/places/loughton/");
+    });
     await expect(still(page)).toHaveCount(1);
-    await page.evaluate(() => { window.__fake3d.coming = false; openTownPicker(); });
+    await page.evaluate(() => openTownPicker());
     await there(page);
-    expect((await calls(page)).at(-1)).toBe("leave");
   });
 
   test("Places is not held up by the forest's picture that waits under it after the app was in the background @desktop", async ({ page }) => {
