@@ -9536,6 +9536,46 @@ test.describe("The question about location on /places/", () => {
     });
   }
 
+  // A button is to be had when all of it is in the card and on the screen, large enough for a finger, and what is there to be touched.
+  const notInReach = (button) => button.evaluate((el) => {
+    const at = el.getBoundingClientRect();
+    const card = el.closest(".consent-banner").getBoundingClientRect();
+    const inside = at.left >= card.left && at.right <= card.right && at.top >= Math.max(0, card.top) && at.bottom <= Math.min(innerHeight, card.bottom);
+    const hit = [[0.5, 0.5], [0.1, 0.15], [0.9, 0.85]].every(([x, y]) => el.contains(document.elementFromPoint(at.left + at.width * x, at.top + at.height * y)));
+    return inside && hit && at.height >= 43.5 && at.width >= 43.5 ? "" : `${el.textContent.trim()}: ${[at.left, at.top, at.right, at.bottom].map(Math.round)} in ${[card.left, card.top, card.right, card.bottom].map(Math.round)}, hit ${hit}`;
+  });
+  // The fade above the buttons: whether there are more words below, how deep it is, and whether it lies on the words as they stand.
+  const fadeAbove = (page) => page.evaluate(() => {
+    const ask = document.getElementById("consentBanner");
+    const actions = ask.querySelector(".consent-banner-actions");
+    const fade = getComputedStyle(actions, "::before");
+    const deep = fade.content === "none" ? 0 : parseFloat(fade.height);
+    const words = ask.querySelector(".consent-banner-copy").getBoundingClientRect();
+    return { more: ask.scrollHeight - ask.clientHeight > 1, deep, over: words.bottom > actions.getBoundingClientRect().top - deep + 0.5 };
+  });
+  for (const [width, height, text] of [[844, 390, 100], [667, 375, 100], [390, 664, 100], [844, 390, 150], [390, 664, 200]]) {
+    test(`on a first visit both answers of the location card are in reach at ${width}x${height} with text at ${text}% @desktop`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page, "/places/", { asks: true });
+      await expectForest(page);
+      await expect(card(page)).toBeVisible();
+      await page.addStyleTag({ content: `:root { font-size: ${text}%; } #loadingOverlay, #compassCalibrationBanner { display: none !important; }` });
+      await waitForUiToSettle(page);
+      const answers = ["Not now", "Enable location & cookies"].map((name) => card(page).getByRole("button", { name }));
+      for (const answer of answers) await expect.poll(() => notInReach(answer)).toBe("");
+      // Words that do not all fit fade away above the buttons, and no others do.
+      const { more, deep, over } = await fadeAbove(page);
+      expect(deep).toBeGreaterThanOrEqual(8);
+      expect(over).toBe(more);
+      // The words still scroll to the privacy link, by the keyboard too, and the buttons stay where they are.
+      const link = card(page).getByRole("link", { name: "Privacy Policy" });
+      await link.focus();
+      await expect(link).toBeInViewport({ ratio: 1 });
+      expect(await link.evaluate((el) => { const at = el.getClientRects()[0]; return el.contains(document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2)); })).toBe(true);
+      for (const answer of answers) await expect.poll(() => notInReach(answer)).toBe("");
+    });
+  }
+
   test("Not now closes it for good @desktop", async ({ page }) => {
     await open(page, "/places/", { asks: true });
     await card(page).getByRole("button", { name: "Not now" }).click();

@@ -116,8 +116,10 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2) 16px;
-  padding: var(--space-3) var(--space-3);
+  gap: var(--card-gap) 16px;
+  --card-gap: var(--space-2);
+  --card-pad: var(--space-3);
+  padding: var(--card-pad);
   border: 1px solid var(--border-accent);
   border-left: 5px solid var(--accent);
   border-radius: 14px;
@@ -179,6 +181,23 @@ body[data-raised-town="coming"] .consent-banner:not(#bootFailed) {
   }
 }
 
+/* A short screen, as a phone on its side: every line of it goes to the words. */
+@media (max-height: 500px) {
+  .consent-banner {
+    --card-pad: var(--space-2);
+    --card-gap: var(--space-3);
+  }
+
+  .consent-banner .consent-banner-logo {
+    display: none;
+  }
+
+  /* The answers have a line to themselves, so the fade is over all the width of the words. */
+  .consent-banner .consent-banner-copy {
+    flex-basis: 100%;
+  }
+}
+
 .consent-banner.fading-out {
   opacity: 0;
   pointer-events: none;
@@ -191,8 +210,9 @@ body[data-raised-town="coming"] .consent-banner:not(#bootFailed) {
   height: 36px;
 }
 
+/* Beside the actions the words take nearly all of what is left of the line. */
 .consent-banner-copy {
-  flex: 1 1 180px;
+  flex: 999 1 180px;
   min-width: 0;
 }
 
@@ -216,11 +236,31 @@ body[data-raised-town="coming"] .consent-banner:not(#bootFailed) {
   font-weight: 700;
 }
 
+/* The answers stay at the foot of the card while the words scroll behind them, out to the card's own edge. On a line of their own
+   they are as wide as it is, so nothing shows beside them. */
 .consent-banner-actions {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 0 0 auto;
+  flex: 1 0 auto;
+  position: sticky;
+  bottom: calc(-1 * var(--card-pad));
+  margin-bottom: calc(-1 * var(--card-pad));
+  padding-bottom: var(--card-pad);
+  background: var(--panel);
+  /* Carried on below, where a browser's rounding would let a sliver of the words show. A shadow adds nothing to scroll. */
+  box-shadow: 0 var(--card-pad) 0 var(--panel);
+}
+
+/* Words that go on below fade away above the answers. The fade is as deep as the gap over them, so it lies on no word where they
+   all fit. */
+.consent-banner-actions::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 100%;
+  height: var(--card-gap);
+  background: linear-gradient(transparent, var(--panel));
+  pointer-events: none;
 }
 
 /* The card never grows past the screen and scrolls inside itself (a phone on its side, a small
@@ -232,6 +272,8 @@ body[data-raised-town="coming"] .consent-banner:not(#bootFailed) {
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* What the keyboard brings into view comes up clear of the answers. */
+  scroll-padding-bottom: calc(3 * var(--space-5));
 }
 
 #consentBanner #consentBannerDecline {
@@ -254,7 +296,7 @@ body[data-raised-town="coming"] .consent-banner:not(#bootFailed) {
    label ("Enable location & cookies") wraps onto a second line instead of running off the edge. */
 #consentBanner .consent-banner-actions,
 #locationInviteBanner .consent-banner-actions {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   max-width: 100%;
 }
 
