@@ -86,7 +86,7 @@
   /* Where the land is in each still picture, as shares of it: left, top, right and foot, with nothing to point with and then with a mouse,
      for which the engine keeps more room over the buildings. They are the app's own (`boxes` in PLACES_MAP_STILLS): `npm run sync:counts` writes them */
   const LIES = {
-    phone: [[0.2721, 0.1827, 0.7635, 0.7373], [0.2721, 0.1499, 0.7635, 0.7373]],
+    phone: [[0.2728, 0.1836, 0.7628, 0.7364], [0.2728, 0.1509, 0.7628, 0.7364]],
     tall: [[0.2437, 0.1305, 0.7563, 0.7501], [0.2437, 0.0854, 0.7563, 0.7501]],
     wide: [[0.3286, 0.0944, 0.6714, 0.8149], [0.3286, 0.0402, 0.6714, 0.8149]],
   };

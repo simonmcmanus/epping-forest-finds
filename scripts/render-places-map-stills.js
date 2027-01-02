@@ -28,6 +28,8 @@ const APP = path.join(ROOT, "js/places-map.js");
 const HEAD = path.join(ROOT, "js/places-town-still.js");
 const PORT = Number(process.env.PORT || 8127);
 const QUALITY = 0.7;
+// The whole forest's, which are twelve with one budget together, at a little less.
+const FOREST_QUALITY = 0.66;
 // The most a still picture may weigh, as the image budget test has it: one over it is written at a lower quality.
 const { places3dStill: { maxFileBytes: MOST }, places3dStillTown: { maxFileBytes: TOWN_MOST } } = require("./image-budgets.json");
 const SEED = { width: 36, quality: 0.5 };
@@ -156,7 +158,7 @@ const shot = async (page) => {
 // What is on the screen now, or the `crop` of it (shares), with the country round it running into one tone. `lower`: what is seen `by` so
 // much of the height further down, and the first picture that much further up.
 // `soft`: towards all four sides at once, with no corners to it.
-async function picture(page, { edge, crop, most, png, lower = null, by = 0, soft = false }) {
+async function picture(page, { edge, crop, most, png, lower = null, by = 0, soft = false, quality = QUALITY }) {
   return page.evaluate(async ({ png, lower, by, soft, edge, crop, seed, quality, most }) => {
     const load = async (of) => { const image = Object.assign(new Image(), { src: `data:image/png;base64,${of}` }); await image.decode(); return image; };
     const image = await load(png);
@@ -202,7 +204,7 @@ async function picture(page, { edge, crop, most, png, lower = null, by = 0, soft
     let picture = canvas.toDataURL("image/webp", quality);
     for (let q = quality - 0.04; q > 0.1 && atob(picture.split(",")[1]).length > most; q -= 0.04) picture = canvas.toDataURL("image/webp", q);
     return { tone, width: W, height: H, seed: small.toDataURL("image/webp", seed.quality), picture };
-  }, { png, lower, by, soft, edge, crop, seed: SEED, quality: QUALITY, most });
+  }, { png, lower, by, soft, edge, crop, seed: SEED, quality, most });
 }
 function write(file, made) {
   fs.mkdirSync(OUT, { recursive: true });
@@ -217,7 +219,7 @@ async function draw(page, of, name, theme) {
   await still(page);
   await page.waitForTimeout(300);
   const at = await lies(page);
-  const made = await picture(page, { edge, crop, most: MOST, png: await shot(page) });
+  const made = await picture(page, { edge, crop, most: MOST, png: await shot(page), quality: FOREST_QUALITY });
   write(`${of}-${name}-${theme}.webp`, made);
   const [across, down] = [crop[2] - crop[0], crop[3] - crop[1]];
   const share = ([x, y]) => [(x / size.width - crop[0]) / across, (y / size.height - crop[1]) / down].map((v) => Math.round(v * 1e4) / 1e4);
