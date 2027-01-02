@@ -395,7 +395,15 @@ test.describe("Feedback / Report screen — keyboard avoidance (VisualViewport)"
       const result = await page.locator("#mapSearchResults .nearest-item").first().boundingBox();
       expect(Math.min(result.y + result.height, sheet.y + sheet.height) - Math.max(result.y, sheet.y)).toBeGreaterThan(35);
       await expect(page.locator("#mapSearchInput")).toHaveValue("Railway Bell");
-      await page.locator("#mapSearchDone").click();
+      if (inset === 300) {
+        // Delayed pointer-up: the browser moves focus on pointer-down. On a busy device the
+        // original focusout retries can both be spent before Done actually handles the click.
+        await page.mouse.move(done.x + done.width / 2, done.y + done.height / 2);
+        await page.mouse.down();
+        await expect(page.locator("#mapSearchInput")).not.toBeFocused();
+        await page.waitForTimeout(450);
+        await page.mouse.up();
+      } else await page.locator("#mapSearchDone").click();
       // iOS can close without sending a final viewport event. focusout's retry must restore.
       await page.evaluate(() => {
         window.visualViewport.offsetTop = 0;
@@ -409,6 +417,31 @@ test.describe("Feedback / Report screen — keyboard avoidance (VisualViewport)"
       await expect.poll(async () => (await page.locator("#inspector").boundingBox()).height).toBeCloseTo(before.height, 0);
     });
   }
+
+  test("Search Done retries do not dismiss a quickly refocused editor", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Railway Bell");
+    await expect(page.locator("#mapSearchResults .nearest-item").first()).toContainText("Railway Bell");
+    await simulateKeyboardInset(page, 300);
+    await expect(page.locator("#inspector")).toHaveClass(/search-keyboard-editing/);
+    await page.evaluate(() => {
+      document.getElementById("mapSearchDone").click();
+      document.getElementById("mapSearchInput").focus();
+      // The closing keyboard reports a full viewport briefly without an event,
+      // as the new keyboard starts opening. Stale Done checks must not dismiss it.
+      window.visualViewport.height = window.innerHeight;
+    });
+    await page.waitForTimeout(500);
+    await expect(page.locator("#mapSearchInput")).toBeFocused();
+    await expect(page.locator("#inspector")).toHaveClass(/search-keyboard-editing/);
+    await expect(page.locator("#mapSearchInput")).toHaveValue("Railway Bell");
+    await simulateKeyboardInset(page, 300);
+    await page.locator("#mapSearchDone").click();
+    await simulateKeyboardInset(page, 0);
+    await expect(page.locator("#inspector")).not.toHaveClass(/keyboard-avoiding/);
+    await expect(page.locator(".inspector-actions")).toBeVisible();
+  });
 
   test("Search sheet follows the keyboard without bouncing down then up", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });

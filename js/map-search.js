@@ -657,6 +657,7 @@ function finishSearchEditing() {
   if (els.inspector?.classList.contains("search-keyboard-editing")) searchKeyboardCommitted = true;
   input?.blur();
   finishPendingSearch();
+  retryReportViewportAfterEditing();
 }
 
 function fitCameraToSearchHighlights() {

@@ -1419,8 +1419,18 @@ function setupReportKeyboardAvoidance() {
   document.addEventListener("focusout", (event) => {
     if (!event.target?.matches?.("#mapSearchInput, #reportDetails")) return;
     if (!els.inspector?.classList.contains("keyboard-avoiding")) return;
-    [0, 350].forEach((delay) => setTimeout(() => requestAnimationFrame(handleReportViewportChange), delay));
+    retryReportViewportAfterEditing();
   });
+}
+
+// Done may arrive after the focusout retries have already run (a slow pointer-up or a busy main thread).
+// Read again after that explicit action, but never let an old retry disturb a newly focused text editor.
+function retryReportViewportAfterEditing() {
+  if (!els.inspector?.classList.contains("keyboard-avoiding")) return;
+  [0, 350].forEach((delay) => setTimeout(() => requestAnimationFrame(() => {
+    if (document.activeElement?.matches?.("#mapSearchInput, #reportDetails")) return;
+    handleReportViewportChange();
+  }), delay));
 }
 
 function handleReportViewportChange() {

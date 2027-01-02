@@ -565,9 +565,18 @@ test("while a route is followed, the pointer button's corner is chosen a few tim
   });
   expect(under, "the route runs under the button").toBe(true);
   const run = await page.evaluate(async () => {
-    const choose = window.routeDrawnUnder;
-    let looks = 0;
-    window.routeDrawnUnder = (box) => { looks += 1; return choose(box); };
+    const choose = window.chooseLocationButtonSide;
+    const under = window.routeDrawnUnder;
+    let checks = 0;
+    const batches = [];
+    window.routeDrawnUnder = (...args) => { checks += 1; return under(...args); };
+    window.chooseLocationButtonSide = (...args) => {
+      const before = checks;
+      const at = performance.now();
+      const value = choose(...args);
+      batches.push({ at, checks: checks - before });
+      return value;
+    };
     const startedAt = performance.now();
     for (let frame = 0; frame < 90; frame += 1) {
       state.viewport.tx += frame % 2 ? 1 : -1;
@@ -575,12 +584,16 @@ test("while a route is followed, the pointer button's corner is chosen a few tim
       await new Promise((resolve) => requestAnimationFrame(resolve));
     }
     const seconds = (performance.now() - startedAt) / 1000;
-    window.routeDrawnUnder = choose;
-    return { looks, seconds };
+    window.routeDrawnUnder = under;
+    window.chooseLocationButtonSide = choose;
+    return { batches, seconds };
   });
-  expect(run.looks, "a corner is looked at").toBeGreaterThan(0);
-  // At most two corners looked at, four times a second.
-  expect(run.looks).toBeLessThanOrEqual(Math.ceil(run.seconds * 4 + 1) * 2);
+  const checked = run.batches.filter((batch) => batch.checks > 0);
+  expect(checked.length, "a route-clear arrangement is looked at").toBeGreaterThan(0);
+  // One arrangement decision four times a second (plus the boundary choice), with at most
+  // seven scored arrangements of five buttons each. Do not confuse per-box checks with decisions.
+  expect(run.batches.length).toBeLessThanOrEqual(Math.ceil(run.seconds * 4 + 1));
+  expect(Math.max(...run.batches.map((batch) => batch.checks))).toBeLessThanOrEqual(7 * 5);
   await expect.poll(() => page.evaluate(() => {
     const box = els.recentreMapButton.getBoundingClientRect();
     const stage = els.mapStage.getBoundingClientRect();
