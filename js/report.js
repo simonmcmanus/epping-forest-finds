@@ -251,6 +251,7 @@ function reportRequestIdForWrapper(wrapper, signature) {
 
 async function sendOrQueueReport(payload) {
   const url = "/.netlify/functions/report-missing-data";
+  if (typeof trackFeature === "function") trackFeature("report", payload.reportType);
   if (typeof communityDeviceId === "function") {
     // Stamped only once whose device this is has been decided (an undecided sign-in switch would name the previous account's).
     if (typeof communityWhenDeviceDecided === "function") await communityWhenDeviceDecided();

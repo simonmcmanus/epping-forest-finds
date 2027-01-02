@@ -361,6 +361,7 @@ function bindOffline3dSetting() {
   offline3dSaid = null;
   button.addEventListener("click", () => {
     offline3d.asked = true;
+    if (typeof trackFeature === "function") trackFeature("offline-save", "start");
     // A choice of the whole map, which is kept: what a later release changes of it is saved too.
     setNav3dPreference(true);
     offline3d.phase = "missing";

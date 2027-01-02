@@ -1144,6 +1144,8 @@ Every event of one journey carries the same non-null `navId`: the place's id, or
 With usage-analytics consent only, `js/tracker.js` also sends an `app_error` event for an uncaught script error or an unhandled rejection: a scrubbed message, the script's file name, line and column, a coarse screen name and device family, and the app version. Never a position, full URL, user agent or stack; see spec-admin.md "Errors page" for the exact rules.
 
 ### Walk events
+Opening a walk's screen also queues `walk_open`, and the app records searches and feature use the same way (spec-admin.md "Data API").
+
 `js/tracker.js` `trackWalkEvent(kind, walkId, stageIndex, stageCount)` queues three first-party walk events through `trackerSendEvent`, so nothing is stored or sent without usage-analytics consent and they share the existing queue and batching. They are emitted by `walkReachCurrentStop` (`js/walk-screen.js`) when a stop is checked in:
 
 - `walk_start`: once per attempt, when the first stop of a walk is reached (the walk had no reached stops, so it matches walk-progress `startedAt`). It is sent with the first `walk_stage`.

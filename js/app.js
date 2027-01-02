@@ -6535,6 +6535,7 @@ function filterKeysEqual(first, second) {
 function applyStagedFilterSet(stagedFilters) {
   if (!stagedFilters.length || filterKeysEqual(stagedFilters, loadStoredOverviewFilters())) return false;
   saveFilterSet(stagedFilters);
+  if (typeof trackFeature === "function") trackFeature("filter", "setup");
   return true;
 }
 
@@ -6542,6 +6543,7 @@ function applyStagedFilterSet(stagedFilters) {
 // card open. Switching the last chip off selects Everything (railNextFilters); there is no control for it.
 function toggleRailSubfilter(subKey) {
   if (!FILTER_SUBFILTERS_BY_KEY.has(subKey)) return;
+  if (typeof trackFeature === "function") trackFeature("filter", subKey);
   if (state.selected && state.selected.type === "walk") { toggleWalkPageFilter(subKey); return; }
   appHaptic("rail");
   pinRailGroup();

@@ -1305,3 +1305,68 @@ test.describe("Repeated tags with no location", () => {
     await expect(rows.nth(1)).toHaveAttribute("data-search-key","r24676");
   });
 });
+
+// What was searched for and picked, for the admin (spec-admin.md "Searches").
+test("a search that finds nothing, and one where a result is picked, are recorded with no position", async ({ page }) => {
+  await page.route(/\/api\/track/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+  await page.addInitScript(() => localStorage.setItem("ff-track-v1", "1"));
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await gotoAndWaitForMap(page);
+  await page.waitForFunction(() => !treesOrPlacesLoading() && !pathsOrRoadsLoading());
+  await page.locator("#searchToggle").click();
+  const events = () => page.evaluate(() => JSON.parse(localStorage.getItem("ff-track-queue") || "[]").filter((e) => e.type.startsWith("search")));
+
+  await page.locator("#mapSearchInput").fill("zzqqxx");
+  await expect.poll(events).toMatchObject([{ type: "search", query: "zzqqxx", resultCount: 0 }]);
+  await page.locator("#mapSearchInput").fill("oak");
+  await page.locator("#mapSearchResults [data-search-type]").first().click();
+  await expect.poll(async () => (await events()).map((e) => [e.type, e.query])).toEqual([["search", "zzqqxx"], ["search", "oak"], ["search_pick", "oak"]]);
+  expect((await events()).flatMap(Object.keys).filter((key) => /lat|lng|lon/i.test(key))).toEqual([]);
+});
+
+test("a \"nearest\" link that opens the first result by itself records no pick", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation(FOREST_LOCATION);
+  await page.route(/\/api\/track/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+  await page.addInitScript(() => localStorage.setItem("ff-track-v1", "1"));
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await gotoAndWaitForMap(page);
+  await page.waitForFunction(() => !treesOrPlacesLoading() && !pathsOrRoadsLoading());
+  await page.evaluate(() => handleOpenPath("/nearby/search?q=oak&nearest=1"));
+  await page.waitForFunction(() => Boolean(state.selected));
+  const types = await page.evaluate(() => JSON.parse(localStorage.getItem("ff-track-queue") || "[]").map((e) => e.type));
+  expect(types).not.toContain("search_pick");
+});
+
+test("a tree tag search is recorded when Search closes, never on a pause, and a phone number records nothing", async ({ page }) => {
+  await page.route(/\/api\/track/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+  await page.addInitScript(() => localStorage.setItem("ff-track-v1", "1"));
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await gotoAndWaitForMap(page);
+  await page.waitForFunction(() => !treesOrPlacesLoading() && !treesLoading() && !pathsOrRoadsLoading());
+  await page.locator("#searchToggle").click();
+  const events = () => page.evaluate(() => JSON.parse(localStorage.getItem("ff-track-queue") || "[]")
+    .filter((e) => ["search", "tag"].includes(e.type)).map(({ uid, ts, ...rest }) => rest));
+  const input = page.locator("#mapSearchInput");
+  const close = () => page.locator("#nearbyToggle").click();
+
+  // A phone number typed with a pause after its first five digits.
+  await input.pressSequentially("07700");
+  await page.waitForTimeout(2500);
+  expect(await events()).toEqual([]);
+  await input.pressSequentially("900123");
+  await close();
+  await expect(page.locator("#mapSearchInput")).toHaveCount(0);
+  expect(await events()).toEqual([]);
+
+  const onMap = await page.evaluate(() => state.trees.some((tree) => Number(tree.tagNumber) === 42));
+  await page.locator("#searchToggle").click();
+  await input.fill("#0042");
+  await page.waitForTimeout(2500);
+  expect(await events()).toEqual([]);
+  await close();
+  await expect.poll(events).toEqual([{ type: "tag", tagNumber: "42", matched: onMap }]);
+});

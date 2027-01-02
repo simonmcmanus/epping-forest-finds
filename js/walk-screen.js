@@ -701,7 +701,7 @@ function endSignWelcome() {
   card.remove();
 }
 
-function openWalk(walkId, { stopIndex = null, complete = false, checkpoint = null } = {}) {
+function openWalk(walkId, { stopIndex = null, complete = false, checkpoint = null, source } = {}) {
   const walk = loadedWalkById(walkId);
   if (!walk) return false;
   clearWalkRewardState();
@@ -711,6 +711,7 @@ function openWalk(walkId, { stopIndex = null, complete = false, checkpoint = nul
   walkPageFilterKeys = [];
   walkHighlightedCheckpoint = null;
   if (typeof trackGaScreenView === "function") trackGaScreenView("Walk");
+  if (typeof trackWalkOpen === "function" && walkScreen()?.walkId !== walk.id) trackWalkOpen(walk.id, source);
   exitClusterExpansion();
   clearSelectionClusterRecord();
   const validStop = Number.isInteger(stopIndex) && stopIndex >= 0 && stopIndex < walk.stops.length ? stopIndex : null;

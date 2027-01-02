@@ -87,6 +87,7 @@ function settleLaunchUrlAfterBoot(restoredPlace) {
 
 function routerBootFinished() {
   routerBooting = false;
+  if (typeof trackViewSoon === "function") trackViewSoon();
 }
 
 // Normalises the landing entry so navDepth() has something to count from. history.state
@@ -124,6 +125,7 @@ function popstateDirection() {
 }
 
 function writeHistoryEntry(method, entry, url) {
+  if (typeof trackViewSoon === "function") trackViewSoon();
   const write = (value) => {
     if (url === undefined) history[method](value, "");
     else history[method](value, "", url);
@@ -451,6 +453,9 @@ function canonicalRouteValue(value) {
   return String(value);
 }
 
+// The walk a launch link named before its file had arrived: it still counts as opened from a link when it does.
+let launchWalkLinkId = "";
+
 // The walk link the reader has left for Nearby before its walk arrived: it no longer holds the address, or opens.
 let leftWalkLinkPath = "";
 
@@ -613,6 +618,7 @@ function routeScreenDirection() {
 }
 
 function applyRouteFromUrl(direction = null) {
+  if (typeof trackViewSoon === "function") trackViewSoon();
   const outer = routeNavDirection;
   routeNavDirection = direction;
   try { return applyRouteFromUrlNow(); } finally { routeNavDirection = outer; }
@@ -956,7 +962,7 @@ function nearestOfTargetStep(target) {
     if (waiting && !late) return false;
     if (searching) {
       const [result] = species ? searchSpeciesResults(species) : searchMapFeatures(state.searchQuery);
-      if (result) openSettingOff(() => openSearchResult(result.type, result.key));
+      if (result) openSettingOff(() => openSearchResult(result.type, result.key, { picked: false }));
       return true;
     }
     const { latitude, longitude } = nearbyOrigin();
@@ -1056,9 +1062,11 @@ function applyRouteToScreen(raw, announceMissing) {
       const open = typeof walkScreen === "function" ? walkScreen() : null;
       // Back or Forward between the stops of the walk already open is a move inside it, not a fresh open.
       if (open && open.walkId === params.get("walk")) setWalkView(view);
-      else openWalk(params.get("walk"), view);
+      else openWalk(params.get("walk"), { ...view, source: routerBooting || launchWalkLinkId === params.get("walk") ? "link" : undefined });
+      launchWalkLinkId = "";
       return true;
     }
+    if (routerBooting) launchWalkLinkId = params.get("walk");
     // A first visit does not know yet whether the beta is on: the link waits for the answer (applyFeatureGates re-applies it).
     if (!communityFeaturesKnown()) {
       scheduleWalkLinkFallback(params.get("walk"));
