@@ -13125,6 +13125,25 @@ test.describe("The 3D Places map's way on to the next town", () => {
       all = (await pinsOf(page)).filter((pin) => pin.seen && pin.count > 1);
       return under();
     }).toEqual([]);
+    // A painted name has transparent shadow padding outside the hit rectangle the seat
+    // solver reserved. Even when a particular layout leaves more room between pins, that
+    // padding must never steal a neighbouring pin's tap.
+    const shadow = await markers(page).evaluateAll((labels) => {
+      const blocked = [];
+      let tested = 0;
+      for (const label of labels) {
+        const b = label.getBoundingClientRect();
+        const f = label.querySelector(".places-next-face").getBoundingClientRect();
+        for (const x of [Math.min(b.left - 1, (b.left + f.left) / 2), Math.max(b.right + 1, (b.right + f.right) / 2)]) {
+          if (x < 0 || x >= innerWidth || x <= f.left || x >= f.right) continue;
+          tested++;
+          if (document.elementFromPoint(x, b.top + b.height / 2)?.closest(".places-next-town") === label) blocked.push(label.dataset.town);
+        }
+      }
+      return { tested, blocked };
+    });
+    expect(shadow.tested).toBeGreaterThan(0);
+    expect(shadow.blocked).toEqual([]);
   });
 
   test("on a wide map each neighbour's name in a town full of pins takes the tap @desktop", async ({ page, isMobile }) => {

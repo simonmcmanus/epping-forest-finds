@@ -1543,6 +1543,8 @@ html[data-arrival="wait"] { opacity: 0; }
 /* `inherit`: nothing of it where the map's stage is hidden */
 .places-next-town.is-there { opacity: 1; visibility: inherit; transition: opacity var(--motion-base) var(--ease-out); }
 .places-next-face { position: absolute; max-width: none; transition: transform var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out); }
+/* The painted face includes shadow padding and may grow on hover; only the seated button owns the tap. */
+.places-next-face, .places-next-arrow { pointer-events: none; }
 /* The mobile hint is a short two-line name and the same direction arrow, only when its edge is explored.
    The full desktop station artwork remains unchanged. A disappearing mobile hint gives up its hit area immediately. */
 .places-next-town.is-compact:not(.is-there) { pointer-events: none; visibility: hidden; transition: none; }
