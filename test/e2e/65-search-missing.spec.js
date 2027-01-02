@@ -1,7 +1,7 @@
 // @ts-check
 // BDD: a searcher who cannot find what they want can say it is missing, from the Search screen itself.
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, settleMapIconsAndDraw, waitForUiToSettle, FIXTURE_TREE } = require("./helpers");
+const { setup, useSourcePlaces, skipOnboarding, mockCowApi, settleMapIconsAndDraw, waitForUiToSettle, FIXTURE_TREE } = require("./helpers");
 
 const HERE = { latitude: 51.66512345678, longitude: 0.04512345678, accuracy: 10 };
 const QUERY = "oak cafe zzqx";
@@ -170,15 +170,28 @@ test.describe("Search missing snapshots", () => {
   });
 
   test("snapshot: search results with matches, something missing", async ({ page }) => {
+    // Also covers the populated Search capture formerly in 38-screen-snapshots:
+    // retain its source-place boot fallback and assert the richer view in both projects.
+    await useSourcePlaces(page);
     await setup(page, "/nearby/search");
+    const input = page.locator("#mapSearchInput");
+    const result = page.locator("#mapSearchResults .nearest-item").first();
+    await expect(input).toBeVisible();
     // A tree tag: the register is stable, so the result list does not churn with the weekly ledger.
-    await page.fill("#mapSearchInput", FIXTURE_TREE.tagNumber);
-    await expect(page.locator("#mapSearchResults .nearest-item").first()).toContainText(FIXTURE_TREE.commonName);
+    await input.fill(FIXTURE_TREE.tagNumber);
+    await expect(result).toContainText(FIXTURE_TREE.commonName);
     await expect(page.locator("#mapSearchResults")).not.toContainText("Still loading");
-    await toggle(page).scrollIntoViewIfNeeded();
-    await expect(toggle(page)).toBeVisible();
-    await page.locator("#mapSearchInput").blur();
+    await input.blur();
+    // A centred footer scroll clips the field on the phone. Move only as far as
+    // needed: the field, the full result and the report action all fit together.
+    await toggle(page).evaluate(el => el.scrollIntoView({ block: "nearest", behavior: "instant" }));
     await settle(page);
+    await expect(input).toHaveValue(FIXTURE_TREE.tagNumber);
+    await expect(input).toBeInViewport({ ratio: 1 });
+    await expect(result).toBeInViewport({ ratio: 1 });
+    await expect(toggle(page)).toBeVisible();
+    await expect(toggle(page)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("dialog", { name: "Report missing" })).toHaveCount(0);
     await expect(page).toHaveScreenshot("search-results-missing.png", { fullPage: false });
   });
 

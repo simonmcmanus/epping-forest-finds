@@ -124,6 +124,12 @@ test.describe("Back pill on a walk and a town", () => {
       await expect(page.locator(PILL)).toBeVisible();
       await expect(page.locator(PILL)).toHaveAccessibleName(back);
       await waitForUiToSettle(page);
+      if (name === "town") {
+        // The town's canvas wash returns after the drag, independently of UI animations.
+        await page.waitForFunction(() => townEdgeDimWanted() && _townEdgeFade.to === 1
+          && !easedFadeInProgress(_townEdgeFade, performance.now()));
+        await page.evaluate(() => draw());
+      }
       await expect(page).toHaveScreenshot(`back-pill-${name}.png`);
     });
   }
