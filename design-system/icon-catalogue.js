@@ -107,6 +107,9 @@
   // Explicit non-PNG motion atlas and separate marketing icons, listed for reference.
   const extraFiles = [
     "data/icons/motion/walking-detail-sprite-v1.webp",
+    "data/icons/detail/tree-tag-plate-01-scratched-silver.webp",
+    "data/icons/detail/tree-tag-plate-02-moss-left.webp",
+    "data/icons/detail/tree-tag-plate-03-lichen-right.webp",
     "assets/home/favicon.png", "assets/home/apple-touch-icon.png", "assets/home/logo.png",
     "assets/home/next-to-tree.png",
     "assets/home/register.png", "assets/home/review-place.png", "assets/home/two-people.png", "assets/home/ledger.svg", "assets/home/mail.svg",

@@ -812,7 +812,7 @@ function searchResultItemsHtml(results) {
       : nearestWalkInfoHtml(result.metres);
     const typeLabel = searchResultTypeLabel(result.type, result.item);
     const treeTag = result.type === "tree" ? treeTagLabel(result.item) : null;
-    const treeTagChip = treeTag ? ` · ${treeTagPlateHtml(treeTag, { variant: "compact" })}` : "";
+    const treeTagChip = treeTag ? ` · ${treeTagPlateHtml(treeTag, { variant: "compact", treeKey: treeHashKey(result.item) })}` : "";
     const recordChip = result.sharedTag && result.item.recordNumber != null ? ` · Record ${escapeHtml(result.item.recordNumber)}` : "";
     return `<li>${nearestTileHtml({
       attrs: `data-search-type="${escapeHtml(result.type)}" data-search-key="${escapeHtml(result.key)}"`,

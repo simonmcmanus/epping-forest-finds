@@ -9836,7 +9836,12 @@ test("formatDistance uses metres under 1km and trims unnecessary km decimals", (
 });
 
 test("physical tree tag plates retain exact register digits and never make up a stamp", () => {
-  const detail = app.treeTagPlateHtml("04404");
+  const detail = app.treeTagPlateHtml("04404", { treeKey: "r430" });
+  assertHasElement(detail, '.physical-tree-tag[data-tag-finish="2"]');
+  assertHasElement(app.treeTagPlateHtml("04404", { treeKey: "r24055" }), '.physical-tree-tag[data-tag-finish="3"]');
+  assertHasElement(app.treeTagPlateHtml("04404", { treeKey: "r430", variant: "compact" }), '.physical-tree-tag[data-tag-finish="2"]');
+  const finishes = new Set(Array.from({ length: 100 }, (_, i) => app.treeTagPlateHtml("44", { treeKey: "r" + i }).match(/data-tag-finish="([123])"/)[1]));
+  assert.equal(finishes.size, 3);
   assertHasElement(detail, ".physical-tree-tag--detail");
   assertElementText(detail, ".physical-tree-tag-number", "04404");
   assertLacksElement(detail, ".physical-tree-tag-stamp");

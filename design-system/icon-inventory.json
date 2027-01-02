@@ -873,14 +873,40 @@
       "usedIn": []
     },
     {
-      "id": "data/icons/detail/tree-tag-plate.svg",
+      "id": "data/icons/detail/tree-tag-plate-01-scratched-silver.webp",
       "kind": "icon",
-      "name": "tree-tag-plate",
+      "name": "tree-tag-plate-01-scratched-silver",
       "group": "detail",
-      "file": "data/icons/detail/tree-tag-plate.svg",
+      "file": "data/icons/detail/tree-tag-plate-01-scratched-silver.webp",
       "slugs": [],
-      "width": null,
-      "height": null,
+      "width": 320,
+      "height": 183,
+      "usedIn": [
+        "css/inspector.css"
+      ]
+    },
+    {
+      "id": "data/icons/detail/tree-tag-plate-02-moss-left.webp",
+      "kind": "icon",
+      "name": "tree-tag-plate-02-moss-left",
+      "group": "detail",
+      "file": "data/icons/detail/tree-tag-plate-02-moss-left.webp",
+      "slugs": [],
+      "width": 320,
+      "height": 183,
+      "usedIn": [
+        "css/inspector.css"
+      ]
+    },
+    {
+      "id": "data/icons/detail/tree-tag-plate-03-lichen-right.webp",
+      "kind": "icon",
+      "name": "tree-tag-plate-03-lichen-right",
+      "group": "detail",
+      "file": "data/icons/detail/tree-tag-plate-03-lichen-right.webp",
+      "slugs": [],
+      "width": 320,
+      "height": 183,
       "usedIn": [
         "css/inspector.css"
       ]

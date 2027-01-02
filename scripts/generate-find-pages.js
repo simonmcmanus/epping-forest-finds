@@ -261,7 +261,7 @@ function natureNearestListHtml(filterKeys, enrichment, rules) {
     if (type === "tree") {
       const icon = rules.treeSpeciesIconHtml(item.commonName, item.latinName) || rules.filterKindEmoji("trees");
       return nearestItemCardHtml(`/nearby/trees/#tree=${encodeURIComponent(rules.treeHashKey(item))}`, icon, rules.treeDisplayName(item), metres, {
-        rules, typeLabel: "Tree", tag: rules.treeTagLabel(item), latitude: item.latitude, longitude: item.longitude,
+        rules, typeLabel: "Tree", tag: rules.treeTagLabel(item), treeKey: rules.treeHashKey(item), latitude: item.latitude, longitude: item.longitude,
       });
     }
     const icon = rules.filterKindEmoji("ponds_streams");

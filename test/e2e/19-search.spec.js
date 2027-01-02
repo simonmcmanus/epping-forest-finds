@@ -1325,7 +1325,7 @@ test.describe("Find tag-first entry", () => {
     await expect(tag).toHaveAttribute("inputmode","numeric");
     const example = page.locator("#mapTagLookup .physical-tree-tag--example");
     await expect(example).toHaveText("27400");
-    expect(await example.evaluate(el=>getComputedStyle(el).backgroundImage)).toContain("/data/icons/detail/tree-tag-plate.svg");
+    expect(await example.evaluate(el=>getComputedStyle(el).backgroundImage)).toContain("/data/icons/detail/tree-tag-plate-02-moss-left.webp");
     const nav = page.locator("#searchToggle svg");
     await expect(nav.locator('path[d="m16.7 16.9 5.1 5.1"]')).toHaveCount(0);
     await expect(nav.locator('circle')).toHaveCount(2);
@@ -1358,11 +1358,14 @@ test.describe("Find tag-first entry", () => {
     expect(await page.evaluate(()=>state.selected)).toBeNull();
     await waitForPaintedSearch(page);
     await page.screenshot({path:testInfo.outputPath("find-duplicate-tag.png")});
+    const finishes = await rows.locator(".physical-tree-tag--compact").evaluateAll(els => els.map(el => el.dataset.tagFinish));
+    expect(new Set(finishes).size).toBe(2);
     const record=await rows.first().getAttribute("data-search-key");
     await rows.first().click();
     await expect.poll(()=>page.evaluate(()=>searchResultKey("tree",state.selected?.item))).toBe(record);
     const plate = page.locator(".tree-facts .physical-tree-tag--detail");
     await expect(plate).toHaveText("15597");
+    await expect(plate).toHaveAttribute("data-tag-finish", finishes[0]);
     await expect(plate.locator(".physical-tree-tag-stamp")).toHaveCount(0);
     await plate.scrollIntoViewIfNeeded();
     await page.screenshot({path:testInfo.outputPath("find-tree-detail-tag.png")});

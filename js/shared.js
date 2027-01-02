@@ -127,7 +127,7 @@ function nearestTileHtml({ tag = "button", href = "", attrs = "", classes = "", 
 // A physical aluminium tree tag, shared by Find, tree facts and the metadata of live and static rows.
 // Keep the real register value as text (including leading zeroes); only actual numeric tags get the
 // metal plate. The Find example is decorative; every plate shows only its number.
-function treeTagPlateHtml(tag, { variant = "detail", escape = escapeHtml } = {}) {
+function treeTagPlateHtml(tag, { variant = "detail", treeKey = "", escape = escapeHtml } = {}) {
   const value = String(tag ?? "");
   const compact = variant === "compact";
   if (!/^[0-9]{1,12}$/.test(value) || Number(value) === 0) {
@@ -135,7 +135,12 @@ function treeTagPlateHtml(tag, { variant = "detail", escape = escapeHtml } = {})
   }
   const example = variant === "example";
   const mode = example ? "example" : compact ? "compact" : "detail";
-  return `<span class="physical-tree-tag physical-tree-tag--${mode}"${value.length > 6 ? ' data-long-tag="true"' : ""}${example ? ' aria-hidden="true"' : ""}>${compact ? '<span class="sr-only">Tag </span>' : ""}<span class="physical-tree-tag-number">${escape(value)}</span></span>`;
+  // A physical register identity, not the printed tag, seeds the finish. The same FNV-1a
+  // hash runs in generated pages and the browser, so no flicker or accidental changes.
+  let hash = 2166136261;
+  for (const char of String(treeKey || (example ? "example" : "unknown"))) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  const finish = (hash >>> 0) % 3 + 1;
+  return `<span class="physical-tree-tag physical-tree-tag--${mode}" data-tag-finish="${finish}"${value.length > 6 ? ' data-long-tag="true"' : ""}${example ? ' aria-hidden="true"' : ""}>${compact ? '<span class="sr-only">Tag </span>' : ""}<span class="physical-tree-tag-number">${escape(value)}</span></span>`;
 }
 
 const DETAIL_FIELD_ICON_NAMES = {

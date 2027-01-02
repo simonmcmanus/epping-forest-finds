@@ -707,7 +707,7 @@ function treeDetailParts(tree) {
     ["Girth", Number(tree.girthMetres) > 0 ? `${tree.girthMetres}m` : null],
   ];
   const tag = treeTagLabel(tree);
-  const tagHtml = `<div class="row tree-tag${tag == null ? " tree-tag--missing" : ""}"><dt>Tag number</dt><dd>${tag == null ? "No tag recorded" : treeTagPlateHtml(tag)}</dd></div>`;
+  const tagHtml = `<div class="row tree-tag${tag == null ? " tree-tag--missing" : ""}"><dt>Tag number</dt><dd>${tag == null ? "No tag recorded" : treeTagPlateHtml(tag, { treeKey: treeHashKey(tree) })}</dd></div>`;
   const status = String(tree.status || "").trim().toLowerCase();
   const statusIcon = status === "alive" ? appIconHtml("tree", "tree-status-icon")
     : status === "dead" ? appIconHtml("tree-dead", "tree-status-icon") : "";

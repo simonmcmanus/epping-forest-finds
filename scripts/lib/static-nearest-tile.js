@@ -16,7 +16,7 @@ function walkTimeLabel(metres) {
 
 // metres is optional: omitted, the card has no walking metadata rather than a 0 or a blank. A card with no href is a plain card, not a link to nowhere.
 // `rules` is the app's own rule set (loadAppRules): formatDistance, bearingDegrees, appIconHtml.
-function staticNearestTileHtml(rules, href, iconHtml, name, metres, { typeLabel = "", tag = null, latitude = null, longitude = null, origin = rules.DEFAULT_LOCATION, classes = "" } = {}) {
+function staticNearestTileHtml(rules, href, iconHtml, name, metres, { typeLabel = "", tag = null, treeKey = "", latitude = null, longitude = null, origin = rules.DEFAULT_LOCATION, classes = "" } = {}) {
   const walkingIcon = rules.appIconHtml("walking-large", "app-icon walk-icon");
   const hasPosition = Number.isFinite(latitude) && Number.isFinite(longitude);
   const bearing = hasPosition
@@ -31,7 +31,7 @@ function staticNearestTileHtml(rules, href, iconHtml, name, metres, { typeLabel 
     metaParts: [
       Number.isFinite(metres) ? `<span class="nearest-walk"><span class="nearest-walk-values">${rules.formatDistance(metres)} · ${walkTimeLabel(metres)}</span>${walkingIcon ? ` ${walkingIcon}` : ""}</span>` : "",
       escapeHtml(typeLabel),
-      tag ? treeTagPlateHtml(tag, { variant: "compact", escape: escapeHtml }) : "",
+      tag ? treeTagPlateHtml(tag, { variant: "compact", treeKey, escape: escapeHtml }) : "",
     ],
     arrow: hasPosition ? { lat: latitude, lon: longitude, angle: bearing } : null,
     escape: escapeHtml,
