@@ -1777,11 +1777,11 @@ test("the species identification photos are precached so the open card works off
   for (const file of onDisk) assert.ok(urls.includes(`./data/trees/guide/${file}`), `${file} is precached`);
 });
 
-test("Find's real tree-tag photo is cached with optional offline data", () => {
+test("The shared tree-tag plate is cached with optional offline data", () => {
   const sw = loadServiceWorker();
-  assert.ok(sw.constant("DATA_CACHE_OPPORTUNISTIC").includes("./data/trees/tag-example.webp"));
-  assert.ok(fs.statSync(path.join(__dirname, "../data/trees/tag-example.webp")).size < 16000,
-    "keep the tiny thumbnail within a 16KB transfer budget");
+  assert.ok(sw.constant("DATA_CACHE_OPPORTUNISTIC").includes("./data/icons/detail/tree-tag-plate.svg"));
+  assert.ok(fs.statSync(path.join(__dirname, "../data/icons/detail/tree-tag-plate.svg")).size < 16000,
+    "keep the reusable plate within a 16KB transfer budget");
 });
 
 test("every coin picture is precached so the coin still shows offline", () => {

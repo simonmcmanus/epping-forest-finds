@@ -812,7 +812,7 @@ function searchResultItemsHtml(results) {
       : nearestWalkInfoHtml(result.metres);
     const typeLabel = searchResultTypeLabel(result.type, result.item);
     const treeTag = result.type === "tree" ? treeTagLabel(result.item) : null;
-    const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
+    const treeTagChip = treeTag ? ` · ${treeTagPlateHtml(treeTag, { variant: "compact" })}` : "";
     const recordChip = result.sharedTag && result.item.recordNumber != null ? ` · Record ${escapeHtml(result.item.recordNumber)}` : "";
     return `<li>${nearestTileHtml({
       attrs: `data-search-type="${escapeHtml(result.type)}" data-search-key="${escapeHtml(result.key)}"`,
@@ -998,7 +998,7 @@ function searchIconHtml(className = "app-icon title-icon title-icon-sm") {
 
 function searchTagLookupHtml(hidden) {
   return `<form id="mapTagLookup" class="search-tag-card"${hidden ? " hidden" : ""}>
-    <div class="search-tag-heading"><img class="search-tag-plate" src="/data/trees/tag-example.webp" alt="" width="240" height="163" decoding="async"><div><label for="mapTagInput">Find a tree by its tag</label><p id="mapTagHint">Enter the number stamped on the plate.</p></div></div>
+    <div class="search-tag-heading">${treeTagPlateHtml("27400", { variant: "example" })}<div><label for="mapTagInput">Find a tree by its tag</label><p id="mapTagHint">Enter the number stamped on the plate.</p></div></div>
     <div class="search-tag-entry"><input id="mapTagInput" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="search" pattern="[0-9]*[1-9][0-9]*" required placeholder="e.g. 15597" aria-label="Tree tag number" aria-describedby="mapTagHint"><button id="mapTagFind" type="submit">Find</button></div>
   </form>`;
 }

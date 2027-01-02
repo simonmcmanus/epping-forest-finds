@@ -873,6 +873,19 @@
       "usedIn": []
     },
     {
+      "id": "data/icons/detail/tree-tag-plate.svg",
+      "kind": "icon",
+      "name": "tree-tag-plate",
+      "group": "detail",
+      "file": "data/icons/detail/tree-tag-plate.svg",
+      "slugs": [],
+      "width": null,
+      "height": null,
+      "usedIn": [
+        "css/inspector.css"
+      ]
+    },
+    {
       "id": "data/icons/detail/type-v1.png",
       "kind": "icon",
       "name": "type-v1",
@@ -2006,7 +2019,8 @@
       "height": 256,
       "usedIn": [
         "js/inspector.js",
-        "js/map-search.js"
+        "js/map-search.js",
+        "js/renderer.js"
       ]
     },
     {
@@ -2038,7 +2052,8 @@
       "usedIn": [
         "js/inspector.js",
         "js/map-search.js",
-        "js/places-map-3d.js"
+        "js/places-map-3d.js",
+        "js/renderer.js"
       ]
     },
     {

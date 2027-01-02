@@ -1323,9 +1323,12 @@ test.describe("Find tag-first entry", () => {
     await expect(tag).toBeVisible();
     await expect(input).toBeVisible();
     await expect(tag).toHaveAttribute("inputmode","numeric");
-    const photo = page.locator("#mapTagLookup img.search-tag-plate");
-    await expect(photo).toHaveAttribute("src","/data/trees/tag-example.webp");
-    await expect.poll(()=>photo.evaluate(el=>el.naturalWidth)).toBe(240);
+    const example = page.locator("#mapTagLookup .physical-tree-tag--example");
+    await expect(example).toHaveText("27400T.S.S.");
+    expect(await example.evaluate(el=>getComputedStyle(el).backgroundImage)).toContain("/data/icons/detail/tree-tag-plate.svg");
+    const nav = page.locator("#searchToggle svg");
+    await expect(nav.locator('path[d="m16.7 16.9 5.1 5.1"]')).toHaveCount(0);
+    await expect(nav.locator('circle')).toHaveCount(2);
     for (const control of [tag,button]) {
       expect((await control.boundingBox()).height).toBeGreaterThanOrEqual(44);
     }
@@ -1344,6 +1347,7 @@ test.describe("Find tag-first entry", () => {
     await expect(page.locator("#mapTagLookup")).toBeHidden();
     const rows=page.locator("#mapSearchResults [data-search-type='tree'][data-search-key]");
     await expect(rows).toHaveCount(2);
+    await expect(rows.locator(".physical-tree-tag--compact .physical-tree-tag-number")).toHaveText(["15597","15597"]);
     expect((await rows.evaluateAll(els=>els.map(row=>row.dataset.searchKey))).sort()).toEqual(["r24055","r430"]);
     const distances=await rows.evaluateAll(els=>els.map(row=>searchTagDistance(state.trees.find(t=>searchResultKey("tree",t)===row.dataset.searchKey))));
     expect(distances[0]).toBeLessThan(distances[1]);
@@ -1354,6 +1358,11 @@ test.describe("Find tag-first entry", () => {
     const record=await rows.first().getAttribute("data-search-key");
     await rows.first().click();
     await expect.poll(()=>page.evaluate(()=>searchResultKey("tree",state.selected?.item))).toBe(record);
+    const plate = page.locator(".tree-facts .physical-tree-tag--detail");
+    await expect(plate).toHaveText("15597");
+    await expect(plate.locator(".physical-tree-tag-stamp")).toHaveCount(0);
+    await plate.scrollIntoViewIfNeeded();
+    await page.screenshot({path:testInfo.outputPath("find-tree-detail-tag.png")});
     await page.goBack();
     await expect(page).toHaveURL(/\/nearby\/search\?q=15597$/);
     await expect(rows).toHaveCount(2);

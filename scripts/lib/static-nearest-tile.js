@@ -2,7 +2,7 @@
 // The generated pages' place card: the shared tile (nearestTileHtml, js/shared.js) the live Nearby list and a place's "Places close by"
 // draw, so a static page already has the live shape and nothing reflows when the app boots. There is no reader position at build time, so
 // the passive walking metadata and arrow appear only where the card is given a distance and a point (the bearing is from `origin`, the Forest centre).
-const { nearestTileHtml } = require("../../js/shared.js");
+const { nearestTileHtml, treeTagPlateHtml } = require("../../js/shared.js");
 const { escapeHtml } = require("./html-template.js");
 
 function walkTimeLabel(metres) {
@@ -31,7 +31,7 @@ function staticNearestTileHtml(rules, href, iconHtml, name, metres, { typeLabel 
     metaParts: [
       Number.isFinite(metres) ? `<span class="nearest-walk"><span class="nearest-walk-values">${rules.formatDistance(metres)} · ${walkTimeLabel(metres)}</span>${walkingIcon ? ` ${walkingIcon}` : ""}</span>` : "",
       escapeHtml(typeLabel),
-      tag ? `#${escapeHtml(tag)}` : "",
+      tag ? treeTagPlateHtml(tag, { variant: "compact", escape: escapeHtml }) : "",
     ],
     arrow: hasPosition ? { lat: latitude, lon: longitude, angle: bearing } : null,
     escape: escapeHtml,

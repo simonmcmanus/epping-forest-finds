@@ -4227,21 +4227,10 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 .tree-facts .tree-tag dd {
-  position: relative; box-sizing: border-box; max-width: 100%; padding: 6px 26px;
-  border: 1px solid #a8b4a5; border-radius: 5px;
-  background: linear-gradient(155deg, #eef0e8, #d5ddd0);
-  box-shadow: inset 0 1px 0 #ffffffb3;
-  color: #354e3c; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 1.1rem; font-weight: 700; line-height: 1.25; letter-spacing: 0.06em; text-align: center;
+  max-width: 100%; margin: 0;
+  font-size: 1.1rem; font-weight: 700; line-height: 1.25;
 }
-.tree-facts .tree-tag dd::before, .tree-facts .tree-tag dd::after {
-  content: ""; position: absolute; top: 50%; width: 5px; height: 5px;
-  margin-top: -2.5px; border-radius: 50%; background: #687e65;
-}
-.tree-facts .tree-tag dd::before { left: 9px; }
-.tree-facts .tree-tag dd::after { right: 9px; }
-.tree-facts .tree-tag--missing dd { padding: 0; border: 0; background: none; box-shadow: none; color: var(--muted); font-family: inherit; font-size: 0.78rem; font-weight: 400; letter-spacing: 0; }
-.tree-facts .tree-tag--missing dd::before, .tree-facts .tree-tag--missing dd::after { display: none; }
+.tree-facts .tree-tag--missing dd { color: var(--muted); font-family: inherit; font-size: 0.78rem; font-weight: 400; }
 .tree-status-icon { width: 24px; height: 24px; flex: 0 0 24px; object-fit: contain; }
 .tree-facts .tree-status dd { display: flex; align-items: center; gap: 4px; font-size: 0.78rem; font-weight: 600; color: var(--muted); }
 .tree-detail .detail-top-row { padding-bottom: 12px; margin-bottom: 0; gap: 8px; }
@@ -5350,8 +5339,6 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .search-field { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 3px 10px rgba(0, 0, 0, 0.3); }
 :root[data-theme="dark"] .search-results .empty { border-color: rgba(157, 184, 211, 0.45); }
 :root[data-theme="dark"] .community-hero { box-shadow: 0 10px 24px rgba(0, 0, 0, 0.4); }
-:root[data-theme="dark"] .tree-facts .tree-tag dd { border-color: #55635a; background: linear-gradient(155deg, #3a4540, #2e3832); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); color: #dce8de; }
-:root[data-theme="dark"] .tree-facts .tree-tag dd::before, :root[data-theme="dark"] .tree-facts .tree-tag dd::after { background: #8aa08c; }
 :root[data-theme="dark"] .nearby-missing-close:hover, :root[data-theme="dark"] .nearby-missing-footer > .report-issue-toggle:hover { background: rgba(255, 255, 255, 0.08); }
 
 /* Dark nav bar: the selected tab is a lifted graphite chip (--nav-active-fill, a hairline edge and an inset top highlight) with
@@ -6501,15 +6488,40 @@ img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height:
   gap: var(--space-2);
   min-width: 0;
 }
-.search-tag-plate {
-  display: block;
-  width: 64px;
-  height: 44px;
-  flex: 0 0 64px;
-  object-fit: cover;
-  object-position: center;
-  border-radius: 6px;
+/* Shared physical tag: one small SVG plate, real digits as accessible HTML text. The plate remains
+   aluminium-grey in both themes; the dark stamped digits have their own light debossed edge. */
+.physical-tree-tag {
+  display: inline-grid;
+  position: relative;
+  place-items: center;
+  box-sizing: border-box;
+  vertical-align: middle;
+  width: 104px;
+  height: 66px;
+  max-width: 100%;
+  background: url("/data/icons/detail/tree-tag-plate.svg") center / 100% 100% no-repeat;
+  color: #344840;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
+.physical-tree-tag-number {
+  font-size: 15px;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  text-shadow: 0.5px 0.65px 0 #f7faf0;
+}
+.physical-tree-tag[data-long-tag] { width: 136px; }
+.physical-tree-tag[data-long-tag] .physical-tree-tag-number { font-size: 11px; letter-spacing: -0.055em; }
+.physical-tree-tag--compact { width: 59px; height: 28px; }
+.physical-tree-tag--compact .physical-tree-tag-number { font-size: 10px; }
+.physical-tree-tag--compact[data-long-tag] { width: 90px; }
+.physical-tree-tag--compact[data-long-tag] .physical-tree-tag-number { font-size: 8.5px; }
+.physical-tree-tag--example { display: flex; align-items: center; justify-content: center; flex-direction: column; width: 69px; height: 46px; flex-basis: 69px; transform: rotate(-5deg); }
+.physical-tree-tag--example .physical-tree-tag-number { font-size: 11px; }
+.physical-tree-tag-stamp { font-size: 7px; color: #53665e; line-height: 1.2; letter-spacing: .08em; text-shadow: .4px .5px #f7faf0; }
 .search-tag-heading > div { min-width: 0; }
 .search-tag-heading label, .search-other-label {
   display: block;
@@ -6572,7 +6584,9 @@ img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height:
     padding-top: var(--space-2);
   }
   .search-tag-card { padding: var(--space-2); }
-  .search-tag-plate { width: 56px; height: 38px; flex-basis: 56px; }
+  .physical-tree-tag--example { width: 56px; height: 38px; flex-basis: 56px; }
+  .physical-tree-tag--example .physical-tree-tag-number { font-size: 9px; }
+  .physical-tree-tag-stamp { font-size: 6px; }
   .search-screen { gap: var(--space-2); }
   .search-tag-heading label, .search-other-label { font-size: 1rem; }
 }

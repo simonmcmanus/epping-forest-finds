@@ -270,7 +270,6 @@ const RESPONSIVE_BADGE_URLS = WALK_BADGE_SIZES.flatMap((size) =>
 
 // Additional data files — cached opportunistically; individual failures do not break install
 const DATA_CACHE_OPPORTUNISTIC = [
-  "./data/trees/tag-example.webp", // Find card photo; available after offline data sync
   // Species guide photos first: tiny, and the sync below works through this list in order
   ...GUIDE_PHOTO_URLS,
   ...WALK_STOP_BADGE_URLS,
@@ -368,6 +367,7 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/detail/register-match-v1.png",
   "./data/icons/detail/source-v1.png",
   "./data/icons/detail/surface-v1.png",
+  "./data/icons/detail/tree-tag-plate.svg",
   "./data/icons/detail/type-v1.png",
   "./data/icons/detail/website-v1.png",
   "./data/icons/badges/epping-plaque-hunter-192.png",
