@@ -45,14 +45,6 @@ function openSettings() {
   requestDraw();
 }
 
-// window.ForestFindsCookieConsent (cookie-consent.js) is the one store of truth for the GA
-// cookie banner's choice -- read through it rather than localStorage directly so Settings always
-// agrees with whatever the banner itself last recorded.
-function analyticsStatusLabel() {
-  const choice = analyticsChoice();
-  return choice === "granted" ? "on" : choice === "denied" ? "off" : "not yet decided";
-}
-
 // A request that has been asked but not answered is neither on nor off: saying "off" next to a
 // "Use my location" button right after someone allowed location contradicted what they just did.
 function locationLookupPending() {
@@ -427,9 +419,9 @@ function settingsFormHtml() {
       <p id="locationBlockedNote" class="report-note" role="status" aria-live="polite" tabindex="-1" hidden></p>
       <button id="settingsLocateButton" class="button button-ghost button-small settings-btn" type="button"${hasRealLocation() || locationLookupPending() ? " hidden" : ""}>Use my location</button>
       ${settingsMotionRowHtml()}
-      <p class="settings-description">Usage analytics: <strong id="analyticsStatus">${analyticsStatusLabel()}</strong>. Anonymous usage data, including your position while the app is open, and Google Analytics cookies. <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a></p>
+      <label class="settings-switch"><span><strong>Usage data</strong><span class="settings-description">On unless you turn it off. The screens and places you open, and where you are while the app is open, with a random ID and Google Analytics cookies. Never sold or used for advertising.</span></span><input type="checkbox" id="analyticsToggle"${analyticsChoice() === "granted" ? " checked" : ""}></label>
+      <p class="settings-description"><a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a></p>
       ${trackerExistingUserId() ? `<p class="settings-description">Your anonymous ID, for a data access or deletion request: <code id="analyticsIdDisplay">${escapeHtml(trackerExistingUserId())}</code></p>` : ""}
-      <button id="analyticsToggle" class="button button-ghost button-small settings-btn" type="button">${analyticsChoice() === "granted" ? "Turn off usage analytics" : "Turn on usage analytics"}</button>
       <p class="settings-description">Places you've visited: <strong id="visitLogStatus">${visitLogEnabled() ? "On" : "Off"}</strong>. Remembers on this device, only while the app is open, which places you've been within about 15 metres of, and which veteran trees within about 10 metres. Not verified, earns nothing, never leaves your phone. Turning it off keeps what is saved; Clear deletes it.</p>
       <div class="settings-refresh-row" id="visitLogActions">
         <button id="visitLogToggle" class="button button-ghost button-small settings-btn" type="button">${visitLogEnabled() ? "Turn off visit history" : "Turn on visit history"}</button>
@@ -900,12 +892,8 @@ function bindSettingsHandlers() {
 
   const analyticsToggle = document.getElementById("analyticsToggle");
   if (analyticsToggle) {
-    analyticsToggle.addEventListener("click", () => {
-      const granting = analyticsChoice() !== "granted";
-      setAnalyticsConsent(granting);
-      analyticsToggle.textContent = granting ? "Turn off usage analytics" : "Turn on usage analytics";
-      const status = document.getElementById("analyticsStatus");
-      if (status) status.textContent = analyticsStatusLabel();
+    analyticsToggle.addEventListener("change", () => {
+      setAnalyticsConsent(analyticsToggle.checked);
     });
   }
   setupSettingsAccountRow();

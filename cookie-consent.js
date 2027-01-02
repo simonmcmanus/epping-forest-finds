@@ -261,6 +261,14 @@ padding:10px 12px;gap:8px;border-radius:14px;font-size:.75rem;line-height:1.35}
     banner.querySelector('[data-action="decline"]').addEventListener("click", () => setConsent(false));
   }
 
+  function appUsageDataOn() {
+    try {
+      return localStorage.getItem("ff-track-v1") !== "0";
+    } catch {
+      return false;
+    }
+  }
+
   function init() {
     const stored = getStoredConsent();
     if (stored === "granted") {
@@ -268,6 +276,12 @@ padding:10px 12px;gap:8px;border-radius:14px;font-size:.75rem;line-height:1.35}
       return;
     }
     if (stored === "denied") return;
+    // Inside the app usage data is on until turned off in Settings (js/tracker.js analyticsChoice), so the
+    // Google Analytics half loads without an answer. Nothing is stored, so the public pages still ask.
+    if (document.getElementById("consentBanner")) {
+      if (appUsageDataOn()) updateGtagConsent(true);
+      return;
+    }
     renderBanner();
   }
 

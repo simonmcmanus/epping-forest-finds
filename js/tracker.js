@@ -1,5 +1,5 @@
 // User analytics & location tracking module.
-// Consent must be given (see setTrackingConsent) before any data is sent.
+// Usage data is on unless the person has turned it off (see analyticsChoice).
 
 const TRACKER_UID_KEY = "ff-uid";
 const TRACKER_CONSENT_KEY = "ff-track-v1";
@@ -26,27 +26,24 @@ function trackerGetOrCreateUserId() {
 // --- Consent ---
 
 function hasTrackingConsent() {
-  try {
-    return localStorage.getItem(TRACKER_CONSENT_KEY) === "1";
-  } catch {
-    return false;
-  }
+  return analyticsChoice() === "granted";
 }
 
-// Usage analytics is one consent covering the anonymous usage events below (positions while the
-// app is open, navigation, taps) and the Google Analytics cookies cookie-consent.js controls. On
-// first run it is presented with location as one combined decision; Settings can change the two
-// controls separately later. Stored "1" given, "0" declined, absent never asked.
+// Usage data is one switch covering the anonymous usage events below (positions while the app is
+// open, navigation, taps) and the Google Analytics cookies cookie-consent.js controls. It is on by
+// default and turned off in Settings. Stored "1" on, "0" off, absent never changed.
 function analyticsChoice() {
   try {
     const stored = localStorage.getItem(TRACKER_CONSENT_KEY);
     if (stored === "1") return "granted";
     if (stored === "0") return "denied";
-    // Before the two were one question, a refusal could only be recorded as the cookie half:
-    // honour it rather than ask the same person again.
+    // A refusal of cookies on the website, made before or without the app's own switch, is honoured.
     if (localStorage.getItem("ff-cookie-consent") === "denied") return "denied";
-  } catch {}
-  return "undecided";
+  } catch {
+    // With no storage an answer could never be remembered, so nothing is collected.
+    return "denied";
+  }
+  return "granted";
 }
 
 // The device id the usage data was sent under, for an access or erasure request (terms.html § 7),
@@ -766,6 +763,8 @@ function initTracker() {
   });
   if (!_trackerFlushTimer) _trackerFlushTimer = setInterval(trackerFlushQueue, TRACKER_FLUSH_INTERVAL_MS);
   if (hasTrackingConsent()) trackerFlushQueue();
+  // Turned off elsewhere (a Decline on the website): what was kept for it goes too.
+  else if (analyticsChoice() === "denied") setTrackingConsent(false);
 }
 
 // The server shares the message scrub and the allow-lists.
