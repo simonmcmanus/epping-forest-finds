@@ -853,12 +853,19 @@ test.describe("the homepage's 3D forest", () => {
     test.setTimeout(180_000);
     const insets = { left: 0, right: 0, top: 60, bottom: 320 };
     const TOWN = { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] };
+    // Only the settled pictures are compared. Keep the real renderer and its terrain/shadow
+    // buffers, but do not rasterise all the intermediate screen frames on software WebGL.
+    await unseen(page);
     await forest(page, { drawn: true, insets, is: { calm: true } });
     await page.evaluate(async () => { const w = /** @type {any} */ (window); w.api.sights(await (await fetch("/assets/home/story/sights.json")).json()); await w.api.streets(["woodford"]); });
     /* The picture of the map where the page asks for this look is kept there under a name. `between`: how much of it is another than in a second one, and between which edges that is */
     const draw = async (name, look) => {
+      await page.evaluate(() => { /** @type {any} */ (window).shown = false; });
       await go(page, look);
-      await atRest(page);
+      // Explicitly wait for the town and finished detail before requesting an actual full
+      // screen frame. shown() also waits for the renderer to rest before and after that frame.
+      await streetsThere(page, "woodford");
+      await shown(page);
       const png = (await page.screenshot({ scale: "css" })).toString("base64");
       await page.evaluate(async ([name, png]) => {
         const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());

@@ -64,10 +64,13 @@ async function aim(page, offsetFromDestination) {
 
 /** The camera, the heading and any pin fade have held still for a run of frames. */
 async function settle(page) {
+  // Count a fresh run of frames after each input; the prior sample may already have been settled.
+  await page.evaluate(() => { window.__still = 0; window.__stillKey = null; });
   await page.waitForFunction(() => {
     const v = state.viewport;
     const key = [v.scale.toFixed(4), v.tx.toFixed(0), v.ty.toFixed(0), (state.compassHeading || 0).toFixed(1)].join("|");
-    const busy = state.viewportAnimationTo != null || state.headingUpEntryAnim != null || state.locationGlide != null
+    const aimReached = !Number.isFinite(window.__aim) || Math.abs(shortestCompassDelta(state.compassHeading, window.__aim)) < 0.1;
+    const busy = !aimReached || state.viewportAnimationTo != null || state.headingUpEntryAnim != null || state.locationGlide != null
       || state.headingUpScaleEasing || state.headingUpAnchorEasing || state.headingUpAcrossEasing;
     window.__still = key === window.__stillKey && !busy ? (window.__still || 0) + 1 : 0;
     window.__stillKey = key;
