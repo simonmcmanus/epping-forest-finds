@@ -35,14 +35,9 @@ test.describe("Search screen snapshots", () => {
     await expect(page).toHaveScreenshot("search-screen-focused.png", { fullPage: false });
   });
 
-  test("snapshot: search screen with a result", async ({ page }) => {
-    // A tree tag: the register is stable, so the result list does not churn with the weekly ledger.
-    await page.fill("#mapSearchInput", FIXTURE_TREE.tagNumber);
-    await expect(page.locator("#mapSearchResults .nearest-item").first()).toContainText(FIXTURE_TREE.commonName);
-    await page.locator("#mapSearchInput").blur();
-    await settle(page);
-    await expect(page).toHaveScreenshot("search-results.png", { fullPage: false });
-  });
+  // The populated Search capture is in 65-search-missing.spec.js, where the full
+  // result and reporting action are both visible.
+
 });
 
 // Its own test rather than inside the describe above: that block's beforeEach loads everything before

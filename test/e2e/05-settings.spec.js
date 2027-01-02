@@ -1481,6 +1481,10 @@ test.describe("Settings Your account", () => {
     await page.locator("#settingsAccount").scrollIntoViewIfNeeded();
     await page.locator("#settingsDelete").scrollIntoViewIfNeeded();
     await waitForUiToSettle(page);
+    if (name === "settings-delete-account-done.png" || name === "settings-delete-account-signin-ended.png") {
+      // Prior scroll is accidental; both outcomes must use the same account-section framing.
+      await page.locator("#settingsAccount").evaluate(el => el.scrollIntoView({ block: "start", behavior: "instant" }));
+    }
     await settleMapIconsAndDraw(page);
     if (message) await expect(page.locator("#settingsAccount").getByText(message).last()).toBeInViewport({ ratio: 1 });
     await expect(page).toHaveScreenshot(name, { fullPage: false, mask: [page.locator("#appVersionDisplay")] });
@@ -1525,7 +1529,7 @@ test.describe("Settings Your account", () => {
     await askToDelete(page);
     await confirmDelete(page);
     await expect(page.locator("#settingsAccount")).toContainText("Your sign-in ended. Sign in again to delete your account.");
-    await snapshotDelete(page, "settings-delete-account-signin-ended.png");
+    await snapshotDelete(page, "settings-delete-account-signin-ended.png", "Your sign-in ended. Sign in again to delete your account.");
   });
 
   test("snapshot: settings delete account offline", async ({ page, context }) => {

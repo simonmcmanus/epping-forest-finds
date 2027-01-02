@@ -438,9 +438,14 @@ test.describe("recording a walk for Apple Health", () => {
 test.describe("recording a walk: screen states", () => {
   // `target` is the text that names the state: it must be on screen in the picture.
   const shoot = async (page, name, target) => {
-    await target.scrollIntoViewIfNeeded();
+    if (name === "walk-record-finish-failed.png") {
+      // The failure is the named state: center that message consistently regardless of
+      // how far the Finish button was scrolled into view during the preceding tap.
+      await target.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      await waitForUiToSettle(page);
+    } else await target.scrollIntoViewIfNeeded();
     await settleMapIconsAndDraw(page);
-    await expect(target).toBeInViewport();
+    await expect(target).toBeInViewport(name === "walk-record-finish-failed.png" ? { ratio: 1 } : {});
     await expect(page).toHaveScreenshot(name);
   };
 
@@ -518,6 +523,15 @@ test.describe("recording a walk: screen states", () => {
 
   test("snapshot: walk recording could not be finished", async ({ page }) => {
     await open(page, { finishFailures: 1 });
+    // This is the finish-error screen, not a route still loading. If Record is
+    // pressed before the graph arrives, the first fit intentionally keeps 25%
+    // slack and may retain it when the route fits, so both resting zooms are valid.
+    // Wait for the real graph before the reader's action, not a forced camera fit.
+    await page.waitForFunction(() => {
+      ensureRoutingGraph();
+      return state.routingGraphReady && Boolean(state.routingGraph) && !state.routingGraphBuilding && !state.routingGraphStale;
+    });
+    await waitForUiToSettle(page);
     await recordButton(page).click();
     await button(page, "Finish").click();
     await shoot(page, "walk-record-finish-failed.png", panel(page).getByText(FINISH_FAILED));
