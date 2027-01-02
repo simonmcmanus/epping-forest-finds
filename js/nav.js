@@ -2258,6 +2258,8 @@ function setupSearchAndNavHandlers() {
       setSearchQuery(searchExample.dataset.searchExample);
       return;
     }
+    const searchTown = event.target.closest("[data-search-town]");
+    if (searchTown && typeof trackSearchPick === "function") trackSearchPick(state.searchQuery, "town", { id: searchTown.dataset.searchTown });
     const searchResult = event.target.closest("[data-search-type][data-search-key]");
     if (searchResult) {
       // iOS leaves focus in the field when a button is tapped, which keeps the keyboard up over
@@ -2337,7 +2339,12 @@ function setupSearchAndNavHandlers() {
     const walkRow = event.target.closest("[data-walk-open]");
     if (walkRow) { if (walkRow.tagName === "A") { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); } openWalk(walkRow.dataset.walkId); return; }
     const walkCard = event.target.closest(".walk-card[data-walk-id]");
-    if (walkCard) { openWalk(walkCard.dataset.walkId); return; }
+    if (walkCard) {
+      const fromSearch = state.searchScreenOpen;
+      if (fromSearch && typeof trackSearchPick === "function") trackSearchPick(state.searchQuery, "walk", { id: walkCard.dataset.walkId });
+      openWalk(walkCard.dataset.walkId, { source: fromSearch ? "search" : "list" });
+      return;
+    }
     if (event.target.closest("[data-nearby-more]")) { loadMoreTownListRows(); return; }
     if (event.target.closest("[data-nearby-show-everything]")) { showEverythingFromNearbyList(); return; }
     const widen = event.target.closest("[data-nearby-widen-radius]");

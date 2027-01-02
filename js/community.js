@@ -838,6 +838,7 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   // may be made from further), so only such a check carries the flag and promises the reward.
   adventure = adventure && Boolean(here) && distanceMetres(here.latitude, here.longitude, Number(targetLat), Number(targetLon)) <= COMMUNITY_NEAR_METRES;
   const id = sentFromCard || communityRandomId();
+  if (typeof trackFeature === "function") trackFeature("report", `${kind}-check`);
   const payload = {
     id,
     deviceId: communityDeviceId(),
@@ -4196,6 +4197,7 @@ async function communitySubmitPlace(section, status, note, photo = null) {
   const local = communityReadLocal();
   // The place's own page (/find/<slug>/ or /plaques/<slug>/) is what the log links to; kept with the report so it survives a reload.
   const pagePath = section.dataset.path || "";
+  if (typeof trackFeature === "function") trackFeature("report", "place-check");
   local[target] = { id, status, ts: Date.now(), kind: "place", name, lat, lon, ...(pagePath ? { path: pagePath } : {}) };
   communityWriteLocal(local);
   // A place check scores nothing, so no points celebration looks for a badge: a plaque collection completed by it does.

@@ -40,6 +40,7 @@ test.describe("walk events", () => {
     await openForestWalk(page, { consent: true });
     await reachCurrentStop(page);
     await expect.poll(() => walkEvents(page)).toEqual([
+      { type: "walk_open", walkId: FOREST, extra: ["source", "ts", "uid"] },
       { type: "walk_start", walkId: FOREST, stageIndex: 0, stageCount: 3, extra: ["ts", "uid"] },
       { type: "walk_stage", walkId: FOREST, stageIndex: 0, stageCount: 3, extra: ["ts", "uid"] },
     ]);
@@ -48,7 +49,7 @@ test.describe("walk events", () => {
     await page.evaluate(() => walkSelectStop(2));
     await reachCurrentStop(page);
     const events = await walkEvents(page);
-    expect(events.map((e) => e.type)).toEqual(["walk_start", "walk_stage", "walk_stage", "walk_stage", "walk_complete"]);
+    expect(events.map((e) => e.type)).toEqual(["walk_open", "walk_start", "walk_stage", "walk_stage", "walk_stage", "walk_complete"]);
     expect(events.at(-1)).toMatchObject({ walkId: FOREST, stageIndex: 2, stageCount: 3 });
     // Reaching an already reached stop again adds nothing.
     await page.evaluate(() => walkReachCurrentStop());

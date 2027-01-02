@@ -13,15 +13,16 @@ const { mapLimit } = require("./map-limit");
 // The browser file that records app errors also owns the message scrub and allow-lists.
 const errorRules = require("../../../js/tracker.js");
 
-const TYPES = ["location", "click", "navigation", "walk", "error"];
+const TYPES = ["location", "click", "navigation", "walk", "error", "search", "feature"];
 // Explicit navigation events (navigation_start, navigation_arrive, navigation_end) share one storage type.
 const NAV_KINDS = ["start", "arrive", "end"];
-// Walk events (walk_start, walk_stage, walk_complete) share one "walk" storage type the same way.
-const WALK_KINDS = ["start", "stage", "complete"];
+// Walk events (walk_open, walk_start, walk_stage, walk_complete) share one "walk" storage type the same way.
+const WALK_KINDS = ["open", "start", "stage", "complete"];
 const storageType = (event) => {
   const type = event && event.type;
   if (typeof type !== "string") return type;
   if (type === "app_error") return "error";
+  if (type === "search_pick") return "search";
   return type.startsWith("navigation_") ? "navigation" : type.startsWith("walk_") ? "walk" : type;
 };
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -144,11 +145,28 @@ function sanitizeEvent(event, { now = Date.now(), maxAgeMs = MAX_EVENT_AGE_MS } 
   if (WALK_KINDS.includes(walkKind)) {
     // Only the walk's data id and how far through it: never a position.
     const walkId = text(event.walkId, 80);
+    if (walkKind === "open") {
+      if (!walkId) return null;
+      return { ...base, walkId, ...(errorRules.TRACKER_WALK_SOURCES.includes(event.source) ? { source: event.source } : {}) };
+    }
     const stageIndex = whole(event.stageIndex);
     const stageCount = whole(event.stageCount);
     if (!walkId || stageCount == null || stageCount < 1 || stageIndex == null || stageIndex >= stageCount) return null;
     return { ...base, walkId, stageIndex, stageCount };
   }
+
+  // Search and feature events carry no position: only the fields listed here are kept.
+  if (event.type === "search" || event.type === "search_pick") {
+    const query = errorRules.trackerScrubQuery(event.query);
+    if (!query) return null;
+    if (event.type === "search") {
+      const resultCount = whole(event.resultCount);
+      return resultCount == null ? null : { ...base, query, resultCount };
+    }
+    return { ...base, query, itemType: text(event.itemType, 30), itemId: text(event.itemId, 80), itemName: text(event.itemName, 120) };
+  }
+
+  if (event.type === "feature") return { ...base, ...errorRules.trackerFeatureFields(event.feature, event.value) };
 
   if (event.type === "app_error") {
     // Scrubbed and allow-listed again: what a client sends is not trusted to have been.
@@ -182,8 +200,13 @@ const WALK_FIELDS = ["walkId", "stageIndex", "stageCount"];
 
 const ERROR_FIELDS = ["message", "source", "line", "column", "screen", "appVersion", "device"];
 
+const SEARCH_FIELDS = ["query", "resultCount", "itemType", "itemId", "itemName"];
+const FEATURE_FIELDS = ["feature", "value"];
+
+const FIELDS = { location: LOCATION_FIELDS, navigation: NAVIGATION_FIELDS, walk: WALK_FIELDS, error: ERROR_FIELDS, search: SEARCH_FIELDS, feature: FEATURE_FIELDS };
+
 function fieldsFor(type) {
-  return type === "location" ? LOCATION_FIELDS : type === "navigation" ? NAVIGATION_FIELDS : type === "walk" ? WALK_FIELDS : type === "error" ? ERROR_FIELDS : CLICK_FIELDS;
+  return FIELDS[type] || CLICK_FIELDS;
 }
 
 function packEvents(type, events) {
@@ -202,8 +225,11 @@ function packEvents(type, events) {
     const row = [indexOf(uidIndex, uids, event.uid, event.uid), eventMs(event), ...fields.map((f) => event[f] ?? null)];
     // A navigation row ends with its kind (start, arrive or end) so one table holds all three.
     if (type === "navigation") row.push(String(event.type).slice(11));
-    // A walk row ends with its kind (start, stage or complete).
-    if (type === "walk") row.push(String(event.type).slice(5));
+    // A walk row has its kind (open, start, stage or complete) after its fields, then an open's source if it has one.
+    // The source goes last so that rows stored before it existed still read.
+    if (type === "walk") row.push(String(event.type).slice(5), ...(event.source ? [event.source] : []));
+    // A search row ends with its kind (search or pick).
+    if (type === "search") row.push(event.type === "search_pick" ? "pick" : "search");
     if (type === "location") {
       const nav = event.navTarget;
       row.push(nav ? indexOf(targetIndex, targets, JSON.stringify(nav), nav) : -1);
@@ -225,7 +251,11 @@ function unpackEvents(packed) {
   return packed.rows.map((row, index) => {
     const event = { type, uid: packed.uids[row[0]], ts: new Date(row[1]).toISOString() };
     if (type === "navigation") event.type = `navigation_${row[fields.length + 2]}`;
-    if (type === "walk") event.type = `walk_${row[fields.length + 2]}`;
+    if (type === "walk") {
+      event.type = `walk_${row[fields.length + 2]}`;
+      if (row[fields.length + 3]) event.source = row[fields.length + 3];
+    }
+    if (type === "search") event.type = row[fields.length + 2] === "pick" ? "search_pick" : "search";
     if (type === "error") event.type = "app_error";
     fields.forEach((field, i) => { event[field] = row[i + 2]; });
     if (type === "location") {
@@ -240,7 +270,7 @@ function unpackEvents(packed) {
 // A crash between writing a daily file and deleting the batches it absorbed would merge those
 // batches twice on the next run; an event's own fields identify it well enough to drop the copy.
 function eventIdentity(event) {
-  return [event.type, event.uid, event.ts, event.lat ?? event.userLat, event.lng ?? event.userLng, event.itemId ?? event.navId ?? event.walkId ?? "", event.stageIndex ?? "", event.message ?? "", event.source ?? "", event.line ?? "", event.column ?? ""].join("|");
+  return [event.type, event.uid, event.ts, event.lat ?? event.userLat, event.lng ?? event.userLng, event.itemId ?? event.navId ?? event.walkId ?? "", event.stageIndex ?? "", event.query ?? "", event.feature ?? "", event.value ?? "", event.message ?? "", event.source ?? "", event.line ?? "", event.column ?? ""].join("|");
 }
 
 function mergeEvents(...lists) {
@@ -346,6 +376,8 @@ function packedSize(event) {
   if (storageType(event) === "error") return 100 + JSON.stringify([event.message, event.source]).length;
   if (storageType(event) === "navigation") return 120 + JSON.stringify([event.navId, event.navName, event.navType, event.reason]).length;
   if (storageType(event) === "walk") return 80 + String(event.walkId).length;
+  if (storageType(event) === "search") return 80 + JSON.stringify([event.query, event.itemType, event.itemId, event.itemName]).length;
+  if (storageType(event) === "feature") return 80;
   return 64 + JSON.stringify([event.itemType, event.itemId, event.itemName, event.source]).length;
 }
 
@@ -370,7 +402,7 @@ async function readWindow(adapter, { windowDays, now = Date.now(), budgetMs = 70
   const rolling = Number.isFinite(windowDays) && !calendar;
   const cutoff = rolling ? now - windowDays * DAY_MS : null;
   const days = Array.from({ length: rolling ? windowDays + 1 : windowDays }, (_, i) => dayOf(now - i * DAY_MS));
-  const kept = { location: [], click: [], navigation: [], walk: [], error: [] };
+  const kept = Object.fromEntries(TYPES.map((type) => [type, []]));
   let bytes = 0;
   let partial = false;
   let oldestDay = null;
@@ -381,11 +413,10 @@ async function readWindow(adapter, { windowDays, now = Date.now(), budgetMs = 70
     if (clock() > deadline) { partial = true; break; }
     const group = days.slice(i, i + dayGroup);
     const results = await Promise.all(group.map(async (day) => {
-      const [location, click, navigation, walk, error] = await Promise.all(TYPES.map((type) => readDay(adapter, type, day, deadline, clock)));
-      return { day, location, click, navigation, walk, error };
+      return { day, reads: await Promise.all(TYPES.map((type) => readDay(adapter, type, day, deadline, clock))) };
     }));
     for (const result of results) {
-      const events = [...result.location.events, ...result.click.events, ...result.navigation.events, ...result.walk.events, ...result.error.events]
+      const events = result.reads.flatMap((read) => read.events)
         .filter((event) => cutoff == null || eventMs(event) == null || eventMs(event) >= cutoff)
         .sort(newestFirst);
       for (const event of events) {
@@ -395,11 +426,11 @@ async function readWindow(adapter, { windowDays, now = Date.now(), budgetMs = 70
         kept[storageType(event)].push(event);
       }
       oldestDay = result.day;
-      if (result.location.partial || result.click.partial || result.navigation.partial || result.walk.partial || result.error.partial) { partial = true; oldestDayIncomplete = true; break outer; }
+      if (result.reads.some((read) => read.partial)) { partial = true; oldestDayIncomplete = true; break outer; }
     }
   }
 
-  return { locations: kept.location.reverse(), clicks: kept.click.reverse(), navigation: kept.navigation.reverse(), walks: kept.walk.reverse(), errors: kept.error.reverse(), partial, oldestDay, oldestDayIncomplete };
+  return { locations: kept.location.reverse(), clicks: kept.click.reverse(), navigation: kept.navigation.reverse(), walks: kept.walk.reverse(), errors: kept.error.reverse(), searches: kept.search.reverse(), features: kept.feature.reverse(), partial, oldestDay, oldestDayIncomplete };
 }
 
 // ---- Compaction (track-compact-scheduled.js) ----

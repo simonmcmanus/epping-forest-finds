@@ -137,6 +137,7 @@ function treeAlertsOptedIn() {
 }
 
 function treeAlertsSetOptedIn(on) {
+  if (treeAlertsOptedIn() !== Boolean(on) && typeof trackFeature === "function") trackFeature("tree-alerts", on ? "on" : "off");
   try {
     if (on) localStorage.setItem(TREE_ALERTS_KEY, "1");
     else localStorage.removeItem(TREE_ALERTS_KEY);

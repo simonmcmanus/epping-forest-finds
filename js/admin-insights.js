@@ -444,8 +444,47 @@
       .sort((a, b) => Date.parse(b.lastSeen) - Date.parse(a.lastSeen) || b.times - a.times || a.message.localeCompare(b.message));
   }
 
-  // Walk visibility: one row per walk id from the walk_start, walk_stage and walk_complete events.
-  // `started` and `completed` count events (attempts, not people); `people` is the devices that started the walk.
+  // One row per search term. `searches` and `picked` count searches (a search has at most one pick counted), `noResults` the
+  // searches that showed nothing, `resultCount` is what the newest one showed, `people` the devices that searched it.
+  function summariseSearches(events) {
+    const rows = new Map();
+    for (const { e, t, uid } of timed(events)) {
+      if (typeof e.query !== "string" || !e.query || (e.type !== "search" && e.type !== "search_pick")) continue;
+      let row = rows.get(e.query);
+      if (!row) { row = { query: e.query, searches: 0, picks: 0, noResults: 0, resultCount: 0, at: -Infinity, uids: new Set() }; rows.set(e.query, row); }
+      if (e.type === "search_pick") { row.picks += 1; continue; }
+      row.searches += 1;
+      row.uids.add(uid);
+      const count = Number(e.resultCount) || 0;
+      if (!count) row.noResults += 1;
+      if (t >= row.at) { row.at = t; row.resultCount = count; }
+    }
+    return [...rows.values()]
+      .filter((r) => r.searches > 0)
+      .map(({ picks, uids, at, ...row }) => ({ ...row, picked: Math.min(picks, row.searches), people: uids.size }))
+      .sort((a, b) => b.searches - a.searches || b.people - a.people || a.query.localeCompare(b.query));
+  }
+
+  // One row per feature and value: how often, and by how many devices. Grouped by feature, most used first.
+  function summariseFeatures(events) {
+    const rows = new Map();
+    const totals = new Map();
+    for (const { e, uid } of timed(events)) {
+      if (e.type !== "feature" || !e.feature || !e.value) continue;
+      const key = JSON.stringify([e.feature, e.value]);
+      let row = rows.get(key);
+      if (!row) { row = { feature: e.feature, value: e.value, count: 0, uids: new Set() }; rows.set(key, row); }
+      row.count += 1;
+      row.uids.add(uid);
+      totals.set(e.feature, (totals.get(e.feature) || 0) + 1);
+    }
+    return [...rows.values()]
+      .map(({ uids, ...row }) => ({ ...row, people: uids.size }))
+      .sort((a, b) => totals.get(b.feature) - totals.get(a.feature) || a.feature.localeCompare(b.feature) || b.count - a.count || a.value.localeCompare(b.value));
+  }
+
+  // Walk visibility: one row per walk id from the walk_open, walk_start, walk_stage and walk_complete events.
+  // `opened`, `started` and `completed` count events (attempts, not people); `people` is the devices that started the walk.
   // `completionRate` is completed / started as 0..1, capped at 1 (a walk started before the window can complete inside
   // it), or null when nothing started in the window. `avgStagesReached` is the mean, over the devices that reached a stop,
   // of the furthest stop reached (1-based), or null; `stageCount` is the walk's stop count on its newest event.
@@ -457,9 +496,10 @@
     for (const e of events || []) {
       if (!e || typeof e.walkId !== "string" || !e.walkId) continue;
       if (usable && !knownIds.has(e.walkId)) continue;
-      if (e.type !== "walk_start" && e.type !== "walk_stage" && e.type !== "walk_complete") continue;
+      if (e.type !== "walk_open" && e.type !== "walk_start" && e.type !== "walk_stage" && e.type !== "walk_complete") continue;
       let w = byWalk.get(e.walkId);
-      if (!w) { w = { walkId: e.walkId, started: 0, completed: 0, starters: new Set(), furthest: new Map(), stageCount: null, stageCountAt: -Infinity }; byWalk.set(e.walkId, w); }
+      if (!w) { w = { walkId: e.walkId, opened: 0, started: 0, completed: 0, starters: new Set(), furthest: new Map(), stageCount: null, stageCountAt: -Infinity }; byWalk.set(e.walkId, w); }
+      if (e.type === "walk_open") { w.opened += 1; continue; }
       if (e.type === "walk_start") { w.started += 1; if (e.uid != null) w.starters.add(e.uid); }
       if (e.type === "walk_complete") w.completed += 1;
       const at = timeOf(e.ts);
@@ -471,6 +511,7 @@
       return {
         walkId: w.walkId,
         name: (names && typeof names[w.walkId] === "string" && names[w.walkId]) || w.walkId,
+        opened: w.opened,
         started: w.started,
         completed: w.completed,
         completionRate: w.started > 0 ? Math.min(1, w.completed / w.started) : null,
@@ -479,12 +520,12 @@
         stageCount: w.stageCount,
       };
     });
-    return rows.sort((a, b) => (b.started - a.started) || (b.completed - a.completed) || a.name.localeCompare(b.name));
+    return rows.sort((a, b) => (b.started - a.started) || (b.completed - a.completed) || (b.opened - a.opened) || a.name.localeCompare(b.name));
   }
 
   const api = {
     comparisonPeriods, periodLabel, overviewKpis, dailyPeople, activityPunchcard, peopleSegments, engagementFunnel, placeKey, topPlaces,
-    peopleTable, personProfile, placeProfile, headlineInsights, hourLabel, summariseErrors, summariseWalks,
+    peopleTable, personProfile, placeProfile, headlineInsights, hourLabel, summariseErrors, summariseWalks, summariseSearches, summariseFeatures,
   };
   if (hasModule) module.exports = api;
   root.AdminInsights = api;

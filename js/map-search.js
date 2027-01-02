@@ -887,6 +887,7 @@ function searchResultsHtml(query, found, { refit = true } = {}) {
   const noticeHtml = mapDataNoticeHtml();
   const needle = normalizeSearchText(query);
   if (!needle) {
+    if (typeof trackSearchCleared === "function") trackSearchCleared();
     updateSearchHighlight([]);
     return `${noticeHtml}${loadingHtml}<div class="empty"><p>Search for a tree tag or species, a shop, pub or café, a road, a trail, or anywhere else on the map.</p>${searchExamplesHtml()}</div>`;
   }
@@ -899,6 +900,7 @@ function searchResultsHtml(query, found, { refit = true } = {}) {
   const walks = searchWalkHits(needle);
   const tabsHtml = searchTabsHtml(walks.length);
   if (searchResultsTab === "walks") {
+    if (walks.length && typeof trackSearchResults === "function") trackSearchResults(query, walks.length);
     updateSearchHighlight(walks.map(item => ({ type: "walk", item, key: item.id })));
     const list = walks.length ? `<ul class="walk-list search-walks">${walks.map((walk) => walkCardTileHtml(walk)).join("")}</ul>` : `<p class="empty">No walks match “${escapeHtml(query.trim())}”.</p>`;
     return `${noticeHtml}${loadingHtml}${tabsHtml}${list}`;
@@ -914,6 +916,9 @@ function searchResultsHtml(query, found, { refit = true } = {}) {
   const towns = tagMatches.length || searchPhysicalTagKey(needle).length === 1 ? [] : searchTownHits(needle);
   updateSearchHighlight([...towns.map(item => ({ type: "town", item, key: item.slug })), ...results], { refit });
   const townsHtml = searchTownsHtml(towns);
+  // A miss while data is still arriving, or has failed, is not a miss yet.
+  const matchCount = results.length + towns.length + walks.length;
+  if ((matchCount || !(loading || failed)) && typeof trackSearchResults === "function") trackSearchResults(query, matchCount);
   if (!results.length && townsHtml) return `${noticeHtml}${loadingHtml}${tabsHtml}<div class="nearby-heading"><strong>Places</strong></div>${townsHtml}`;
   if (!results.length && walks.length) return `${noticeHtml}${loadingHtml}${tabsHtml}<p class="empty">No places or trees match “${escapeHtml(query.trim())}”. Walks do.</p>`;
   if (!results.length) {
@@ -1203,6 +1208,7 @@ function setSearchQuery(value) {
 function openSearchResult(type, key) {
   document.getElementById("mapSearchInput")?.blur?.();
   if (type === "town" || type === "walk") {
+    if (typeof trackSearchPick === "function") trackSearchPick(state.searchQuery, type, { id: key });
     const path = type === "town" ? townPagePathFor(key) : walkPagePathFor(key);
     navigateInApp(path);
     return;
@@ -1221,6 +1227,7 @@ function openSearchResult(type, key) {
     if (point) { item.point = point; Object.assign(item, unprojectPoint(point)); }
   }
   rememberSearchResultsView();
+  if (typeof trackSearchPick === "function") trackSearchPick(state.searchQuery, type, item);
   state.clusterZoomed = false;
   exitClusterExpansion();
   state.searchScreenOpen = false;

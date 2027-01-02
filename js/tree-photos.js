@@ -469,6 +469,7 @@ async function openTreeCamera(key, name, opener) {
     const takenAt = Date.now();
     try {
       await treePhotoAdd({ id: `${takenAt}-${Math.random().toString(36).slice(2, 10)}`, tree: key, takenAt, ...picture });
+      if (typeof trackFeature === "function") trackFeature("tree-photo", "add");
       await treePhotosRefresh(key);
       screen.announce = "Photo saved";
       screen.close();
