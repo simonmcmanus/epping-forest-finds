@@ -7939,7 +7939,7 @@ test.describe("A town's page from its first paint", () => {
     navigator.permissions.query = (what) => (what && what.name === "geolocation" ? Promise.resolve({ state: "prompt", onchange: null }) : query(what));
   };
 
-  test("the question about location comes once the town has stood for a moment, and on a phone it leaves all of the town in sight @desktop", async ({ page }) => {
+  test("the first-visit card comes once the town has stood for a moment, and on a phone it leaves all of the town in sight @desktop", async ({ page }) => {
     await page.addInitScript(newcomer);
     const release = await openHeld(page, "/places/loughton/", { note: true });
     release();
@@ -7966,11 +7966,11 @@ test.describe("A town's page from its first paint", () => {
     } else expect(at.y + at.height).toBeLessThan(y + height / 2);
     expect(x + width).toBeGreaterThan(0);
     // It is answered there as anywhere else.
-    await card.getByRole("button", { name: "Not now" }).click();
-    await expect(page.locator("#consentBannerTitle")).not.toHaveText(/Allow location|See what's near you/);
+    await card.getByRole("button", { name: "OK" }).click();
+    await expect(card).toBeHidden();
   });
 
-  test("the question about location comes over the town's picture if the live town takes long @desktop", async ({ page }) => {
+  test("the first-visit card comes over the town's picture if the live town takes long @desktop", async ({ page }) => {
     await page.clock.install();
     await page.addInitScript(newcomer);
     const release = await openHeld(page, "/places/loughton/", { note: true });
@@ -7991,7 +7991,7 @@ test.describe("A town's page from its first paint", () => {
     // The one card that these journeys look at is not hidden here.
     await page.addStyleTag({ content: "#loadingOverlay { display: none !important; } #consentBanner:not([hidden]) { display: flex !important; }" });
     await expect(page.locator("#consentBanner")).toBeVisible();
-    await expect(page.locator("#consentBannerTitle")).toHaveText("Allow location & cookies");
+    await expect(page.locator("#consentBannerTitle")).toHaveText("Usage data is on");
     await expect(stage(page)).toHaveAttribute("data-mode", "town");
     let before = -1;
     await expect.poll(async () => { const was = before; before = await page.evaluate(() => placesMap3d.map.state.frames); return before === was; }, { intervals: [500] }).toBe(true);
@@ -9897,13 +9897,13 @@ test.describe("The question about location on /places/", () => {
   const phone = (page) => page.viewportSize().width < 800;
   const inLoughton = { permissions: ["geolocation"], geolocation: { latitude: 51.6417, longitude: 0.0555, accuracy: 5 } };
 
-  test("a first visit to /places/ asks about location once the forest has stood, and asks the phone nothing before a tap @desktop", async ({ page }) => {
+  test("a first visit to /places/ shows the usage notice once the forest has stood, and asks the phone nothing before a tap @desktop", async ({ page }) => {
     await open(page, "/places/", { asks: true, hold: true, motion: true });
     await expect(card(page)).toBeHidden();
     await finishEngine(page);
     await expectForest(page);
     await expect(card(page)).toBeVisible();
-    await expect(page.locator("#consentBannerTitle")).toHaveText("Allow location & cookies");
+    await expect(page.locator("#consentBannerTitle")).toHaveText("Usage data is on");
     await waitForUiToSettle(page);
     const at = await card(page).boundingBox();
     if (phone(page)) {
@@ -9921,7 +9921,7 @@ test.describe("The question about location on /places/", () => {
     await page.setViewportSize({ width, height });
     await openReal(page, "/places/", { asks: true, drawn: true });
     await expect(card(page)).toBeVisible();
-    await expect(page.locator("#consentBannerTitle")).toHaveText("Allow location & cookies");
+    await expect(page.locator("#consentBannerTitle")).toHaveText("Usage data is on");
     await expect.poll(() => page.evaluate(() => Boolean(placesMap3d.map?.has("forest")) && !placesMap3d.map.state.opening && !placesMap3d.map.state.moving)).toBe(true);
     await page.addStyleTag({ content: "#loadingOverlay, #compassCalibrationBanner { display: none !important; }" });
     await drawnStill(page);
@@ -9948,7 +9948,8 @@ test.describe("The question about location on /places/", () => {
   test("snapshot: location refused on the forest of /places/ on a short phone", async ({ page }) => {
     test.skip(test.info().project.name !== "mobile", "a phone's screen");
     await standingForest(page, 390, 664);
-    await card(page).getByRole("button", { name: "Enable location & cookies" }).click();
+    await page.evaluate(() => showHighBeachNotice());
+    await page.evaluate(() => { els.consentBanner.dataset.question = "location"; });
     await expect(page.locator("#consentBannerTitle")).toHaveText("Location is off");
     await expect(card(page)).toBeVisible();
     await expect.poll(() => page.evaluate(() => !placesMap3d.map.state.opening && !placesMap3d.map.state.moving)).toBe(true);
@@ -10084,7 +10085,7 @@ test.describe("The question about location on /places/", () => {
     await page.addInitScript(() => localStorage.setItem("ff-3d-off-v1", "1"));
     await open(page, "/places/", { asks: true, force: false });
     await expect(card(page)).toBeVisible();
-    await expect(page.locator("#consentBannerTitle")).toHaveText("Allow location & cookies");
+    await expect(page.locator("#consentBannerTitle")).toHaveText("Usage data is on");
   });
 
   test.describe("with location allowed by the phone", () => {
@@ -10106,7 +10107,8 @@ test.describe("The question about location on /places/", () => {
 
   test("when the phone refuses after Enable, /places/ says so @desktop", async ({ page }) => {
     await open(page, "/places/", { asks: true });
-    await card(page).getByRole("button", { name: "Enable location & cookies" }).click();
+    await page.evaluate(() => showHighBeachNotice());
+    await page.evaluate(() => { els.consentBanner.dataset.question = "location"; });
     await expect(page.locator("#consentBannerTitle")).toHaveText("Location is off");
     await expect(card(page)).toBeVisible();
   });

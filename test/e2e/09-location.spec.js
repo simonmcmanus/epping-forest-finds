@@ -962,25 +962,24 @@ test.describe("Location and GPS — happy path", () => {
       await mockCowApi(page);
     });
 
-    // An app screen with no static Nearby list under it: on bare /nearby once the build has run
-    // (as on CI), the same first ask is #consentBanner's location stage instead (39-permission-asks).
     const SCREEN = "/nearby/search";
 
-    test("the first location ask is the non-blocking card, not a blocking gate", async ({ page }) => {
+    test("the first location ask, at the Nearby tap, is a non-blocking card, not a blocking gate", async ({ page }) => {
       await gotoAndWaitForMap(page, SCREEN);
-      // A returning visit with no real fix falls back to DEFAULT_LOCATION (see "No real
-      // location fix" in spec.md), so what invites a real fix here is the same non-blocking,
-      // dismissible banner showCombinedConsentBanner() uses for its own ask — never the opaque,
-      // full-screen #locationGate modal the hard-stop prompts elsewhere on this page use. The map
-      // and list behind it are already usable, so there is nothing to block.
-      await expect(page.locator("#consentBanner")).toBeVisible();
+      // A visit with no real fix stands on DEFAULT_LOCATION (see "No real location fix" in spec.md), and what
+      // invites a real one is the dismissible card, never the full-screen #locationGate modal. Nothing at boot.
+      await expect(page.locator("#locationInviteBanner")).toBeHidden();
+      await page.locator("#nearbyToggle").click();
+      await expect(page.locator("#locationInviteBanner")).toBeVisible();
       await expect(page.locator("#locationGate")).toBeHidden();
-      await expect(page.locator("#consentBannerAccept")).toBeEnabled();
+      await expect(page.locator("#locationInviteButton")).toBeEnabled();
     });
 
     test("the invite is not a modal — it has no dialog role and does not trap focus", async ({ page }) => {
       await gotoAndWaitForMap(page, SCREEN);
+      await page.locator("#nearbyToggle").click();
       const banner = page.locator("#locationInviteBanner");
+      await expect(banner).toBeVisible();
       await expect(banner).not.toHaveAttribute("role", "dialog");
       await expect(banner).not.toHaveAttribute("aria-modal", "true");
       // Focus is never forced onto it — the reader can keep using the map/list behind it.
@@ -990,11 +989,12 @@ test.describe("Location and GPS — happy path", () => {
 
     test("the invite is dismissible, and the map behind it is already usable centred on High Beach", async ({ page }) => {
       await gotoAndWaitForMap(page, SCREEN);
+      await page.locator("#nearbyToggle").click();
       const banner = page.locator("#consentBanner");
       const dismiss = page.locator("#consentBannerDecline");
-      await expect(dismiss).toHaveText("Not now");
+      await expect(page.locator("#locationInviteDismiss")).toHaveText("Not now");
 
-      await dismiss.click();
+      await page.locator("#locationInviteDismiss").click();
       await expect(banner).toContainText("We'll set your location as High Beach");
       await dismiss.click();
       await expect(banner).toBeHidden();
@@ -1016,9 +1016,10 @@ test.describe("Location and GPS — happy path", () => {
           timestamp: Date.now(),
         });
       });
-      await page.locator("#consentBannerAccept").click();
+      await page.locator("#nearbyToggle").click();
+      await page.locator("#locationInviteButton").click();
       await expect.poll(() => page.evaluate(() => Boolean(state.userLocation && !state.userLocation.isDefault))).toBe(true);
-      await expect(page.locator("#consentBanner")).toBeHidden();
+      await expect(page.locator("#locationInviteBanner")).toBeHidden();
     });
   });
 
@@ -1569,7 +1570,8 @@ test.describe("compass access on motion-permission browsers", () => {
     });
     await gotoAndWaitForMap(page, "/nearby?show=pubs");
     expect(await page.evaluate(() => window.__compassRequests)).toBe(0);
-    await page.locator("#consentBannerAccept").click();
+    await page.locator("#nearbyToggle").click();
+    await page.locator("#locationInviteButton").click();
     await expect.poll(() => page.evaluate(() => state.compassPermission)).toBe("granted");
     expect(await page.evaluate(() => window.__compassRequests)).toBe(1);
     await expect(page.locator("#compassCalibrationBanner")).toBeHidden();

@@ -250,10 +250,9 @@ function betaTreeWishOrigin(wish) {
     || (wish.permission !== "granted" && storedLocationChoice() === "declined")) return DEFAULT_LOCATION;
   if (wish.permission === null) return null;
   // The clock starts once the location question is answered, however long that takes.
-  const banner = els.consentBanner;
-  const asking = wish.permission !== "granted" && storedLocationChoice() === null
-    && (betaFirstRunCardHeld() || Boolean(banner && !banner.hidden));
-  if (asking) return null;
+  const invite = els.locationInviteBanner;
+  const asking = wish.permission !== "granted" && storedLocationChoice() === null && Boolean(invite && !invite.hidden);
+  if (asking) { wish.deadline = 0; return null; }
   wish.deadline = wish.deadline || Date.now() + LOCATION_REQUEST_ABANDON_MS;
   return Date.now() >= wish.deadline ? DEFAULT_LOCATION : null;
 }

@@ -122,7 +122,7 @@ test.describe("Missing report snapshots with a location", () => {
 
 test("snapshot: onboarding on a first visit", async ({ page }) => {
   // No skipOnboarding(): this is the first-visit state. The map remains usable beneath the
-  // non-blocking combined consent card.
+  // non-blocking usage data notice.
   await page.addInitScript(() => {
     localStorage.removeItem("ff-track-v1");
     localStorage.removeItem("ff-cookie-consent");
@@ -136,7 +136,7 @@ test("snapshot: onboarding on a first visit", async ({ page }) => {
   await mockCowApi(page);
   await denyGeolocationUnlessGranted(page);
   await page.goto("/nearby");
-  await expect(page.locator("#consentBanner")).toContainText("Allow location & cookies");
+  await expect(page.locator("#consentBanner")).toContainText("Usage data is on");
   for (const step of ["trees", "places", "paths", "roads", "environment", "forest"]) {
     await expect(page.locator(`[data-load-step="${step}"]`)).toHaveClass(/\b(done|error)\b/);
   }
@@ -144,7 +144,7 @@ test("snapshot: onboarding on a first visit", async ({ page }) => {
   await expect(page).toHaveScreenshot("onboarding.png", { fullPage: false });
 });
 
-test("snapshot: first-run card with location blocked in the browser", async ({ page }) => {
+test("snapshot: location blocked, explained at the Nearby tap", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.removeItem("ff-track-v1");
     localStorage.removeItem("ff-cookie-consent");
@@ -158,12 +158,36 @@ test("snapshot: first-run card with location blocked in the browser", async ({ p
   await mockCowApi(page);
   await denyGeolocationUnlessGranted(page);
   await page.goto("/nearby");
-  await expect(page.locator("#consentBanner")).toContainText("Allow it in your browser's site settings");
+  await page.locator("#nearbyToggle").click();
+  await expect(page.locator("#locationInviteBanner")).toContainText("Allow it in your browser's site settings");
   for (const step of ["trees", "places", "paths", "roads", "environment", "forest"]) {
     await expect(page.locator(`[data-load-step="${step}"]`)).toHaveClass(/\b(done|error)\b/);
   }
   await waitForUiToSettle(page);
   await expect(page).toHaveScreenshot("onboarding-location-blocked.png", { fullPage: false });
+});
+
+test("snapshot: location offered at the Nearby tap", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.removeItem("ff-track-v1");
+    localStorage.removeItem("ff-cookie-consent");
+    const originalQuery = navigator.permissions?.query?.bind(navigator.permissions);
+    if (originalQuery) {
+      navigator.permissions.query = (descriptor) => descriptor && descriptor.name === "geolocation"
+        ? Promise.resolve({ state: "prompt", onchange: null })
+        : originalQuery(descriptor);
+    }
+  });
+  await mockCowApi(page);
+  await denyGeolocationUnlessGranted(page);
+  await page.goto("/nearby");
+  await page.locator("#nearbyToggle").click();
+  await expect(page.locator("#locationInviteBanner")).toContainText("Share your location");
+  for (const step of ["trees", "places", "paths", "roads", "environment", "forest"]) {
+    await expect(page.locator(`[data-load-step="${step}"]`)).toHaveClass(/\b(done|error)\b/);
+  }
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("location-invite-nearby-tap.png", { fullPage: false });
 });
 
 test("snapshot: settings while location is still being found", async ({ page }) => {
@@ -184,7 +208,8 @@ test("snapshot: settings while location is still being found", async ({ page }) 
   });
   await mockCowApi(page);
   await page.goto("/nearby");
-  await page.locator("#consentBannerAccept").click();
+  await page.locator("#nearbyToggle").click();
+  await page.locator("#locationInviteButton").click();
   await page.locator("#settingsToggle").click();
   await expect(page.locator("#locationStatus")).toHaveText("finding you…");
   for (const step of ["trees", "places", "paths", "roads", "environment", "forest"]) {
@@ -208,7 +233,7 @@ test("snapshot: guided onboarding after non-blocking consent", async ({ page }) 
   await mockCowApi(page);
   await denyGeolocationUnlessGranted(page);
   await page.goto("/nearby");
-  await page.locator("#consentBannerAccept").click();
+  await page.locator("#consentBannerDecline").click();
   await openMapSetup(page);
   await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
   for (const step of ["trees", "places", "paths", "roads", "environment", "forest"]) {
@@ -241,7 +266,8 @@ test("snapshot: map setup category list over Nearby after Not now", async ({ pag
   await mockCowApi(page);
   await denyGeolocationUnlessGranted(page);
   await page.goto("/nearby");
-  await page.locator("#consentBannerDecline").click();
+  await page.locator("#nearbyToggle").click();
+  await page.locator("#locationInviteDismiss").click();
   await expect(page.locator("#consentBanner")).toContainText("Location is off");
   await openMapSetup(page);
   await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();

@@ -280,8 +280,7 @@ async function setup(page, urlPath = "/nearby") {
     // tab-order baseline on every screen, not just Nearby.
     const invite = document.getElementById("locationInviteBanner");
     if (invite && !invite.hidden) invite.hidden = true;
-    // Its counterpart on a page with a static Nearby list under it (bare /nearby once built, as on
-    // CI): there the first location ask is #consentBanner's location stage instead of the invite.
+    // The same for any notice card standing over the map.
     const card = document.getElementById("consentBanner");
     if (card && !card.hidden) card.hidden = true;
     // The real-fix boot path can show the compass calibration prompt over the top edge of the

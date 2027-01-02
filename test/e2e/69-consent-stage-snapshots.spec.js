@@ -1,6 +1,6 @@
 // @ts-check
-// Visual snapshots of the two single-question stages of the first-run consent card. The combined
-// first-visit stage is covered by "snapshot: onboarding on a first visit" (38-screen-snapshots).
+// Visual snapshots of the floating card's states. The first-visit notice itself is also covered by
+// "snapshot: onboarding on a first visit" (38-screen-snapshots).
 const { test, expect } = require("@playwright/test");
 const { mockCowApi, denyGeolocationUnlessGranted, waitForUiToSettle } = require("./helpers");
 
@@ -27,30 +27,13 @@ async function openConsentStage(page, { locationAllowed, analyticsAnswered }) {
   }
 }
 
-test("snapshot: consent card location-only stage", async ({ page }) => {
-  await openConsentStage(page, { locationAllowed: false, analyticsAnswered: true });
-  await expect(page.locator("#consentBannerTitle")).toHaveText("See what's near you");
-  await expect(page.locator("#consentBanner")).toBeVisible();
-  await waitForUiToSettle(page);
-  await expect(page).toHaveScreenshot("consent-card-location-only.png", { fullPage: false });
-});
-
-test("snapshot: consent card analytics-only stage", async ({ page }) => {
-  await openConsentStage(page, { locationAllowed: true, analyticsAnswered: false });
-  await expect(page.locator("#consentBannerTitle")).toHaveText("Help improve the map?");
-  await expect(page.locator("#consentBanner")).toBeVisible();
-  await waitForUiToSettle(page);
-  await expect(page).toHaveScreenshot("consent-card-analytics-only.png", { fullPage: false });
-});
-
-// The narrowest supported phone: the card's buttons and labels wrap rather than run off the edge.
-test.describe("first-run consent card on the narrowest phone", () => {
+// The narrowest supported phone: the card's words wrap rather than run off the edge.
+test.describe("first-visit card on the narrowest phone", () => {
   test.use({ viewport: { width: 320, height: 568 } });
 
   test("snapshot: first-run consent card at 320px with wrapped labels", async ({ page }) => {
     await openConsentStage(page, { locationAllowed: false, analyticsAnswered: false });
-    await expect(page.locator("#consentBanner")).toContainText("Allow location & cookies");
-    await expect(page.locator("#consentBanner")).toBeVisible();
+    await expect(page.locator("#consentBanner")).toContainText("Usage data is on");
     await waitForUiToSettle(page);
     await expect(page).toHaveScreenshot("consent-card-first-run-320.png", { fullPage: false });
   });
@@ -63,7 +46,8 @@ const SNAPSHOT_NOW = "2026-10-22T13:00:00Z";
 test("snapshot: consent card Location is off notice after Not now", async ({ page }) => {
   await page.clock.setFixedTime(new Date(SNAPSHOT_NOW));
   await openConsentStage(page, { locationAllowed: false, analyticsAnswered: false });
-  await page.locator("#consentBannerDecline").click();
+  await page.locator("#nearbyToggle").click();
+  await page.locator("#locationInviteDismiss").click();
   await expect(page.locator("#consentBannerTitle")).toHaveText("Location is off");
   await expect(page.locator("#consentBanner")).toContainText("We'll set your location as High Beach");
   await expect(page.getByRole("button", { name: "OK" })).toBeVisible();

@@ -67,12 +67,11 @@ test.describe("arriving from a trail sign", () => {
     await expect(card(page)).toHaveCount(0);
   });
 
-  test("the card waits while the location question is up", async ({ page }) => {
-    await openSign(page, { beta: true, location: null });
-    await expect(page.locator("#consentBanner")).toBeVisible();
+  test("the card waits while the first-visit notice is up", async ({ page }) => {
+    await page.addInitScript(() => localStorage.removeItem("ff-track-v1"));
+    await openSign(page, { beta: true });
+    await expect(page.locator("#consentBanner")).toContainText("Usage data is on");
     await expect(card(page)).not.toBeVisible();
-    await page.locator("#consentBannerDecline").click();
-    // "Location is off" takes the same slot next.
     await page.locator("#consentBanner").getByRole("button", { name: "OK" }).click();
     await expect(card(page)).toBeVisible();
   });

@@ -66,8 +66,8 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
   test(`first-run consent buttons are at least 44px and fit on a ${label} phone`, async ({ page }) => {
     await openConsentCard(page);
     const card = page.locator("#consentBanner");
-    await expect(card).toContainText("Allow location & cookies");
-    await expectTargets(page, "combined");
+    await expect(card).toContainText("Usage data is on");
+    await expectTargets(page, "first visit");
 
     // Fit (vertical): raising the buttons must not clip the card's content or push them off screen.
     // Horizontal fit is asserted in the "runs past the right edge" test.
@@ -96,20 +96,16 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
       expect(card.right, `${name}: card right edge`).toBeLessThanOrEqual(vw);
       expect(card.overflow, `${name}: card content wider than the card`).toBe(false);
     };
-    await within("combined");
+    await within("first visit");
   });
 
-  test(`location-only consent card actions are at least 44px on a ${label} phone`, async ({ page }) => {
-    await openConsentCard(page, { analyticsAnswered: true });
-    await expect(page.locator("#consentBannerTitle")).toHaveText("See what's near you");
-    const controls = await expectTargets(page, "location");
-    expect(controls.map((c) => c.id)).toEqual(expect.arrayContaining(["consentBannerAccept", "consentBannerDecline"]));
-  });
-
-  test(`analytics-only consent card actions are at least 44px on a ${label} phone`, async ({ page }) => {
-    await openConsentCard(page, { locationAllowed: true });
-    await expect(page.locator("#consentBannerTitle")).toHaveText("Help improve the map?");
-    await expectTargets(page, "analytics");
+  test(`the location invite's actions are at least 44px on a ${label} phone`, async ({ page }) => {
+    await openConsentCard(page);
+    await page.locator("#nearbyToggle").click();
+    for (const selector of ["#locationInviteButton", "#locationInviteDismiss"]) {
+      await expect(page.locator(selector)).toBeVisible();
+      expect((await page.locator(selector).boundingBox()).height, selector).toBeGreaterThanOrEqual(44);
+    }
   });
 
   });
@@ -142,7 +138,7 @@ for (const viewport of [{ width: 568, height: 320 }, { width: 320, height: 240 }
 
     test(`the first-run consent card fits a ${label} screen and its buttons stay reachable`, async ({ page }) => {
       await openConsentCard(page);
-      await expectReachable(page, ["#consentBannerDecline", "#consentBannerAccept"]);
+      await expectReachable(page, ["#consentBannerDecline"]);
     });
   });
 }
@@ -164,7 +160,7 @@ test.describe("320x568 phone with text at 300%", () => {
     await settleAnimations(page);
     const heights = await page.locator("#consentBanner").evaluate((el) => ({ card: el.getBoundingClientRect().height, screen: window.innerHeight }));
     expect(heights.card).toBeLessThanOrEqual(heights.screen);
-    for (const selector of ["#consentBannerDecline", "#consentBannerAccept"]) {
+    for (const selector of ["#consentBannerDecline"]) {
       const control = page.locator(selector);
       await control.scrollIntoViewIfNeeded();
       const inside = await control.evaluate((el) => {
