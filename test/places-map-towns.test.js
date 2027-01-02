@@ -1690,3 +1690,28 @@ test("the eight Waltham Abbey public architectural models have real 3D volume an
   assert.ok(historic.find(x=>x.id==="manual/waltham-abbey-war-memorial").properties.description.includes("precise wall position is unverified"));
   assert.equal(historic.find(x=>x.id==="way/541373925").properties.era.year,1904);
 });
+
+// The reader zooming in on a town waits for this on the main thread, also with its file cached: a Set entry for every step along every
+// street took most of the time of planting its woods, several hundred thousand of them for one town.
+test("planting a town's close woods and groves does not build a hash entry for every step of its streets, so a zoom in is not held up", async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const [{ buildWorld }, { unpack }, { thicken }, { groveScales }] = await Promise.all(["world.js", "detail.js", "thicket.js", "groves.js"].map(engine));
+  const W = buildWorld();
+  const at = W.towns.find((o) => o.slug === "loughton");
+  const file = unpack(Uint8Array.from(served("loughton")).buffer);
+  const add = Set.prototype.add;
+  let added = 0;
+  Set.prototype.add = function (value) {
+    added += 1;
+    return add.call(this, value);
+  };
+  let plan;
+  try {
+    plan = await thicken(file, at.poly, async () => {}, W.inWater);
+    groveScales(plan, W.inWater);
+  } finally {
+    Set.prototype.add = add;
+  }
+  assert.ok(plan.trees.n > file.trees.n, "the woods still have their close trees");
+  assert.ok(added < 100000, `${added} Set entries for one town`);
+});
