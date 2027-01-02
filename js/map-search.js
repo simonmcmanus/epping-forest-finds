@@ -996,14 +996,9 @@ function searchIconHtml(className = "app-icon title-icon title-icon-sm") {
   return headerUiIconHtml("search", className);
 }
 
-// The same pressed aluminium artwork as the Find nav icon, without its lens at this larger scale.
-function searchTagPlateHtml() {
-  return `<svg class="search-tag-plate" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><defs><linearGradient id="find-tag-metal" x1=".04" y1="0" x2=".85" y2="1"><stop offset="0" stop-color="#dbe5e4"/><stop offset=".48" stop-color="#adbdbc"/><stop offset="1" stop-color="#d9dfdb"/></linearGradient></defs><g transform="translate(12 12) rotate(-9) scale(.94) translate(-12 -12)"><path d="M1.7 5.3h2.1c.95 0 1.15 1.08 2.15 1.08S7.2 5.3 8.15 5.3h1.7c.95 0 1.18 1.08 2.15 1.08s1.2-1.08 2.15-1.08h1.7c.95 0 1.2 1.08 2.15 1.08s1.2-1.08 2.15-1.08h2.15v13.4h-2.15c-.95 0-1.2-1.08-2.15-1.08s-1.2 1.08-2.15 1.08h-1.7c-.95 0-1.2-1.08-2.15-1.08s-1.2 1.08-2.15 1.08h-1.7c-.95 0-1.2-1.08-2.15-1.08s-1.2 1.08-2.15 1.08H1.7Z" fill="url(#find-tag-metal)" stroke="#687b77" stroke-width=".85"/><path d="M2.6 6.8v10.4M3.2 6.5h.8M19.8 18.1h1.7" stroke="#f5f8f1" stroke-width=".55"/><circle cx="4.2" cy="12.2" r="1.13" fill="#a49176" stroke="#6d6e64" stroke-width=".32"/><path d="M3.8 11.8l.8-.2" stroke="#e2ceb0" stroke-width=".45"/><circle cx="19.8" cy="12.2" r="1.13" fill="#a49176" stroke="#6d6e64" stroke-width=".32"/><path d="M19.4 11.8l.8-.2" stroke="#e2ceb0" stroke-width=".45"/><path d="M6.4 10.1 8 8.8v6.1M10.1 10.2c0-1.9 3.35-1.9 3.35 0 0 1.1-2.15 2.9-3.35 4.7h3.4M15.1 8.8h3.1l-1.65 2.35c2.3-.2 2.35 3.75-.05 3.75-.65 0-1.2-.2-1.6-.6" stroke="#e6efeb" stroke-width=".85" transform="translate(.17 .22)"/><path d="M6.4 10.1 8 8.8v6.1M10.1 10.2c0-1.9 3.35-1.9 3.35 0 0 1.1-2.15 2.9-3.35 4.7h3.4M15.1 8.8h3.1l-1.65 2.35c2.3-.2 2.35 3.75-.05 3.75-.65 0-1.2-.2-1.6-.6" stroke="#465b56" stroke-width=".75"/></g></svg>`;
-}
-
 function searchTagLookupHtml(hidden) {
   return `<form id="mapTagLookup" class="search-tag-card"${hidden ? " hidden" : ""}>
-    <div class="search-tag-heading">${searchTagPlateHtml()}<div><label for="mapTagInput">Find a tree by its tag</label><p id="mapTagHint">Enter the number stamped on the plate.</p></div></div>
+    <div class="search-tag-heading"><img class="search-tag-plate" src="/data/trees/tag-example.webp" alt="" width="240" height="163" decoding="async"><div><label for="mapTagInput">Find a tree by its tag</label><p id="mapTagHint">Enter the number stamped on the plate.</p></div></div>
     <div class="search-tag-entry"><input id="mapTagInput" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="search" pattern="[0-9]*[1-9][0-9]*" required placeholder="e.g. 15597" aria-label="Tree tag number" aria-describedby="mapTagHint"><button id="mapTagFind" type="submit">Find</button></div>
   </form>`;
 }

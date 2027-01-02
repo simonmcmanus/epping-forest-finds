@@ -270,6 +270,7 @@ const RESPONSIVE_BADGE_URLS = WALK_BADGE_SIZES.flatMap((size) =>
 
 // Additional data files — cached opportunistically; individual failures do not break install
 const DATA_CACHE_OPPORTUNISTIC = [
+  "./data/trees/tag-example.webp", // Find card photo; available after offline data sync
   // Species guide photos first: tiny, and the sync below works through this list in order
   ...GUIDE_PHOTO_URLS,
   ...WALK_STOP_BADGE_URLS,

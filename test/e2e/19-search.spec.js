@@ -1323,6 +1323,9 @@ test.describe("Find tag-first entry", () => {
     await expect(tag).toBeVisible();
     await expect(input).toBeVisible();
     await expect(tag).toHaveAttribute("inputmode","numeric");
+    const photo = page.locator("#mapTagLookup img.search-tag-plate");
+    await expect(photo).toHaveAttribute("src","/data/trees/tag-example.webp");
+    await expect.poll(()=>photo.evaluate(el=>el.naturalWidth)).toBe(240);
     for (const control of [tag,button]) {
       expect((await control.boundingBox()).height).toBeGreaterThanOrEqual(44);
     }
