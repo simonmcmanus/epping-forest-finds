@@ -97,7 +97,8 @@ test("compaction keeps walk events in their daily file", async () => {
 // ---- The client side ----
 
 function loadTracker(consent) {
-  const storage = new Map(consent ? [["ff-track-v1", "1"]] : []);
+  // Usage data is on by default, so "no consent" here means the person switched it off in Settings (stored as "0").
+  const storage = new Map(consent === undefined ? [] : [["ff-track-v1", consent ? "1" : "0"]]);
   const context = {
     localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) },
     navigator: { onLine: false },
