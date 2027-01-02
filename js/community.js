@@ -3969,8 +3969,15 @@ const COMMUNITY_TAG_UNUSABLE_TEXT = "That isn't a usable tag number. Look for th
 function communityTagUnusable(tag) {
   return normalizeTreeNumber(tag) === "0" || !normalizeTreeNumber(tag);
 }
+function communityKnownTreesForTag(tag) {
+  const key = normalizeTreeNumber(tag);
+  if (!key || key === "0") return [];
+  return (state.trees || []).filter((tree) => tree.tagNumber != null && normalizeTreeNumber(tree.tagNumber) === key);
+}
+// A single known record can be named. A shared tag must never silently pick a species or record.
 function communityKnownTreeForTag(tag) {
-  return (state.trees || []).find((tree) => tree.tagNumber != null && normalizeTreeNumber(tree.tagNumber) === normalizeTreeNumber(tag));
+  const matches = communityKnownTreesForTag(tag);
+  return matches.length === 1 ? matches[0] : undefined;
 }
 // The device's record key for a new tree: the one it already holds for that tag, however many zeros were typed.
 function communityNewTreeKey(local, tag) {
@@ -3981,7 +3988,9 @@ function communityNewTreeKey(local, tag) {
   return held || `new:${tag}`;
 }
 function communityTagKnownText(tag, known) {
-  return `Tag ${tag} is already on the map (${treeDisplayName(known)}). Open that tree and check it instead.`;
+  const matches = Array.isArray(known) ? known : [known];
+  if (matches.length > 1) return `Tag ${tag} appears on ${matches.length} tree records. Compare the matching locations in Search before checking a tree.`;
+  return `Tag ${tag} is already on the map (${treeDisplayName(matches[0])}). Open that tree and check it instead.`;
 }
 
 // Shown wherever a report is about to become a public GitHub issue (feedback, place changes, new places).

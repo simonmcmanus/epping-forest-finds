@@ -1561,6 +1561,7 @@ function applyLocationFix(position, { preserveSelection = false } = {}) {
   }
   if (typeof communityNudgeCheck === "function") setTimeout(communityNudgeCheck, 0);
   if (typeof maybePrefetchTownTrees === "function") setTimeout(maybePrefetchTownTrees, 0);
+  if (typeof refreshExactTagSearchOnFix === "function") refreshExactTagSearchOnFix();
   return { latitude, longitude, previousPoint };
 }
 

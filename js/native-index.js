@@ -205,7 +205,7 @@ function nativeNearestItems(categories) {
 }
 
 // The tagged trees as compact rows, [tag, species index, tree key]: a tag on one tree opens it; a tag on several has no key and
-// opens Search for the number (which needs two characters). The shell joins treePath or searchPath with the encoded key or tag.
+// opens Search for the number, including a single-digit tag. The shell joins treePath or searchPath with the encoded key or tag.
 let nativeTreeTagsCache = null;
 function nativeTreeTags() {
   if (nativeTreeTagsCache && nativeTreeTagsCache.source === state.trees) return nativeTreeTagsCache.value;
@@ -213,7 +213,7 @@ function nativeTreeTags() {
   for (const tree of state.trees) {
     if (!treeIsTagged(tree)) continue;
     const tag = treeTagLabel(tree);
-    const id = tag.toLowerCase();
+    const id = normalizeTreeNumber(tag);
     const guide = treeGuideFor(tree.commonName, tree.latinName);
     const species = guide ? guide.name : tree.commonName || "Veteran tree";
     const seen = byTag.get(id);
@@ -228,7 +228,7 @@ function nativeTreeTags() {
   const rows = [...byTag.values()].map((entry) => {
     if (!indexes.has(entry.species)) indexes.set(entry.species, species.push(entry.species) - 1);
     const row = [entry.tag, indexes.get(entry.species)];
-    if (!entry.shared || entry.tag.length < SEARCH_MIN_QUERY_LENGTH) row.push(entry.key);
+    if (!entry.shared) row.push(entry.key);
     return row;
   });
   const value = { treePath: `${NEARBY_PATH}#tree=`, searchPath: `${ROUTE_PATHS[ROUTE_SEARCH]}?q=`, icon: iconPath("tree") || "", species, rows };

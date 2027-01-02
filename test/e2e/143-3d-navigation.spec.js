@@ -1297,7 +1297,7 @@ test.describe("Camera handoff continuity", () => {
         const points = samples.flatMap(f => valid(f) && f.fade > 0 ? [f.raised[1]] : [f.flat[1]]);
         const low = Math.min(points[0][1], points.at(-1)[1]), high = Math.max(points[0][1], points.at(-1)[1]);
         const overshoot = Math.max(0, ...points.map(p => Math.max(low - p[1], p[1] - high)));
-        expect(overshoot, name + ": no large ground-anchor reversal").toBeLessThan(60);
+        expect(overshoot, name + ": no large ground-anchor reversal").toBeLessThan(compass ? 60 : 12);
       }
       expect(await page.evaluate(() => nav3d.key)).toBe("");
       if (process.env.FF_HANDOFF_DRAWN) await page.screenshot({ path: testInfo.outputPath("town-back.png") });

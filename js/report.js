@@ -861,8 +861,18 @@ async function submitNearbyMissingReport(wrapper) {
     const badTag = (message) => badField(tagInput, message);
     if (!tag) return badTag("A tag number is needed. We only add trees that have a tag: look for the number printed on it.");
     if (communityTagUnusable(tag)) return badTag(COMMUNITY_TAG_UNUSABLE_TEXT);
-    const known = communityKnownTreeForTag(tag);
-    if (known) return badTag(communityTagKnownText(tag, known));
+    const known = communityKnownTreesForTag(tag);
+    if (known.length) {
+      badTag(communityTagKnownText(tag, known));
+      if (known.length > 1) {
+        const error = tagInput.closest?.(".nearby-missing-field")?.querySelector(".nearby-missing-error") || statusEl;
+        const link = document.createElement("a");
+        link.href = `/nearby/search?q=${encodeURIComponent(tag)}`;
+        link.textContent = "See all matching trees";
+        error.append(" ", link);
+      }
+      return;
+    }
     const note = nearbyMissingNote(wrapper, textarea);
     wrapper.dataset.submitting = "true";
     reportSetSending(submitButton, true);
