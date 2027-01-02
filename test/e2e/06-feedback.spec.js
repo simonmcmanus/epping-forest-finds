@@ -480,6 +480,32 @@ test.describe("Feedback / Report screen — keyboard avoidance (VisualViewport)"
     await expect.poll(async () => (await page.locator("#inspector").boundingBox()).y).toBeCloseTo(resting.y, 0);
   });
 
+  test("Find tag keyboard shows only the numeric editor and restores the same sheet after submit", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.click("#searchToggle");
+    const tag = page.locator("#mapTagInput");
+    const general = page.locator("#mapSearchInput");
+    const normal = await waitForStableBoundingBox(page.locator("#inspector"));
+    await tag.fill("15597");
+    await simulateKeyboardInset(page, 300);
+    await expect(page.locator("#inspector")).toHaveClass(/search-keyboard-editing/);
+    await expect(general).toBeHidden();
+    const field = await tag.boundingBox();
+    const button = await page.locator("#mapTagFind").boundingBox();
+    const sheet = await waitForStableBoundingBox(page.locator("#inspector"));
+    expect(sheet.y).toBeGreaterThan(180);
+    expect(field.y + field.height).toBeLessThanOrEqual(544);
+    expect(button.y + button.height).toBeLessThanOrEqual(544);
+    await tag.press("Enter");
+    await simulateKeyboardInset(page, 0);
+    await expect(page.locator("#inspector")).not.toHaveClass(/keyboard-avoiding/);
+    await expect(general).toHaveValue("15597");
+    await expect(page.locator("#mapSearchResults [data-search-type='tree']")).toHaveCount(2);
+    expect(await page.evaluate(() => state.selected)).toBeNull();
+    const after = await waitForStableBoundingBox(page.locator("#inspector"));
+    expect(Math.abs(after.height - normal.height)).toBeLessThan(2);
+  });
+
   test("Search keyboard Enter commits the query, preserves manual camera and does not open a result", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.click("#searchToggle");

@@ -1777,6 +1777,19 @@ test("the species identification photos are precached so the open card works off
   for (const file of onDisk) assert.ok(urls.includes(`./data/trees/guide/${file}`), `${file} is precached`);
 });
 
+test("The shared tree-tag plate is cached with optional offline data", () => {
+  const sw = loadServiceWorker();
+  const textures = ["tree-tag-plate-01-scratched-silver.webp", "tree-tag-plate-02-moss-left.webp", "tree-tag-plate-03-lichen-right.webp"];
+  let bytes = 0;
+  for (const texture of textures) {
+    assert.ok(sw.constant("DATA_CACHE_OPPORTUNISTIC").includes(`./data/icons/detail/${texture}`));
+    const size = fs.statSync(path.join(__dirname, "../data/icons/detail", texture)).size;
+    assert.ok(size < 20000, "each texture is within 20KB");
+    bytes += size;
+  }
+  assert.ok(bytes < 55000, "all three textures cost less than 55KB combined");
+});
+
 test("every coin picture is precached so the coin still shows offline", () => {
   const sw = loadServiceWorker();
   const urls = [...sw.constant("DATA_CACHE_OPPORTUNISTIC"), ...sw.constant("DATA_SHELL")];

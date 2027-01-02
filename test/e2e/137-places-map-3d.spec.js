@@ -359,7 +359,7 @@ test.describe("The 3D Places map", () => {
     await expectTownPage(page, "loughton");
     expect(await calls(page)).toEqual(["enter:loughton"]);
     await page.locator("#searchToggle").click();
-    await expect(page.locator("#inspectorTitle")).toHaveText("Search");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Find");
     await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
     await page.goBack();
     await expectTownPage(page, "loughton");
@@ -700,7 +700,7 @@ test.describe("The 3D Places map's sheet on a phone", () => {
       await drag(page, 180);
       await expect(page.locator("[data-forest-panel]")).toBeVisible();
       await page.locator(toggle).click();
-      await expect(page.locator("#inspectorTitle")).toHaveText(toggle === "#searchToggle" ? /Search/ : "Settings");
+      await expect(page.locator("#inspectorTitle")).toHaveText(toggle === "#searchToggle" ? /Find/ : "Settings");
       await expect.poll(() => sheet(page)).toBe(HALF);
       await page.evaluate(() => navigateInApp("/nearby"));
       await expect.poll(() => sheet(page)).toBe(HALF);
@@ -735,7 +735,7 @@ test.describe("Explore and the panel's fold button on a phone", () => {
   const search = (page) => async () => {
     await page.locator("#searchToggle").click();
     await page.locator("#mapSearchInput").fill("oak");
-    await expect(page.locator("#inspectorTitle")).toHaveText("Search");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Find");
   };
 
   for (const [map, options] of [["3D", {}], ["flat", { force: false }]]) {
@@ -4750,7 +4750,7 @@ test.describe("The 3D Places map's still picture", () => {
     await expect(stage(page)).toHaveAttribute("data-mode", "forest");
     expect(await towns2d(page)).toBe(0);
     await page.locator("#searchToggle").click();
-    await expect(page.locator("#inspectorTitle")).toHaveText("Search");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Find");
     await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
     await page.locator("#mapSearchInput").fill("gunmakers");
     await expect(page.locator("#mapSearchResults li").first()).toBeVisible();

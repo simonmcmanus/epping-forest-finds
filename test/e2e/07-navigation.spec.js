@@ -285,7 +285,7 @@ test.describe("Main navigation screen-reader semantics", () => {
     for (const id of ["nearbyToggle", "exploreToggle", "searchToggle", "settingsToggle", "reportToggle"]) {
       await expect(page.locator(`#${id}`)).not.toHaveAttribute("aria-label", /.*/);
     }
-    await expect(nav.getByRole("link", { name: "Search" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Find" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Nearby" })).toHaveAttribute("aria-current", "page");
     await expect(nav.locator('[aria-current="false"]')).toHaveCount(0);
     await expect(page.locator("#searchToggle")).not.toHaveAttribute("aria-current", /.*/);
@@ -308,7 +308,7 @@ test.describe("Main navigation screen-reader semantics", () => {
     await setup(page);
     await expect(page.locator("#inspector")).not.toHaveAttribute("aria-live", /.*/);
     await page.click("#searchToggle");
-    await expect(page.locator("#inspectorStatus")).toHaveText("Search");
+    await expect(page.locator("#inspectorStatus")).toHaveText("Find");
     await expect(page.locator("#inspectorStatus")).toHaveAttribute("role", "status");
     await expect(page.locator("#inspector [aria-live]")).toHaveCount(0);
   });
@@ -332,7 +332,7 @@ test.describe("Main navigation screen-reader semantics", () => {
     });
     await page.evaluate(() => window.__announceRan);
     await page.click("#searchToggle");
-    await expect(page.locator("#inspectorStatus")).toHaveText("Search");
-    expect(await page.evaluate(() => window.__statusLog)).toEqual(["Search"]);
+    await expect(page.locator("#inspectorStatus")).toHaveText("Find");
+    expect(await page.evaluate(() => window.__statusLog)).toEqual(["Find"]);
   });
 });

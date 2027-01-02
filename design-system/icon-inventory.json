@@ -873,6 +873,45 @@
       "usedIn": []
     },
     {
+      "id": "data/icons/detail/tree-tag-plate-01-scratched-silver.webp",
+      "kind": "icon",
+      "name": "tree-tag-plate-01-scratched-silver",
+      "group": "detail",
+      "file": "data/icons/detail/tree-tag-plate-01-scratched-silver.webp",
+      "slugs": [],
+      "width": 320,
+      "height": 183,
+      "usedIn": [
+        "css/inspector.css"
+      ]
+    },
+    {
+      "id": "data/icons/detail/tree-tag-plate-02-moss-left.webp",
+      "kind": "icon",
+      "name": "tree-tag-plate-02-moss-left",
+      "group": "detail",
+      "file": "data/icons/detail/tree-tag-plate-02-moss-left.webp",
+      "slugs": [],
+      "width": 320,
+      "height": 183,
+      "usedIn": [
+        "css/inspector.css"
+      ]
+    },
+    {
+      "id": "data/icons/detail/tree-tag-plate-03-lichen-right.webp",
+      "kind": "icon",
+      "name": "tree-tag-plate-03-lichen-right",
+      "group": "detail",
+      "file": "data/icons/detail/tree-tag-plate-03-lichen-right.webp",
+      "slugs": [],
+      "width": 320,
+      "height": 183,
+      "usedIn": [
+        "css/inspector.css"
+      ]
+    },
+    {
       "id": "data/icons/detail/type-v1.png",
       "kind": "icon",
       "name": "type-v1",
@@ -2006,7 +2045,8 @@
       "height": 256,
       "usedIn": [
         "js/inspector.js",
-        "js/map-search.js"
+        "js/map-search.js",
+        "js/renderer.js"
       ]
     },
     {
@@ -2038,7 +2078,8 @@
       "usedIn": [
         "js/inspector.js",
         "js/map-search.js",
-        "js/places-map-3d.js"
+        "js/places-map-3d.js",
+        "js/renderer.js"
       ]
     },
     {

@@ -3821,6 +3821,7 @@ function setNavScreenActive(current = null, { preserveHighlight = false } = {}) 
   // A route left while the keyboard was still animating must not inherit Search's compact sheet.
   if (current !== els.searchToggle && els.inspector?.classList.contains("search-keyboard-editing")) {
     document.getElementById("mapSearchInput")?.blur();
+    document.getElementById("mapTagInput")?.blur();
     clearReportKeyboardInset();
   }
   const nav = document.querySelector(".inspector-actions");
@@ -6274,7 +6275,7 @@ function nearestEntryTileHtml(entry, { index = 0, hideTypeLabel = false, href = 
   const walkInfo = nearestWalkInfoHtml(entry.metres);
   const typeLabel = filterMeta(entry.kind)?.label || (entry.type === "tree" ? "Tree" : entry.type === "cow" ? "Cow" : entry.type === "path" ? "Trail" : entry.type === "water" ? "Water" : "Place");
   const treeTag = entry.type === "tree" ? treeTagLabel(entry.item) : null;
-  const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
+  const treeTagChip = treeTag ? ` · ${treeTagPlateHtml(treeTag, { variant: "compact", treeKey: treeHashKey(entry.item) })}` : "";
   const outOfRadiusClass = entry.outOfRadius ? " out-of-radius" : "";
   const cue = cues && !entry.outOfRadius && typeof nearbyCueForRow === "function" ? nearbyCueForRow(entry.type, key, index === 0) : null;
   const rowState = typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item, Boolean(entry.reportedHere)) : "";

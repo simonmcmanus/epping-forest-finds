@@ -107,6 +107,9 @@
   // Explicit non-PNG motion atlas and separate marketing icons, listed for reference.
   const extraFiles = [
     "data/icons/motion/walking-detail-sprite-v1.webp",
+    "data/icons/detail/tree-tag-plate-01-scratched-silver.webp",
+    "data/icons/detail/tree-tag-plate-02-moss-left.webp",
+    "data/icons/detail/tree-tag-plate-03-lichen-right.webp",
     "assets/home/favicon.png", "assets/home/apple-touch-icon.png", "assets/home/logo.png",
     "assets/home/next-to-tree.png",
     "assets/home/register.png", "assets/home/review-place.png", "assets/home/two-people.png", "assets/home/ledger.svg", "assets/home/mail.svg",
@@ -151,9 +154,9 @@
     { id: "nav-explore", name: "Explore (nav)", group: nav, size: "24 x 24", source: "app.html", marker: 'd="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"',
       where: "The Explore tab in the bottom bar (#exploreToggle): opens the whole forest map.",
       svg: `<svg viewBox="0 0 24 24" ${lineAttrs}><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15m6-12v15"/></svg>` },
-    { id: "nav-search", name: "Search (nav)", group: nav, size: "24 x 24", source: "app.html", marker: '<circle class="nav-fill" cx="10.5" cy="10.5" r="7"/>',
-      where: "The Search tab in the bottom bar (#searchToggle): opens the search screen.",
-      svg: `<svg viewBox="0 0 24 24" ${lineAttrs}><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>` },
+    { id: "nav-search", name: "Find (nav)", group: nav, size: "24 x 24", source: "app.html", marker: 'd="M1.7 5h3.2q1.3 0 2.1 1.1',
+      where: "The Find tab in the bottom bar (#searchToggle): a plain tag outline in the shared navigation styling.",
+      svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="nav-fill" d="M1.7 5h3.2q1.3 0 2.1 1.1q.8 1.1 1.7 0Q9.5 5 10.6 5h2.8q1.1 0 1.9 1.1q.9 1.1 1.7 0Q17.8 5 19.1 5h3.2v14h-3.2q-1.3 0-2.1-1.1q-.8-1.1-1.7 0Q14.5 19 13.4 19h-2.8q-1.1 0-1.9-1.1q-.9-1.1-1.7 0Q6.2 19 4.9 19H1.7Z"/><circle cx="4.1" cy="12" r=".85" fill="currentColor" stroke="none"/><circle cx="20.1" cy="12" r=".85" fill="currentColor" stroke="none"/><path stroke-width="1.3" transform="translate(12 12) scale(.83) translate(-12 -12)" d="M6.5 10.2 8 9v6M10.1 10.4c0-1.85 3.4-1.85 3.4 0 0 1.2-2.2 2.9-3.4 4.6h3.4M15 9h3.2l-1.7 2.3c2.3-.2 2.4 3.7 0 3.7-.7 0-1.2-.2-1.6-.6"/></svg>` },
     { id: "nav-settings", name: "Settings (nav)", group: nav, size: "24 x 24", source: "app.html", marker: '<circle cx="12" cy="12" r="3"/><path class="nav-fill" d="M19.4 15a1.65',
       where: "The Settings tab in the bottom bar (#settingsToggle): the cog that opens Settings.",
       svg: `<svg viewBox="0 0 24 24" ${lineAttrs}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>` },

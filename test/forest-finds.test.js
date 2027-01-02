@@ -636,6 +636,7 @@ globalThis.__forestFindsTest = {
   activeFiltersShowFullListWithoutLocation,
   renderNearestItemsHtml,
   nearestTileHtml,
+  treeTagPlateHtml,
   nearestEntryTileHtml,
   townTreeChunksAround,
   townTreeChunkKey,
@@ -9834,6 +9835,31 @@ test("formatDistance uses metres under 1km and trims unnecessary km decimals", (
   assert.equal(app.formatDistance(999.4), "999m");
 });
 
+test("physical tree tag plates retain exact register digits and never make up a stamp", () => {
+  const detail = app.treeTagPlateHtml("04404", { treeKey: "r430" });
+  assertHasElement(detail, '.physical-tree-tag[data-tag-finish="2"]');
+  assertHasElement(app.treeTagPlateHtml("04404", { treeKey: "r24055" }), '.physical-tree-tag[data-tag-finish="3"]');
+  assertHasElement(app.treeTagPlateHtml("04404", { treeKey: "r430", variant: "compact" }), '.physical-tree-tag[data-tag-finish="2"]');
+  const finishes = new Set(Array.from({ length: 100 }, (_, i) => app.treeTagPlateHtml("44", { treeKey: "r" + i }).match(/data-tag-finish="([123])"/)[1]));
+  assert.equal(finishes.size, 3);
+  assertHasElement(detail, ".physical-tree-tag--detail");
+  assertElementText(detail, ".physical-tree-tag-number", "04404");
+  assertLacksElement(detail, ".physical-tree-tag-stamp");
+  const compact = app.treeTagPlateHtml("123456789012", { variant: "compact" });
+  assertHasElement(compact, ".physical-tree-tag--compact[data-long-tag]");
+  assertElementText(compact, ".physical-tree-tag-number", "123456789012");
+  const example = app.treeTagPlateHtml("27400", { variant: "example" });
+  assertHasElement(example, ".physical-tree-tag--example[aria-hidden]");
+  assertElementText(example, ".physical-tree-tag-number", "27400");
+  assertLacksElement(example, ".physical-tree-tag-stamp");
+  for (const value of ["No Tag", "0", "<script>x</script>"]) {
+    const html = app.treeTagPlateHtml(value);
+    assertLacksElement(html, ".physical-tree-tag");
+    assertLacksElement(html, "script");
+    assertShowsText(html, value);
+  }
+});
+
 test("nearby list shows tag number for trees", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
@@ -9842,7 +9868,8 @@ test("nearby list shows tag number for trees", () => {
 
   const html = app.overviewNearestHtml();
 
-  assertShowsText(html, "#15961", "nearby list must show the tree tag number");
+  assertShowsText(html, "15961", "nearby list must show the tree tag number");
+  assertHasElement(html, ".physical-tree-tag--compact", "nearby uses the same physical tag plate");
 });
 
 test("the nearby heading names the walking radius, not just the filter", () => {
@@ -10913,7 +10940,7 @@ test("opening Search is a screen of its own, and leaving it hands the map back t
   assert.equal(app.state.selected, null, "Search is not a selection");
   assert.equal(app.isOverviewScreenActive(), false, "so map taps do not move the nearby anchor");
   assert.equal(app.secondaryScreenActive(), true, "and the map keeps the nearby framing behind it");
-  assert.equal(app.els.inspectorTitle.textContent, "Search");
+  assert.equal(app.els.inspectorTitle.textContent, "Find");
   assert.equal(app.location.pathname, "/nearby/search", "the screen has its own URL, so back leaves it");
 
   app.goToInitialView();

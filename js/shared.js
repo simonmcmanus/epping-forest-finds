@@ -124,6 +124,25 @@ function nearestTileHtml({ tag = "button", href = "", attrs = "", classes = "", 
   return `${head}${icon}\n      <div class="nearest-content">\n        <div class="nearest-header">\n          <span class="nearest-name">${escape(name)}</span>${nameExtraHtml}\n        </div>${footer}${tailHtml}\n      </div>${chevron ? '<span class="town-row-chevron" aria-hidden="true">\u203a</span>' : "\n    "}</${tag === "a" ? "a" : tag === "div" ? "div" : "button"}>`;
 }
 
+// A physical aluminium tree tag, shared by Find, tree facts and the metadata of live and static rows.
+// Keep the real register value as text (including leading zeroes); only actual numeric tags get the
+// metal plate. The Find example is decorative; every plate shows only its number.
+function treeTagPlateHtml(tag, { variant = "detail", treeKey = "", escape = escapeHtml } = {}) {
+  const value = String(tag ?? "");
+  const compact = variant === "compact";
+  if (!/^[0-9]{1,12}$/.test(value) || Number(value) === 0) {
+    return (compact ? "#" : "") + escape(value);
+  }
+  const example = variant === "example";
+  const mode = example ? "example" : compact ? "compact" : "detail";
+  // A physical register identity, not the printed tag, seeds the finish. The same FNV-1a
+  // hash runs in generated pages and the browser, so no flicker or accidental changes.
+  let hash = 2166136261;
+  for (const char of String(treeKey || (example ? "example" : "unknown"))) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  const finish = (hash >>> 0) % 3 + 1;
+  return `<span class="physical-tree-tag physical-tree-tag--${mode}" data-tag-finish="${finish}"${value.length > 6 ? ' data-long-tag="true"' : ""}${example ? ' aria-hidden="true"' : ""}>${compact ? '<span class="sr-only">Tag </span>' : ""}<span class="physical-tree-tag-number">${escape(value)}</span></span>`;
+}
+
 const DETAIL_FIELD_ICON_NAMES = {
   Address: "address-v1",
   Location: "address-v1",
@@ -200,4 +219,4 @@ const PLACE_SINGULAR_LABELS = {
   plaques: "plaque",
 };
 
-if (typeof module !== "undefined" && module.exports) module.exports = { pageTitle, TITLE_MAX, PLACE_SINGULAR_LABELS, pressIsTap, MOUSE_TAP_SLOP_PX, TOUCH_TAP_SLOP_PX, sourcesSectionHtml, nearestTileHtml, detailFieldIconHtml, detailNoteHtml, DETAIL_FIELD_ICON_NAMES };
+if (typeof module !== "undefined" && module.exports) module.exports = { pageTitle, TITLE_MAX, PLACE_SINGULAR_LABELS, pressIsTap, MOUSE_TAP_SLOP_PX, TOUCH_TAP_SLOP_PX, sourcesSectionHtml, nearestTileHtml, treeTagPlateHtml, detailFieldIconHtml, detailNoteHtml, DETAIL_FIELD_ICON_NAMES };

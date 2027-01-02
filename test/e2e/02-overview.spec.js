@@ -128,7 +128,7 @@ test.describe("Overview / Nearby screen", () => {
   test("labelled navigation stays readable and separate from the inspector panel at narrow widths", async ({ page }) => {
     await page.click("#settingsToggle");
     await expect(page.locator("#inspectorBack")).toBeVisible();
-    await expect(page.locator(".inspector-actions .nav-label")).toHaveText(["Nearby", "Explore", "Search", "Settings", "Community"]);
+    await expect(page.locator(".inspector-actions .nav-label")).toHaveText(["Nearby", "Explore", "Find", "Settings", "Community"]);
     await page.locator(".inspector-actions").evaluate(nav => nav.getAnimations({ subtree: true }).forEach(animation => animation.finish()));
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 844 });
@@ -244,7 +244,7 @@ test.describe("Overview / Nearby screen", () => {
 
   test("navigation keeps Map setup as an overlay over Nearby", async ({ page }) => {
     const nav = page.getByRole("navigation", { name: "Main navigation" });
-    for (const [id, title] of [["searchToggle", "Search"], ["reportToggle", "Community"], ["settingsToggle", "Settings"], ["nearbyToggle", "Epping Forest Finds"]]) {
+    for (const [id, title] of [["searchToggle", "Find"], ["reportToggle", "Community"], ["settingsToggle", "Settings"], ["nearbyToggle", "Epping Forest Finds"]]) {
       await page.locator(`#${id}`).click();
       await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
       await expect(page.locator(`#${id}`)).toHaveAttribute("aria-current", "page");

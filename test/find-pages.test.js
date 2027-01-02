@@ -312,7 +312,7 @@ function treeFixture({ recordNumber, commonName, ...point }) {
 test("renderPage's trees/ponds-streams/nature pages show a real nearest-item list matching the live Nearby list's own per-filter radius-or-nearest-3 computation, not a species breakdown or a water-only guess", () => {
   const enrichment = {
     waterFeatures: [{ name: "Aldersbrook", key: "way/1", ...NEAR_DEFAULT_LOCATION }],
-    trees: [treeFixture({ recordNumber: 1, commonName: "English Oak" })],
+    trees: [treeFixture({ recordNumber: 1, commonName: "English Oak", tagNumber: "04404" })],
   };
 
   const treesPage = { key: "trees", slug: "trees", label: "Trees", title: "trees", count: 24906, groupLabel: "Nature", groupSlug: "nature", siblings: [] };
@@ -320,6 +320,7 @@ test("renderPage's trees/ponds-streams/nature pages show a real nearest-item lis
   assert.ok(!treesHtml.includes("By species"), "no species breakdown -- dropped entirely");
   assert.match(treesHtml, /class="nearest-item" href="\/nearby\/trees\/#tree=r1"/, "a real #tree= deep link, not a dead-end button");
   assert.match(treesHtml, /<span class="nearest-name">English Oak<\/span>/);
+  assert.match(treesHtml, /physical-tree-tag--compact[^>]*>.*physical-tree-tag-number">04404<\/span>/, "static tree row uses the same physical plate and exact register digits");
 
   const waterPage = { key: "ponds_streams", slug: "ponds-streams", label: "Ponds & streams", title: "ponds and streams", count: 111, groupLabel: "Nature", groupSlug: "nature", siblings: [] };
   const waterHtml = renderPage(waterPage, APP_HTML, enrichment);
@@ -359,7 +360,7 @@ test("a nearest card's footer names its type and carries a direction arrow point
   const tree = treeFixture({ recordNumber: 1, commonName: "English Oak", tagNumber: "42", latitude: 51.67, longitude: 0.04 });
   const html = natureNearestListHtml(["trees"], { trees: [tree], waterFeatures: [] }, loadAppRules());
   assert.match(html, /class="nearest-walk-values">[^<]+ · [^<]+/, "passive walking metadata with distance and time");
-  assert.match(html, /· Tree · #42/, "then the type label and tag");
+  assert.match(html, /· Tree · <span class="physical-tree-tag physical-tree-tag--compact" data-tag-finish="[123]">.*physical-tree-tag-number">42<\/span>/, "then the type label and real tag plate");
   assert.match(html, /class="nearest-arrow"[^>]*data-item-lat="51\.67"[^>]*data-item-lon="0\.04"/, "an arrow the live app can keep pointing at the place");
 });
 

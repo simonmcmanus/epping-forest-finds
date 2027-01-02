@@ -4227,21 +4227,10 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 .tree-facts .tree-tag dd {
-  position: relative; box-sizing: border-box; max-width: 100%; padding: 6px 26px;
-  border: 1px solid #a8b4a5; border-radius: 5px;
-  background: linear-gradient(155deg, #eef0e8, #d5ddd0);
-  box-shadow: inset 0 1px 0 #ffffffb3;
-  color: #354e3c; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 1.1rem; font-weight: 700; line-height: 1.25; letter-spacing: 0.06em; text-align: center;
+  max-width: 100%; margin: 0;
+  font-size: 1.1rem; font-weight: 700; line-height: 1.25;
 }
-.tree-facts .tree-tag dd::before, .tree-facts .tree-tag dd::after {
-  content: ""; position: absolute; top: 50%; width: 5px; height: 5px;
-  margin-top: -2.5px; border-radius: 50%; background: #687e65;
-}
-.tree-facts .tree-tag dd::before { left: 9px; }
-.tree-facts .tree-tag dd::after { right: 9px; }
-.tree-facts .tree-tag--missing dd { padding: 0; border: 0; background: none; box-shadow: none; color: var(--muted); font-family: inherit; font-size: 0.78rem; font-weight: 400; letter-spacing: 0; }
-.tree-facts .tree-tag--missing dd::before, .tree-facts .tree-tag--missing dd::after { display: none; }
+.tree-facts .tree-tag--missing dd { color: var(--muted); font-family: inherit; font-size: 0.78rem; font-weight: 400; }
 .tree-status-icon { width: 24px; height: 24px; flex: 0 0 24px; object-fit: contain; }
 .tree-facts .tree-status dd { display: flex; align-items: center; gap: 4px; font-size: 0.78rem; font-weight: 600; color: var(--muted); }
 .tree-detail .detail-top-row { padding-bottom: 12px; margin-bottom: 0; gap: 8px; }
@@ -5350,8 +5339,6 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .search-field { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 3px 10px rgba(0, 0, 0, 0.3); }
 :root[data-theme="dark"] .search-results .empty { border-color: rgba(157, 184, 211, 0.45); }
 :root[data-theme="dark"] .community-hero { box-shadow: 0 10px 24px rgba(0, 0, 0, 0.4); }
-:root[data-theme="dark"] .tree-facts .tree-tag dd { border-color: #55635a; background: linear-gradient(155deg, #3a4540, #2e3832); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); color: #dce8de; }
-:root[data-theme="dark"] .tree-facts .tree-tag dd::before, :root[data-theme="dark"] .tree-facts .tree-tag dd::after { background: #8aa08c; }
 :root[data-theme="dark"] .nearby-missing-close:hover, :root[data-theme="dark"] .nearby-missing-footer > .report-issue-toggle:hover { background: rgba(255, 255, 255, 0.08); }
 
 /* Dark nav bar: the selected tab is a lifted graphite chip (--nav-active-fill, a hairline edge and an inset top highlight) with
@@ -6482,4 +6469,170 @@ img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height:
   .inspector:has(> .panel-fold:not([hidden])) .title-compass-arrow { top: calc(var(--space-5) + var(--space-1)); }
   /* The back chip stands further in, beside the button: the handle's grab area stops short of it. */
   .inspector:has(> .panel-fold):has(.town-crumb) > .inspector-drag-handle::after { right: calc(50% - var(--space-4)); }
+}
+
+/* Find's empty state: a physical tag first, with the existing universal search below it. */
+.search-tag-card {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--tint-border);
+  border-radius: 16px;
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+}
+.search-tag-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+/* Weathered physical tags: three photographed-style finishes, stable per physical record.
+   The digits remain accessible HTML text, with a shallow stamped-metal edge. */
+.physical-tree-tag {
+  display: inline-grid;
+  position: relative;
+  place-items: center;
+  box-sizing: border-box;
+  vertical-align: middle;
+  width: 104px;
+  height: 54px;
+  max-width: 100%;
+  --tag-metal-ink: #626a6b;
+  --tag-tilt: -3deg;
+  --tag-deboss-highlight: #c9cecb;
+  --tag-deboss-shadow: #747b7b;
+  --tag-art: url("/data/icons/detail/tree-tag-plate-01-scratched-silver.webp");
+  --tag-art-width: 124%;
+  --tag-art-height: 138%;
+  --tag-art-left: -13%;
+  --tag-art-top: -17%;
+  --tag-compact-x: 0%;
+  --tag-compact-y: -1.5%;
+  isolation: isolate;
+  color: var(--tag-metal-ink);
+  font-family: Arial, Helvetica, sans-serif;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+/* The metal itself occupies the base box; the surrounding real moss and roots extend beyond it.
+   Per-texture offsets keep the printed digits centred on the metal, not on the irregular art. */
+.physical-tree-tag[data-tag-finish="2"] {
+  --tag-tilt: 2deg;
+  --tag-art: url("/data/icons/detail/tree-tag-plate-02-moss-left.webp");
+  --tag-art-width: 123%;
+  --tag-art-height: 137%;
+  --tag-art-left: -15%;
+  --tag-art-top: -12.5%;
+  --tag-compact-x: 3.2%;
+  --tag-compact-y: -4.4%;
+}
+.physical-tree-tag[data-tag-finish="3"] {
+  --tag-tilt: -4deg;
+  --tag-art: url("/data/icons/detail/tree-tag-plate-03-lichen-right.webp");
+  --tag-art-width: 132%;
+  --tag-art-height: 141%;
+  --tag-art-left: -9%;
+  --tag-art-top: -22%;
+  --tag-compact-x: -5.3%;
+  --tag-compact-y: 1%;
+}
+.physical-tree-tag::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  left: var(--tag-art-left);
+  top: var(--tag-art-top);
+  width: var(--tag-art-width);
+  height: var(--tag-art-height);
+  background: var(--tag-art) center / 100% 100% no-repeat;
+}
+.physical-tree-tag--detail { transform: rotate(var(--tag-tilt)); margin-block: var(--space-1); }
+.physical-tree-tag-number {
+  position: relative;
+  z-index: 1;
+  font-size: 16.5px;
+  letter-spacing: 0.025em;
+  line-height: 1;
+  transform: scaleX(.86);
+  text-shadow: -0.3px -0.35px 0.25px var(--tag-deboss-shadow), 0.4px 0.45px 0.3px var(--tag-deboss-highlight);
+}
+.physical-tree-tag[data-long-tag] { width: 136px; }
+.physical-tree-tag[data-long-tag] .physical-tree-tag-number { font-size: 12px; letter-spacing: 0; }
+.physical-tree-tag--compact { --tag-metal-ink: #535b5c; width: 59px; height: 28px; }
+.physical-tree-tag--compact::before { left: 0; top: 0; width: 100%; height: 100%; }
+.physical-tree-tag--compact .physical-tree-tag-number { font-size: 11px; left: var(--tag-compact-x); top: var(--tag-compact-y); }
+.physical-tree-tag--compact[data-long-tag] { width: 90px; }
+.physical-tree-tag--compact[data-long-tag] .physical-tree-tag-number { font-size: 9px; }
+.physical-tree-tag--example { display: flex; align-items: center; justify-content: center; flex-direction: column; width: 69px; height: 36px; flex-basis: 69px; transform: rotate(-5deg); }
+.physical-tree-tag--example .physical-tree-tag-number { font-size: 11.5px; }
+.search-tag-heading > div { min-width: 0; }
+.search-tag-heading label, .search-other-label {
+  display: block;
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--ok-ink);
+  line-height: 1.25;
+}
+.search-tag-heading p {
+  margin: var(--space-1) 0 0;
+  line-height: 1.35;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.search-other-label { color: var(--ink); }
+.search-tag-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.search-tag-entry input,
+.search-tag-entry button {
+  min-width: 0;
+  min-height: var(--tap-target);
+  border-radius: 12px;
+  font: inherit;
+  box-sizing: border-box;
+}
+.search-tag-entry input {
+  width: 100%;
+  border: 1px solid var(--border-accent);
+  color: var(--ink);
+  background: var(--surface);
+  padding: 0 var(--space-2);
+  font-size: max(1rem, 16px);
+}
+.search-tag-entry input::placeholder { color: var(--muted); }
+.search-tag-entry button {
+  padding: 0 var(--space-3);
+  min-width: 68px;
+  background: var(--chip-ink);
+  color: var(--ok-bg);
+  font-weight: 700;
+}
+.search-tag-entry :is(input, button):focus-visible {
+  outline: 3px solid var(--nav);
+  outline-offset: 2px;
+}
+
+/* Both ways to find a place should be on-screen on a phone before the reader scrolls.
+   Use a consistently compact Find header for the entire search journey, not just the
+   empty state, so entering a query never changes the header or sheet's saved height. */
+@media (max-width: 600px) {
+  .inspector:has(.search-screen):not(.search-keyboard-editing) .panel-header {
+    --panel-icon: 44px;
+    --panel-icon-sm: 32px;
+  }
+  .inspector:has(.search-screen):not(.search-keyboard-editing) .inspector-body {
+    padding-top: var(--space-2);
+  }
+  .search-tag-card { padding: var(--space-2); }
+  .physical-tree-tag--example { width: 56px; height: 29px; flex-basis: 56px; }
+  .physical-tree-tag--example .physical-tree-tag-number { font-size: 10px; }
+  .search-screen { gap: var(--space-2); }
+  .search-tag-heading label, .search-other-label { font-size: 1rem; }
 }
