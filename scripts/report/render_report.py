@@ -700,15 +700,39 @@ def render_map_side_list(findings, projection=None):
     return "".join(items)
 
 
+def summary_line(findings):
+    """Says what this week's findings are: places found and added, places reported closed,
+    road or access notices, events. Each part is counted from the findings' own category."""
+    if not findings:
+        return "Nothing needed a pin on the map this week."
+    counts = {}
+    for f in findings:
+        counts[f.get("category")] = counts.get(f.get("category"), 0) + 1
+    def plural(n, one, many):
+        return f"{n} {one if n == 1 else many}"
+    parts = []
+    if counts.get("opening"):
+        n = counts["opening"]
+        parts.append("Found 1 new place and added it to the map" if n == 1
+                     else f"Found {n} new places and added them to the map")
+    if counts.get("closing"):
+        parts.append(f"{plural(counts['closing'], 'place', 'places')} reported closed")
+    if counts.get("road"):
+        parts.append(plural(counts["road"], "road or access notice", "road or access notices"))
+    if counts.get("event"):
+        parts.append(plural(counts["event"], "event", "events"))
+    other = sum(n for k, n in counts.items() if k not in ("opening", "closing", "road", "event"))
+    if other:
+        parts.append(plural(other, "other update", "other updates"))
+    return "This week: " + "; ".join(parts) + ". Full detail is below the map."
+
+
 def render_map_section(forest_geojson, findings, cow_icon, projection=None):
     pinned = [f for f in findings if is_pinned(f, projection)]
     svg = svg_map.render_map_svg(forest_geojson, pinned, projection=projection, cow_icon_url=cow_icon)
     legend = render_map_legend()
     side_list = render_map_side_list(findings, projection)
-    count_line = (
-        f"{len(pinned)} thing{'s' if len(pinned) != 1 else ''} to know about this week. "
-        "Full detail is below the map."
-    ) if pinned else "Nothing needed a pin on the map this week."
+    count_line = summary_line(pinned)
     return f'''<section id="map">
     <h2 class="section-title">This week on the map</h2>
     <p class="section-sub">Find the places mentioned in this edition. The outline includes the forest and its neighbouring towns.</p>

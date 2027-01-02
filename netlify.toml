@@ -1113,8 +1113,8 @@
 
 # was manual/village-indiya at 51.5995048,0.0200641
 [[redirects]]
-  from = "/find/village-indiya-e18/"
-  to = "/find/village-indiya/"
+  from = "/find/village-indiya/"
+  to = "/find/village-indiya-e18/"
   status = 301
 
 # The other Zizzi's name is now unique (the Loughton building is a historic site).
