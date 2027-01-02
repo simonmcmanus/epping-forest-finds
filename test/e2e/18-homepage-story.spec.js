@@ -7594,4 +7594,10 @@ test.describe("the homepage story: the journey and the ending", () => {
       expect(await stageOn(page)).toBe(next);
     });
   }
+
+  test("on the way in by train the card names the forest by the line, each with its walk from the station", async ({ page }) => {
+    await withForest(page);
+    const near = page.locator("[data-stop=train] .by-line li");
+    await expect(near).toHaveText([/Hollow Ponds\s+\d+ min walk from Leytonstone/, /Knighton Wood\s+\d+ min walk from Buckhurst Hill/]);
+  });
 });

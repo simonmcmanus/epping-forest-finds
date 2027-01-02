@@ -323,6 +323,8 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 .stop-card .next-stop { margin-top: var(--space-4); color: var(--ink); }
 .next-stop img { width: 24px; height: 20px; margin: calc(-1 * var(--space-1)) var(--space-1) calc(-1 * var(--space-1)) 0; vertical-align: middle; }
 .story:not(.is-live) .next-stop { display: none; }
+.by-line { display: grid; gap: var(--space-1); margin: var(--space-3) 0 0; padding: 0; list-style: none; color: var(--muted); font-size: .86rem; line-height: 1.35; }
+.by-line strong { color: var(--ink); }
 .rail-line { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(4.1rem, 25%), 1fr)); row-gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; color: var(--muted); font-size: .78rem; line-height: 1.2; text-align: center; }
 .rail-line li { position: relative; padding-top: calc(var(--space-5) + var(--space-1)); }
 .rail-line li::before { position: absolute; top: 6px; right: 0; left: 0; height: 5px; background: var(--story-rail); content: ""; }

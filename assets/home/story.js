@@ -149,9 +149,15 @@
     return leg.ends;
   }
   const along = ([a, b]) => (rode - HALTS[a]) / (HALTS[b] - HALTS[a]);
+  /* the parts of the forest by the line, as the card names them, each under its own sign on the map as the train goes past it */
+  const BY_LINE = [...document.querySelectorAll("[data-stop=train] .by-line li")].map((li) => {
+    const [name, walk] = [...li.children].map((part) => part.textContent);
+    return [{ at: li.dataset.at.split(",").map(Number), text: `${name} \u00b7 ${walk.replace(/ from .*/, "")}` }];
+  });
+  STOPS.train.look.spots = STOPS.leytonstone.look.spots = BY_LINE[0];
   function onRails() {
     const ends = stretch();
-    return { ride: ends.map(haltLook), rail: "main", between: ends.map((n) => haltLook(n).train[1]), yaw: ends.map((n) => haltLook(n).yaw), pitch: 0.5, dist: 46, back: rode > HALTS[journey.on], aboard };
+    return { spots: BY_LINE[ends.includes(LAST) ? 1 : 0], ride: ends.map(haltLook), rail: "main", between: ends.map((n) => haltLook(n).train[1]), yaw: ends.map((n) => haltLook(n).yaw), pitch: 0.5, dist: 46, back: rode > HALTS[journey.on], aboard };
   }
   const SIGHT = { yaw: -0.35, pitch: 0.6, scale: 70, train: STOPS.woodford.look.train };
   const [PACE, PULL] = [0.127, 0.127];

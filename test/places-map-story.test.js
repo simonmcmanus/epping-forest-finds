@@ -3090,3 +3090,25 @@ test("where the word You is not to fade, for a reader who wants no movement, it 
   const frames = await standingBehindAHouse({ calm: true });
   assert.deepEqual(frames.at(-1), [{ sprite: false, opacity: 1 }, { sprite: false, opacity: 1 }, { sprite: true, opacity: 1 }]);
 });
+
+test("as the train goes past a part of the forest by the line, a sign stands over it with its walk, and goes when the camera goes on", async (t) => {
+  const { xy } = await engine("util.js");
+  const land = await forest();
+  const screen = FRONTS[0];
+  const { tale, scene, seen } = await telling(t, land, screen, false);
+  tale.ready({ fleet: [] });
+  const at = [0.009747, 51.578492];
+  const go = async (look) => {
+    const to = {};
+    tale.look({ mix: [[look, 0, screen[2]], [look, 0, screen[2]], 0], names: 0 });
+    tale.aim(to);
+    seen.aim(to);
+    for (let s = 0; s < 1.5; s += 0.1) { tale.step(0.1, 1, to.dist); await new Promise((done) => setTimeout(done, 1)); }
+    const cards = [];
+    scene.traverse((o) => { if (o.isSprite && o.visible) cards.push(o); });
+    return cards.filter(({ position: { x, z } }) => Math.hypot(x - xy(...at)[0], z - xy(...at)[1]) < 1e-6).length;
+  };
+  const passing = { rail: "main", between: ["Leyton", "Leytonstone"], pitch: 0.5, dist: 46, spots: [{ at, text: "Hollow Ponds · 23 min walk" }] };
+  assert.ok(await go(passing) > 0, "no sign stands over it");
+  assert.equal(await go(LOOKS.woodford), 0, "the sign is still there further on");
+});
