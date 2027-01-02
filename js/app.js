@@ -1356,8 +1356,8 @@ async function boot() {
 // One run at a time. A call that arrives mid-run (a dataset finished after the first pass began) asks for one more
 // pass when the queue drains; the passes are cheap when nothing changed, since each step only re-reads its cache.
 // Builds the Walks page's cards ahead of the tap (the card markup is memoised per walk, and the map backdrops behind each are
-// projected once) and decodes their badge images, so the first Walks tab or nav tap lands on cards that are ready. The decoded
-// images are held in a short array so the browser keeps them in memory; a new warm-up replaces the last.
+// projected once) and warms the shared small icons. A walk's own badge is loaded only when a real card shows it, never while
+// preparing off-screen markup (the service worker caches it on first use). The warmed shared images are held until the next pass.
 let _warmedWalkImages = [];
 // The cards are built a few at a time, each slice its own idle step (a step may return the next one to run), so the warm-up
 // never holds the main thread for the whole page's worth of map backdrops while the reader is part-way through a move.
@@ -1385,7 +1385,7 @@ function warmWalkImages() {
   const images = [];
   template.content.querySelectorAll("img").forEach((img) => {
     const src = img.getAttribute("src");
-    if (!src) return;
+    if (!src || src.includes("/walk-badges/")) return;
     const warm = new Image();
     if (img.getAttribute("sizes")) warm.sizes = img.getAttribute("sizes");
     if (img.getAttribute("srcset")) warm.srcset = img.getAttribute("srcset");
