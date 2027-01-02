@@ -228,21 +228,32 @@ const TRACKER_QUERY_MAX = 80;
 // How long the results must stay unchanged before a search is recorded.
 const TRACKER_SEARCH_SETTLE_MS = 2000;
 
-// Lower-cased and trimmed, with anything that could say who or where taken out. Safe to run twice.
+// Lower-cased and trimmed, with anything that could say who or where taken out, and nothing at all kept when what is left
+// is mostly digits. Safe to run twice.
 function trackerScrubQuery(value) {
   if (typeof value !== "string") return "";
-  return value.slice(0, 500).toLowerCase()
+  const text = value.slice(0, 500).toLowerCase()
     .replace(/[\u0000-\u001f\u007f]+/g, " ")
-    .replace(/[^\s@]*@[^\s@]+/g, " ") // email addresses
+    .replace(/\S*@\S*/g, " ") // email addresses and handles
+    .replace(/(?:\b[a-z][a-z0-9+.-]*:\/\/|\bwww\.)\S*/g, " ") // web addresses
+    .replace(/\S*[a-z0-9-]\.(?:com|net|org|uk|io|co|app|info|biz|me|dev|gov|edu|eu|ie|fr|de|nl|us|ca|au)\b\S*/g, " ")
     .replace(/-?\d+(?:[.]\d+)?\s*°[\s\d'"′″.nsew]*/g, " ") // degrees
-    .replace(/-?\d+[.]\d+/g, " ") // decimal coordinates
+    .replace(/\b[a-z]{2}[\s-]?\d{2}[\s-]?\d{2}[\s-]?\d{2}(?:[\s-]?[a-d])?\b/g, " ") // national insurance numbers
     .replace(/\bt[ql]\s?\d{2,5}\s?\d{2,5}\b/g, " ") // Ordnance Survey grid references
-    .replace(/\b[a-z]{1,2}\d[a-z\d]?\s?\d[a-z]{2}\b/g, " ") // postcodes
-    .replace(/\d[\d\s-]{5,}\d/g, " ") // phone numbers and other long runs
+    .replace(/\+?\(?\d(?:[\s().\/-]*\d){6,}\)?/g, " ") // phone numbers and other long runs
+    .replace(/-?\d+[.]\d+/g, " ") // decimal coordinates
+    .replace(/\b[a-z]{1,2}\d[a-z\d]?\s?\d[a-z]{2}\b/g, " ") // UK postcodes
+    .replace(/\b(?:e|ig|en|cm|rm)\d{1,2}\b/g, " ") // the forest's postcode districts on their own
+    .replace(/\b[a-z]\d[a-z]\s?\d[a-z]\d\b/g, " ") // Canadian postal codes
+    .replace(/\b\d{4}\s?[a-z]{2}\b/g, " ") // Dutch postal codes
     .replace(/\s+/g, " ")
     .replace(/^[\s,;]+|[\s,;]+$/g, "")
     .slice(0, TRACKER_QUERY_MAX)
     .trim();
+  const digits = (text.match(/\d/g) || []).length;
+  const letters = (text.match(/\p{L}/gu) || []).length;
+  // A road number (A104, M11) is mostly digits but says nothing about anyone.
+  return /^[abm]\d{1,4}$/.test(text) || (letters && digits <= letters) ? text : "";
 }
 
 let _trackerSearchPending = null;

@@ -544,3 +544,27 @@ test("search and feature summaries count picks, misses and people", () => {
   const [walk] = insights.summariseWalks([ev("walk_open", "a", { walkId: "w1" }), ev("walk_open", "b", { walkId: "w1" })]);
   assert.deepEqual([walk.opened, walk.started, walk.completed, walk.completionRate], [2, 0, 0, null]);
 });
+
+const scrubQuery = require("../js/tracker.js").trackerScrubQuery;
+
+test("phone numbers are taken out of a search, however they are written", () => {
+  for (const number of ["07700 900123", "07700900123", "020 7946 0958", "(020) 7946-0958", "+44 (0)20 7946 0958", "+1 (212) 555-0199", "020.7946.0958", "555-0199"]) {
+    assert.equal(scrubQuery(`oak ${number}`), "oak", number);
+  }
+});
+
+test("insurance numbers, postal codes, and anything with an @ or looking like a web address are taken out of a search", () => {
+  for (const private_ of ["QQ 12 34 56 C", "qq123456c", "IG10 4AE", "ig104ae", "IG10", "K1A 0B1", "1234 AB", "bob@home", "@bobsmith", "bob@example.com", "https://example.com/a?b=1", "www.example.org", "example.co.uk/me"]) {
+    assert.equal(scrubQuery(`oak ${private_} pub`), "oak pub", private_);
+  }
+});
+
+test("a search that is only or mostly digits is never kept", () => {
+  for (const query of ["1234", "123456", "#1234", "ef 1234", "12 34 a", "51"]) assert.equal(scrubQuery(query), "", query);
+});
+
+test("an ordinary search is kept, and stays capped at 80 characters", () => {
+  assert.equal(scrubQuery("Oak near Chingford"), "oak near chingford");
+  for (const query of ["st. mary's church", "a104", "m11", "high beach", "tree 12"]) assert.equal(scrubQuery(query), query);
+  assert.equal(scrubQuery("oak ".repeat(60)).length <= 80, true);
+});
