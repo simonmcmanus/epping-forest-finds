@@ -1322,3 +1322,18 @@ test("a search that finds nothing, and one where a result is picked, are recorde
   await expect.poll(async () => (await events()).map((e) => [e.type, e.query])).toEqual([["search", "zzqqxx"], ["search", "oak"], ["search_pick", "oak"]]);
   expect((await events()).flatMap(Object.keys).filter((key) => /lat|lng|lon/i.test(key))).toEqual([]);
 });
+
+test("a \"nearest\" link that opens the first result by itself records no pick", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation(FOREST_LOCATION);
+  await page.route(/\/api\/track/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+  await page.addInitScript(() => localStorage.setItem("ff-track-v1", "1"));
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await gotoAndWaitForMap(page);
+  await page.waitForFunction(() => !treesOrPlacesLoading() && !pathsOrRoadsLoading());
+  await page.evaluate(() => handleOpenPath("/nearby/search?q=oak&nearest=1"));
+  await page.waitForFunction(() => Boolean(state.selected));
+  const types = await page.evaluate(() => JSON.parse(localStorage.getItem("ff-track-queue") || "[]").map((e) => e.type));
+  expect(types).not.toContain("search_pick");
+});

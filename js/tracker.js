@@ -302,7 +302,7 @@ function trackWalkOpen(walkId, source) {
 
 // Every feature and value that may be recorded; anything else is stored as "other".
 const TRACKER_FEATURES = {
-  view: ["Map", "Nearby", "Places", "Walks", "Community"],
+  view: ["Nearby", "Places", "Walks", "Community"],
   "3d": ["on", "off"],
   "offline-save": ["start"],
   report: ["feedback", "location-issue", "missing-from-nearby", "tree-check", "place-check"],
@@ -323,6 +323,40 @@ function trackerFeatureFields(feature, value) {
 
 function trackFeature(feature, value) {
   trackerSendEvent({ type: "feature", ts: new Date().toISOString(), ...trackerFeatureFields(feature, value) });
+}
+
+// --- Views ---
+//
+// The views counted in the first-party usage data are read from the address, so that a button, a link, Back and the launch
+// all count alike. A town is part of Places. Anything else (a selection, a walk, Search, Settings) is not a view and leaves
+// the last one standing.
+
+function trackerViewFor(pathname, hash) {
+  if (hash && !hash.startsWith("#near=")) return null;
+  const path = pathname.replace(/\/+$/, "");
+  if (path === "/walks") return "Walks";
+  if (path === "/community") return "Community";
+  if (path === "/places" || path.startsWith("/places/")) return "Places";
+  if (path === "/nearby/search" || path === "/nearby/filter") return null;
+  return path === "/nearby" || path.startsWith("/nearby/") || path === "/app" || path === "/app.html" ? "Nearby" : null;
+}
+
+let _trackerView = null;
+let _trackerViewDue = false;
+
+// Called wherever the address changes. Read on the next turn: one move can write more than one address on its way.
+function trackViewSoon() {
+  if (_trackerViewDue || typeof window === "undefined") return;
+  _trackerViewDue = true;
+  setTimeout(() => {
+    _trackerViewDue = false;
+    // The launch is recorded when boot ends (routerBootFinished), and nothing is remembered without consent.
+    if ((typeof routerBooting !== "undefined" && routerBooting) || !hasTrackingConsent()) return;
+    const view = trackerViewFor(window.location.pathname, window.location.hash);
+    if (!view || view === _trackerView) return;
+    _trackerView = view;
+    trackFeature("view", view);
+  }, 0);
 }
 
 // --- Nav target (resolved from state.selected at event time) ---
@@ -678,15 +712,8 @@ function trackGaEvent(name, params) {
   }
 }
 
-// The screens counted as the app's views in the first-party usage data. A town is part of Places.
-const TRACKER_VIEWS = { Map: "Map", Nearby: "Nearby", Places: "Places", Town: "Places", Walks: "Walks", Community: "Community" };
-let _trackerView = null;
-
 function trackGaScreenView(screenName) {
   trackGaEvent("screen_view", { screen_name: screenName });
-  const view = TRACKER_VIEWS[screenName] || null;
-  if (view && view !== _trackerView) trackFeature("view", view);
-  _trackerView = view;
 }
 
 function trackGaItemSelected(itemType, item, source) {
