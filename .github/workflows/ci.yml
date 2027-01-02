@@ -49,6 +49,7 @@ jobs:
       contents: read
     outputs:
       code: ${{ steps.scope.outputs.code }}
+      functional_specs: ${{ steps.scope.outputs.functional_specs }}
     steps:
       # Only file names are compared, so no history and no file contents are fetched up front. A
       # full-history checkout took up to two and a half minutes, with every other job waiting.
@@ -63,6 +64,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
+          FUNCTIONAL_FIXTURE_SCOPE: ${{ vars.FUNCTIONAL_FIXTURE_SCOPE }}
         run: |
           code=true
           base=
@@ -79,6 +81,15 @@ jobs:
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "Code changes: $code"
+          # Optional, deliberately limited functional test-only PR pilot. Any failure
+          # resolving scope is the full original suite, never silently a smaller scope.
+          if [ "$code" = true ] && [ "$EVENT" = pull_request ] && [ "${FUNCTIONAL_FIXTURE_SCOPE:-}" = true ]; then
+            specs=$(node .github/scripts/functional-test-scope.cjs) || specs=
+            if [ -n "$specs" ]; then
+              echo "functional_specs=$specs" >> "$GITHUB_OUTPUT"
+              echo "Functional scope (visuals, unit tests unchanged): $specs"
+            fi
+          fi
 
   preflight:
     # A short smoke run before the expensive PR fan-out. Drafts/closed/docs-only PRs and
@@ -215,6 +226,7 @@ jobs:
         shell: bash
         env:
           RUN: ${{ matrix.run }}
+          FUNCTIONAL_SPECS: ${{ needs.scope.outputs.functional_specs }}
         run: |
           # Split by recorded duration, not test count: Playwright's --shard gives every shard the
           # same number of tests in file order, which left the slow spec files together in one
@@ -224,7 +236,7 @@ jobs:
           read -r project _ shard _ total <<< "${RUN/,/}"
           npx playwright test --list --reporter=json --project="$project" \
             --grep-invert "snapshot:" > "$RUNNER_TEMP/e2e-list.json"
-          tests=$(node scripts/e2e-shard-plan.js "$RUNNER_TEMP/e2e-list.json" "$project" "$shard" "$total")
+          tests=$(node scripts/e2e-shard-plan.js "$RUNNER_TEMP/e2e-list.json" "$project" "$shard" "$total" "$FUNCTIONAL_SPECS")
           # Once per project: warn when the whole suite has outgrown its time budget.
           [ "$shard" != 1 ] || node scripts/e2e-time-budget.js "$RUNNER_TEMP/e2e-list.json" "$project"
           if [ -z "$tests" ]; then

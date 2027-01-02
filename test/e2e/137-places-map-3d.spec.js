@@ -5557,7 +5557,8 @@ for (const theme of ["light", "dark"]) {
       // On a phone the sheet rests at its peek: its list is reached by the keyboard as well as by a finger.
       await stop.evaluate((button) => button.click());
       await expect(panel.locator(".transit-title")).toHaveText("Colebrook Lane");
-      await expect(panel.locator(".departure-go")).toHaveText(/20\s*Debden\s*10:03 · 3 min/);
+      const departure = panel.locator(".departure-go");
+      await expect(departure).toHaveText(/20\s*Debden\s*10:03 · 3 min/);
       await expect.poll(() => page.evaluate(() => placesMap3d.map.state.dist)).toBeLessThan(before);
       expect(await page.evaluate(() => placesMap3d.map.state.picked)).toBe("20:LX1");
       await page.waitForFunction(() => { const { detailed, moving } = placesMap3d.map.state; return detailed && !moving; });
@@ -5567,6 +5568,17 @@ for (const theme of ["light", "dark"]) {
       await page.evaluate(() => placesMap3d.map.choose(null));
       await expect.poll(frames).toBeGreaterThan(before1);
       await waitForUiToSettle(page);
+      // The stop's title alone is the peek state, not the advertised departure screen.
+      // Use the reader's fold control and ensure the actual departure row is fully visible.
+      if (isMobile && await page.locator("#inspectorFold").getAttribute("aria-expanded") === "false") {
+        await page.locator("#inspectorFold").click();
+      }
+      await page.waitForFunction(() => !placesMap3d.map.state.moving);
+      await waitForUiToSettle(page);
+      await expect(departure).toBeInViewport({ ratio: 1 });
+      await panel.locator(".transit-title").focus();
+      await page.keyboard.press("Shift");
+      await expect(panel.locator(".transit-title")).toBeFocused();
       // The last frame is held: the buses are followed by the time of day, so a frame is drawn again now and then for as long as they show.
       await page.evaluate(() => { const [ask, held] = [window.requestAnimationFrame, []]; window.requestAnimationFrame = (run) => held.push(run); window.__go = () => { window.requestAnimationFrame = ask; held.forEach((run) => ask.call(window, run)); }; });
       // The ring round the heading, which has the focus, is clear of the button beside it.

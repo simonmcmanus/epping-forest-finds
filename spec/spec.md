@@ -720,8 +720,9 @@ The field's outline (a 2px border on the field wrapper, `--border-accent`) keeps
   on-screen keyboard on a phone. <kbd>↓</kbd> from the field moves focus into the list instead,
   for stepping to a result other than the first — see "Keyboard navigation" above, which this
   shares with the Nearby list.
-- **Keyboard: <kbd>Escape</kbd> in the field clears the query** and leaves Search open. Over `/places/`, where Search
-  opens at the map's own address, the address stays as it was: Escape never leaves the map from under another screen.
+- **Keyboard: <kbd>Escape</kbd> in the field clears the query** and leaves Search open. Search opened from
+  `/places/` has its own `/nearby/search` entry. Clearing the field removes its live `?q=` by replacing that entry;
+  repeated Escape leaves the empty Search entry unchanged. Back still returns to the originating Places map.
 - **Two tabs, "Places and trees" and "Walks".** Walks match by title and have their own tab, so that their cards do not push
   the places and trees down; "Walks" shows how many match beside its name. Search starts on "Places and trees". Back to Search (from
   a walk opened from the Walks tab, say) returns to the tab that was showing; opening Search afresh starts on the first again.

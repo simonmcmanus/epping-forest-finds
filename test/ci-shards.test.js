@@ -53,7 +53,7 @@ function scopeScript() {
 }
 
 // Runs the step in a checkout as shallow as CI's: two commits, fetched from a real remote.
-function scope(t, event, {changes, before}) {
+function scope(t, event, {changes, before, pilot = 'true'}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-scope-'));
   t.after(() => fs.rmSync(tmp, {recursive: true, force: true}));
   const env = {...process.env, HOME: tmp, XDG_CONFIG_HOME: tmp, GIT_CONFIG_NOSYSTEM: '1'};
@@ -70,6 +70,12 @@ function scope(t, event, {changes, before}) {
   git(seed, 'config', 'uploadpack.allowAnySHA1InWant', 'true');
   git(seed, 'config', 'uploadpack.allowFilter', 'true');
   commit('js/app.js');
+  // Base contains the actual scope helper and the existing stand-alone spec files.
+  fs.mkdirSync(path.join(seed,'.github/scripts'), {recursive:true});
+  fs.copyFileSync(path.join(__dirname,'../.github/scripts/functional-test-scope.cjs'),path.join(seed,'.github/scripts/functional-test-scope.cjs'));
+  git(seed,'add','-A');
+  git(seed,'-c','user.name=Test','-c','user.email=test@example.com','commit','-qm','scope helper');
+  for(const file of ['test/e2e/148-places-panel-entrance.spec.js','test/e2e/108-visit-log.spec.js','test/e2e/83-section-tabs.spec.js']) commit(file);
   const base = git(seed, 'rev-parse', 'HEAD');
   if (event === 'pull_request') {
     git(seed, 'checkout', '-qb', 'pr');
@@ -85,7 +91,7 @@ function scope(t, event, {changes, before}) {
   git(tmp, 'clone', '-q', '--depth=2', `file://${seed}`, work);
   const output = path.join(tmp, 'output');
   const run = spawnSync('bash', ['-e', '-c', scopeScript()], {
-    cwd: work, encoding: 'utf8', env: {...env, EVENT: event, BEFORE: before ?? base, GITHUB_OUTPUT: output},
+    cwd: work, encoding: 'utf8', env: {...env, EVENT: event, BEFORE: before ?? base, FUNCTIONAL_FIXTURE_SCOPE: pilot, GITHUB_OUTPUT: output},
   });
   assert.equal(run.status, 0, run.stdout + run.stderr);
   return fs.readFileSync(output, 'utf8').trim();
@@ -108,4 +114,14 @@ test('a main push is judged on every commit in it, not only the last one', t => 
 test('a run whose starting point is unknown runs the tests', t => {
   assert.equal(scope(t, 'push', {changes: ['docs/a.md'], before: '0'.repeat(40)}), 'code=true');
   assert.equal(scope(t, 'workflow_dispatch', {changes: ['docs/a.md'], before: ''}), 'code=true');
+});
+
+test('only modified known fixture specs narrow functional scope, keeping all original check names',t=>{
+  assert.equal(scope(t,'pull_request',{changes:['test/e2e/148-places-panel-entrance.spec.js'],pilot:''}),'code=true');
+  assert.equal(scope(t,'pull_request',{changes:['test/e2e/148-places-panel-entrance.spec.js']}),'code=true\nfunctional_specs=test/e2e/148-places-panel-entrance.spec.js');
+  assert.equal(scope(t,'pull_request',{changes:['test/e2e/108-visit-log.spec.js','test/e2e/83-section-tabs.spec.js']}),'code=true\nfunctional_specs=test/e2e/108-visit-log.spec.js test/e2e/83-section-tabs.spec.js');
+  assert.equal(scope(t,'pull_request',{changes:['test/e2e/148-places-panel-entrance.spec.js','test/e2e/helpers.js']}),'code=true');
+  assert.equal(scope(t,'pull_request',{changes:['test/e2e/148-places-panel-entrance.spec.js','js/app.js']}),'code=true');
+  assert.equal(scope(t,'pull_request',{changes:['test/e2e/99-other.spec.js']}),'code=true');
+  assert.equal(scope(t,'push',{changes:['test/e2e/148-places-panel-entrance.spec.js']}),'code=true');
 });
