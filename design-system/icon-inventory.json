@@ -2006,7 +2006,8 @@
       "height": 256,
       "usedIn": [
         "js/inspector.js",
-        "js/map-search.js"
+        "js/map-search.js",
+        "js/renderer.js"
       ]
     },
     {
@@ -2038,7 +2039,8 @@
       "usedIn": [
         "js/inspector.js",
         "js/map-search.js",
-        "js/places-map-3d.js"
+        "js/places-map-3d.js",
+        "js/renderer.js"
       ]
     },
     {

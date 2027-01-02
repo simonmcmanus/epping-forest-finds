@@ -1000,27 +1000,24 @@ function stopOfflineSavePolling() {
   offlineSavePollTimer = null;
 }
 
-// The first time everything is saved on this device: one calm, non-blocking line in the update banner's card
-// (a polite status, no action needed beyond closing it). Never again after that, in any later session.
+// The first time everything is saved on this device: a small tick in a corner (a polite status) that fades out by
+// itself, never takes focus or a tap, and is never shown again, in this or any later session.
+const OFFLINE_SAVED_TICK_MS = 2500;
+
 function showOfflineSavedToastOnce() {
   if (Native.isNative || document.getElementById("offlineSavedBanner")) return;
   try {
     if (localStorage.getItem(OFFLINE_SAVED_TOAST_KEY)) return;
     localStorage.setItem(OFFLINE_SAVED_TOAST_KEY, "1");
   } catch { return; }
-  const banner = offlineSavedBannerEl();
-  document.body.appendChild(banner);
-  // Never takes focus and never blocks: it fades out by itself, and the X closes it sooner.
-  let autoCloseTimer = null;
-  const close = () => {
-    clearTimeout(autoCloseTimer);
-    banner.classList.remove("is-visible");
-    banner.classList.add("is-exiting");
-    setTimeout(() => banner.remove(), 260);
-  };
-  banner.querySelector("button").addEventListener("click", close);
-  autoCloseTimer = setTimeout(close, 8000);
-  requestAnimationFrame(() => banner.classList.add("is-visible"));
+  const tick = offlineSavedBannerEl();
+  document.body.appendChild(tick);
+  requestAnimationFrame(() => tick.classList.add("is-visible"));
+  setTimeout(() => {
+    tick.classList.replace("is-visible", "is-exiting");
+    // Removed once the --motion-slow fade has finished.
+    setTimeout(() => tick.remove(), 300);
+  }, OFFLINE_SAVED_TICK_MS);
 }
 
 // Browsers only look for a new sw.js on navigation (and at most daily), which an installed app that

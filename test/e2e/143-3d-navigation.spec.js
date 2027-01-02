@@ -296,8 +296,8 @@ test("the Saved for offline notice leaves accessible map controls tappable", asy
     });
   });
   expect(overlaps).toEqual([]);
-  await banner.locator("button").click();
-  await expect(banner).toBeHidden();
+  // It goes by itself.
+  await expect(banner).toHaveCount(0);
 });
 
 test.describe("Location tap directions", () => {

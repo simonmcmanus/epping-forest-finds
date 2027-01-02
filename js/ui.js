@@ -82,15 +82,13 @@ function signWelcomeBannerEl(startName) {
   });
 }
 
-// The "Saved for offline" banner (showOfflineSavedToastOnce in js/nav.js shows it once).
+// The "Saved for offline" tick (showOfflineSavedToastOnce in js/nav.js shows it once): a check mark in a small disc,
+// with the words for screen readers only. Nothing to press.
 function offlineSavedBannerEl() {
-  const banner = uiBannerCard({
-    id: "offlineSavedBanner", title: "Saved for offline", detail: "The map now works without signal.",
-    iconPaths: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
-    buttonHtml: UI_BANNER_CLOSE_HTML,
-  });
-  banner.setAttribute("aria-live", "polite");
-  return banner;
+  const tick = uiEl("div", "corner-tick update-banner-icon", { id: "offlineSavedBanner", role: "status", "aria-live": "polite" });
+  tick.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>'
+    + '<span class="sr-only">Saved for offline</span>';
+  return tick;
 }
 
 // --- Modal card (.onboarding-overlay + .onboarding-card) ------------------------------------------------------------

@@ -3941,39 +3941,41 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   }
 }
 
-/* The temporary "Saved for offline" notice never occupies a floating map control's
-   touch target. Only its own dismiss action consumes taps. */
-#offlineSavedBanner {
+/* The corner tick (the one-time "Saved for offline"): a small disc that fades in and out in a corner, clear of the
+   map controls. It is only a sign, so taps go straight through it. */
+.corner-tick {
+  position: fixed;
+  z-index: 60;
+  left: 14px;
+  top: calc(14px + var(--safe-top));
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
   pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--motion-slow) var(--ease-out);
 }
-#offlineSavedBanner button {
-  pointer-events: auto;
+
+.corner-tick.is-visible,
+.corner-tick.is-exiting {
+  visibility: visible;
 }
+
+.corner-tick.is-visible {
+  opacity: 1;
+}
+
 @media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
 (max-width: 760px) {
-  #offlineSavedBanner {
-    left: 14px;
-    right: calc(14px + var(--tap-target) + var(--space-2));
+  .corner-tick {
     top: calc(14px + var(--safe-top) + var(--tap-target) + var(--space-2));
-    bottom: auto;
-    width: auto;
-    --update-banner-rest-transform: none;
-    --update-banner-hidden-transform: translateY(-10px);
-  }
-}
-@media (min-width: 761px) and (min-height: 501px), (min-width: 761px) and (pointer: fine) {
-  #offlineSavedBanner {
-    top: calc(14px + var(--safe-top));
-    bottom: auto;
-    left: 14px;
-    right: auto;
-    --update-banner-rest-transform: none;
-    --update-banner-hidden-transform: translateY(-10px);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .update-banner {
+  .update-banner,
+  .corner-tick {
     transition: none;
   }
 }
