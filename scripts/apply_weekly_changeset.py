@@ -333,6 +333,15 @@ def apply_changeset(master, changeset, segments, ref_lat_rad, live_record_ids=No
                           f"{MAX_DISTANCE_FROM_BOUNDARY_METRES:.0f}m cutoff, needs a human look before adding",
             })
             continue
+        # A name-based id is not unique: a second place with the same name
+        # (another branch, another town) would share the id of the first, and
+        # then redirects, corrections and pictures keyed by id point at both.
+        taken = set(live_ids) | {f.get("id") for f in features}
+        if feature["id"] in taken:
+            base, n = feature["id"], 2
+            while f"{base}-{n}" in taken:
+                n += 1
+            feature["id"] = feature["properties"]["id"] = f"{base}-{n}"
         features.append(feature)
         log["added"].append({"id": feature["id"], "name": feature["properties"]["name"], "category": feature["properties"]["category"]})
 

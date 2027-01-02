@@ -5218,22 +5218,6 @@
       "id": "manual/dooley-y-grill-and-bar"
     },
     {
-      "slug": "dooley-y-grill-and-bar",
-      "key": "restaurants",
-      "groupKey": "food",
-      "name": "Dooley'y Grill and Bar",
-      "address": "Dooley's Grill and Bar, 179-181 High Road, Loughton, Essex, IG10 4LF",
-      "phone": null,
-      "website": null,
-      "lat": 51.6452784,
-      "lon": 0.0531895,
-      "distanceToForestBoundaryMetres": 20.6,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/dooley-y-grill-and-bar"
-    },
-    {
       "slug": "double-bubble",
       "key": "cafes",
       "groupKey": "food",
@@ -6210,22 +6194,6 @@
       "key": "pubs",
       "groupKey": "food",
       "name": "Fishers Green Sailing Club",
-      "address": "Holyfield Road, Waltham Abbey, Essex, EN9 2EG",
-      "phone": null,
-      "website": null,
-      "lat": 51.7062026,
-      "lon": -0.0032677,
-      "distanceToForestBoundaryMetres": 0.4,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/fishers-green-sailing-club"
-    },
-    {
-      "slug": "fishers-green-sailing-club-2",
-      "key": "pubs",
-      "groupKey": "food",
-      "name": "Fishers Green Sailing Club",
       "address": "Stubbins Hall Lane, Waltham Abbey, Essex, EN9 2EG",
       "phone": null,
       "website": "https://www.fishersgreensc.org.uk/",
@@ -6236,6 +6204,22 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/fishers-green-sailing-club"
+    },
+    {
+      "slug": "fishers-green-sailing-club-2",
+      "key": "pubs",
+      "groupKey": "food",
+      "name": "Fishers Green Sailing Club",
+      "address": "Holyfield Road, Waltham Abbey, Essex, EN9 2EG",
+      "phone": null,
+      "website": null,
+      "lat": 51.7062026,
+      "lon": -0.0032677,
+      "distanceToForestBoundaryMetres": 0.4,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/fishers-green-sailing-club-2"
     },
     {
       "slug": "fishfellas",
@@ -8515,22 +8499,6 @@
       "summary": null,
       "verifiedAt": "2027-01-02",
       "id": "way/1071350971"
-    },
-    {
-      "slug": "homies-on-donkies",
-      "key": "restaurants",
-      "groupKey": "food",
-      "name": "Homies on Donkies",
-      "address": "686 High Road Leytonstone London E11 3AA",
-      "phone": null,
-      "website": "https://www.homiesondonkeys.com/",
-      "lat": 51.5690207,
-      "lon": 0.0120316,
-      "distanceToForestBoundaryMetres": 321.5,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/homies-on-donkies"
     },
     {
       "slug": "honey-heaven",
@@ -19264,22 +19232,6 @@
       "id": "manual/the-coriander"
     },
     {
-      "slug": "the-coriander-epping",
-      "key": "restaurants",
-      "groupKey": "food",
-      "name": "The coriander Epping",
-      "address": "The Coriander Epping, 199 High Street, Epping, Essex, CM16 4BL",
-      "phone": null,
-      "website": null,
-      "lat": 51.699348,
-      "lon": 0.111308,
-      "distanceToForestBoundaryMetres": 290.4,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/the-coriander-epping"
-    },
-    {
       "slug": "the-coriander-ig9",
       "key": "restaurants",
       "groupKey": "food",
@@ -22080,7 +22032,7 @@
       "id": "manual/village-deli-2"
     },
     {
-      "slug": "village-indiya",
+      "slug": "village-indiya-2",
       "key": "restaurants",
       "groupKey": "food",
       "name": "Village Indiya",
@@ -22093,7 +22045,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/village-indiya"
+      "id": "manual/village-indiya-2"
     },
     {
       "slug": "village-indiya-e18",
