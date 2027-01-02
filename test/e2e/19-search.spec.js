@@ -333,7 +333,9 @@ test.describe("Searching the map", () => {
     const input = page.locator("#mapSearchInput");
     await input.fill("oak");
     await expect(page.locator("#mapSearchResults .nearest-item").first()).toBeVisible();
-    const address = page.url();
+    // The query now lives in the address (?q=), so clearing it drops the query string
+    // but keeps the same search path.
+    const address = page.url().split("?")[0];
 
     for (const press of ["first", "second"]) {
       await input.press("Escape");
