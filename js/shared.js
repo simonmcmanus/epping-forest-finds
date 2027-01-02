@@ -126,7 +126,7 @@ function nearestTileHtml({ tag = "button", href = "", attrs = "", classes = "", 
 
 // A physical aluminium tree tag, shared by Find, tree facts and the metadata of live and static rows.
 // Keep the real register value as text (including leading zeroes); only actual numeric tags get the
-// metal plate. The Find example is decorative and may show the photographed plate’s lower stamp.
+// metal plate. The Find example is decorative; every plate shows only its number.
 function treeTagPlateHtml(tag, { variant = "detail", escape = escapeHtml } = {}) {
   const value = String(tag ?? "");
   const compact = variant === "compact";
@@ -135,7 +135,7 @@ function treeTagPlateHtml(tag, { variant = "detail", escape = escapeHtml } = {})
   }
   const example = variant === "example";
   const mode = example ? "example" : compact ? "compact" : "detail";
-  return `<span class="physical-tree-tag physical-tree-tag--${mode}"${value.length > 6 ? ' data-long-tag="true"' : ""}${example ? ' aria-hidden="true"' : ""}>${compact ? '<span class="sr-only">Tag </span>' : ""}<span class="physical-tree-tag-number">${escape(value)}</span>${example ? '<span class="physical-tree-tag-stamp">T.S.S.</span>' : ""}</span>`;
+  return `<span class="physical-tree-tag physical-tree-tag--${mode}"${value.length > 6 ? ' data-long-tag="true"' : ""}${example ? ' aria-hidden="true"' : ""}>${compact ? '<span class="sr-only">Tag </span>' : ""}<span class="physical-tree-tag-number">${escape(value)}</span></span>`;
 }
 
 const DETAIL_FIELD_ICON_NAMES = {

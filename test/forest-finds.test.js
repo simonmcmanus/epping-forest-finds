@@ -9845,7 +9845,8 @@ test("physical tree tag plates retain exact register digits and never make up a 
   assertElementText(compact, ".physical-tree-tag-number", "123456789012");
   const example = app.treeTagPlateHtml("27400", { variant: "example" });
   assertHasElement(example, ".physical-tree-tag--example[aria-hidden]");
-  assert.match(example, /T\.S\.S\./);
+  assertElementText(example, ".physical-tree-tag-number", "27400");
+  assertLacksElement(example, ".physical-tree-tag-stamp");
   for (const value of ["No Tag", "0", "<script>x</script>"]) {
     const html = app.treeTagPlateHtml(value);
     assertLacksElement(html, ".physical-tree-tag");

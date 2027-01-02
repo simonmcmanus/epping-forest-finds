@@ -1324,11 +1324,14 @@ test.describe("Find tag-first entry", () => {
     await expect(input).toBeVisible();
     await expect(tag).toHaveAttribute("inputmode","numeric");
     const example = page.locator("#mapTagLookup .physical-tree-tag--example");
-    await expect(example).toHaveText("27400T.S.S.");
+    await expect(example).toHaveText("27400");
     expect(await example.evaluate(el=>getComputedStyle(el).backgroundImage)).toContain("/data/icons/detail/tree-tag-plate.svg");
     const nav = page.locator("#searchToggle svg");
     await expect(nav.locator('path[d="m16.7 16.9 5.1 5.1"]')).toHaveCount(0);
     await expect(nav.locator('circle')).toHaveCount(2);
+    await expect(nav).toHaveAttribute("stroke","currentColor");
+    await expect(nav.locator("linearGradient")).toHaveCount(0);
+    await expect(nav.locator(".nav-fill")).toHaveCount(1);
     for (const control of [tag,button]) {
       expect((await control.boundingBox()).height).toBeGreaterThanOrEqual(44);
     }

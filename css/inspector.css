@@ -6489,7 +6489,7 @@ img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height:
   min-width: 0;
 }
 /* Shared physical tag: one small SVG plate, real digits as accessible HTML text. The plate remains
-   aluminium-grey in both themes; the dark stamped digits have their own light debossed edge. */
+   matte aluminium-grey in both themes; the dark stamped digits have a subtle debossed edge. */
 .physical-tree-tag {
   display: inline-grid;
   position: relative;
@@ -6511,7 +6511,7 @@ img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height:
   font-size: 15px;
   letter-spacing: -0.035em;
   line-height: 1;
-  text-shadow: 0.5px 0.65px 0 #f7faf0;
+  text-shadow: 0.4px 0.5px 0 #d5dace;
 }
 .physical-tree-tag[data-long-tag] { width: 136px; }
 .physical-tree-tag[data-long-tag] .physical-tree-tag-number { font-size: 11px; letter-spacing: -0.055em; }
@@ -6521,7 +6521,6 @@ img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height:
 .physical-tree-tag--compact[data-long-tag] .physical-tree-tag-number { font-size: 8.5px; }
 .physical-tree-tag--example { display: flex; align-items: center; justify-content: center; flex-direction: column; width: 69px; height: 46px; flex-basis: 69px; transform: rotate(-5deg); }
 .physical-tree-tag--example .physical-tree-tag-number { font-size: 11px; }
-.physical-tree-tag-stamp { font-size: 7px; color: #53665e; line-height: 1.2; letter-spacing: .08em; text-shadow: .4px .5px #f7faf0; }
 .search-tag-heading > div { min-width: 0; }
 .search-tag-heading label, .search-other-label {
   display: block;
@@ -6585,8 +6584,7 @@ img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height:
   }
   .search-tag-card { padding: var(--space-2); }
   .physical-tree-tag--example { width: 56px; height: 38px; flex-basis: 56px; }
-  .physical-tree-tag--example .physical-tree-tag-number { font-size: 9px; }
-  .physical-tree-tag-stamp { font-size: 6px; }
+  .physical-tree-tag--example .physical-tree-tag-number { font-size: 10px; }
   .search-screen { gap: var(--space-2); }
   .search-tag-heading label, .search-other-label { font-size: 1rem; }
 }
