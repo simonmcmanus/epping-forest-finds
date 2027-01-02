@@ -1308,8 +1308,16 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   const herdSaid = put("span");
   $(".visually-hidden", cowCard).append(herdSaid);
   let result = null;
-  /* The nearest herd is one that only this page has, by the tagged tree. Its cows have no collar to be called by (`made-0`, places-map/src/story/story.js), so they go by their place in it */
-  const madeUp = ({ serial }) => { const n = /^made-(\d+)$/.exec(serial)?.[1]; return n && `Cow ${Number(n) + 1}`; };
+  /* The nearest herd is one that only this page has, by the tagged tree. Its cows have no collar to be called by (`made-0`, places-map/src/story/story.js), so they are named as the app names
+     a cow with none: by where she stands. No two of the cows that are listed have one name, so one that would is given the next in the app's list */
+  const madeUp = ({ serial }) => /^made-\d+$/.test(serial);
+  function madeName({ at }, taken) {
+    let i = HERD_NAMES.indexOf(herdName(undefined, at[1], at[0]));
+    while (taken.has(HERD_NAMES[i % HERD_NAMES.length])) i += 1;
+    const name = HERD_NAMES[i % HERD_NAMES.length];
+    taken.add(name);
+    return name;
+  }
   function finds() {
     const herds = api?.herds?.() || [];
     if (result && result.cows === cows && result.herds.length === herds.length && herds.every((herd, i) => herd === result.herds[i])) return result;
@@ -1324,11 +1332,12 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     const near = ({ metres }) => (Number.isFinite(metres) ? metres : Infinity);
     const rest = real.length ? real : herds.length ? others : [{}];
     rest.sort((a, b) => (near(a) === near(b) ? 0 : near(a) - near(b)));
+    const taken = new Set(real.map((cow) => called.get(cow.serial)));
     /* the last row that there is room for is the nearest that is really there */
     const rows = [...made.slice(0, ROWS.length - Math.min(1, rest.length)), ...rest].slice(0, ROWS.length).map(({ metres, ...cow }) => {
       const far = Number.isFinite(metres);
       const own = madeUp(cow);
-      const name = own || (real.length ? called.get(cow.serial) || "Cow" : herds.length ? "Cow pasture" : "English longhorns");
+      const name = own ? madeName(cow, taken) : (real.length ? called.get(cow.serial) || "Cow" : herds.length ? "Cow pasture" : "English longhorns");
       return { ...cow, far, name, says: far ? onFoot(metres) : real.length && !own ? "Last reported near here" : "Grazing in the forest" };
     });
     /* each of those counts, as in the app, though the card has room for only so many */
