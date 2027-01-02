@@ -713,6 +713,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* on to the next town from the raised one (next.js), made with the names */
   let nextOn = null;
   let nextSeen = '';
+  let nextPan = false;
   let pinsNow = '';
   /* the clear part of the map for them: above the sheet where that is pulled up over the land too */
   function nextClear() {
@@ -721,6 +722,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     if (up2 > 0) a.h = Math.max(0, a.h - up2);
     return a;
   }
+  /* Only the narrow, standalone town view gets edge exploration. Forest, Community and visits/directions retain their bounds. */
+  const phoneTownEdges = () => phone() && !!host.onNext && !!up && !visit && !owns && !dive.on;
+  const nextEdge = () => {
+    const a = nextClear(), m = middle();
+    const x = a.x + a.w / 2, y = a.y + a.h / 2, high = heightOf(up);
+    const home = floor(x, y, rests, [0, 0], m, high);
+    const centre = floor(x, y, view, [0, 0], m, high);
+    return { home, centre, pixels: Math.hypot(centre[0] - home[0], centre[1] - home[1]) * ppuOf(view) };
+  };
   /* from close to the reader is looking at streets, or at the app's pins, sooner: how much nearer than the town's own view that is, and whether they have gone */
   let nextRest = null;
   let nextRestAt = '';
@@ -777,12 +787,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     for (const m of every) if (m.town === up && m.mesh?.visible) built += Math.round(m.H * m.size * 100) + 1;
     /* while a hand or its push has the map they stay where they are on the screen, and are placed again when it is still */
     const steady = grip.busy || gliding;
-    const seen = `${steady},${built},${up.slug},${eye},${w},${h},${night1},${heightOf(up)},${tilted},${host.foot?.()},${!!host.pins?.()},${host.pinKey?.()}`;
+    const edges = phoneTownEdges();
+    if (edges && !steady && !strayed) nextPan = false;
+    const seen = `${steady},${built},${up.slug},${eye},${w},${h},${night1},${heightOf(up)},${tilted},${host.foot?.()},${!!host.pins?.()},${host.pinKey?.()}${edges ? `,edge:${nextPan}` : ''}`;
     if (seen === nextSeen) return;
     nextSeen = seen;
-    /* no room at all under a sheet at its tallest */
-    if (closeTo() || nextClear().h < 44) nextOn.hide();
-    else nextOn.update(up, night1, steady);
+    /* On a phone the town at rest has no hints, nor do zoom and rotation alone reveal them. A revealed edge can stay as the reader zooms. */
+    if (nextClear().h < 44 || (edges ? !nextPan : closeTo())) nextOn.hide();
+    else nextOn.update(up, night1, steady, edges ? nextEdge() : null);
   }
   /* everything there is of these in the scene is drawn once, one pixel wide and never shown, piece by piece */
   /* One shader does for everything of a kind, so each is asked for once. The graphics card can make them by itself meanwhile */
@@ -2352,8 +2364,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const way = told.way.map((q) => xy(...q)).map((q) => [...q, wide && !W.townOf(q)]);
       Object.assign(visit, { from: told.way, here: !!here, way: rounds(here ? way : ending(way)) });
     }
-    const live = told.heading !== null;
-    const yaw = live ? headed(told.heading, visit.yaw) : visit.yaw;
+    const live = told.heading !== null && !visit.northUp;
+    const yaw = visit.northUp ? headed(0, visit.yaw) : live ? headed(told.heading, visit.yaw) : visit.yaw;
     /* a phone that lies still says a little of something else all the time */
     if (Math.abs(yaw - visit.yaw) > 0.0009) visit.yaw = yaw;
     const a = area();
@@ -2389,7 +2401,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     visit.view = over0({ x: at[0] + right * c + back * s, z: at[1] - right * s + back * c, far: now.far }, visit.yaw, p);
     if (visit.free) return;
     /* the first directions, or the compass, have only now come, or have gone */
-    if (dt && (!before || other || live !== (before.heading !== null)) && !flight) visit.held = true;
+    if (dt && (!before || other || live !== (before.heading !== null && !visit.northUp)) && !flight) visit.held = true;
     Object.assign(to, visit.view);
   }
   /* The view goes with the reader, frame by frame. After a finger that held it still, or with directions or a compass that have only now come, in one ease */
@@ -2470,6 +2482,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const [wide, deep] = [Math.hypot(c * w, n * d), Math.hypot(n * w, c * d)];
     up.shore ||= shore([up.poly], up.box);
     let least = LAND_SHARE * smooth(0, 1, over);
+    /* A phone's deliberate edge pan can show beyond the rim, but not leave the town in a thin corner of the clear view.
+       Limit the required share to what the town's own centre can supply at this scale (some towns are long and narrow). */
+    if (phoneTownEdges() && nextPan) {
+      const { x, z } = under0(rests);
+      least = Math.min(Math.max(0.56, least * 0.72), up.shore.share(x, z, wide, deep));
+    }
     /* a place that is open near the edge stays in the middle, and there is as much land in view as that leaves */
     if (visit) {
       if (told && !visit.free) return;
@@ -2481,6 +2499,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* one smooth move to [x, z] on the land of the town `t`, or of the forest (null). False while it is not what shows */
   function goesTo(at, t) {
     if (!live() || (up && (up !== t || staging))) return false;
+    nextPan = false;
     grip.clear();
     if (visit) visit.free = true;
     const [a, m, high] = [area(), middle(), t ? heightOf(t) : ground0()];
@@ -2534,15 +2553,18 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       out.x += ((x - out.x) * spare) / near2;
       out.z += ((z - out.z) * spare) / near2;
     }
-    if (up && over > 0) keepOver(v, out, over);
+    if (up && (over > 0 || (phoneTownEdges() && nextPan))) keepOver(v, out, over);
     out.x += v.x - x;
     out.z += v.z - z;
     const wide = up ? (up.box[2] - up.box[0]) / 2 : half[0];
     const deep = up ? (up.box[3] - up.box[1]) / 2 : half[1];
     /* where the app's own places are seen from is somewhere it may be */
     const own = !up && shot ? shot : rests;
-    out.x = clamp(out.x, Math.min(own.x, rests.x - (1 - q) * (wide + 12)), Math.max(own.x, rests.x + (1 - q) * (wide + 12)));
-    out.z = clamp(out.z, Math.min(own.z, rests.z - (1 - q) * (deep + 22)), Math.max(own.z, rests.z + (1 - q) * (deep + 22)));
+    /* The whole town used to spring straight back on any pan at q=1. Narrow standalone towns can instead reach their own rim,
+       still constrained by shoreline and centre-to-rim distance above; this is never a pan into a different town. */
+    const reach = phoneTownEdges() ? 1 : 1 - q;
+    out.x = clamp(out.x, Math.min(own.x, rests.x - reach * (wide + 12)), Math.max(own.x, rests.x + reach * (wide + 12)));
+    out.z = clamp(out.z, Math.min(own.z, rests.z - reach * (deep + 22)), Math.max(own.z, rests.z + reach * (deep + 22)));
     out.near = nearest0;
     out.far = room;
     return out;
@@ -2697,7 +2719,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function stage(t, at) {
     const hub = t || up;
     /* the next towns' names go at once: they were placed round the town that stood */
-    if (t !== up) nextOn?.clear();
+    if (t !== up) {
+      nextOn?.clear();
+      nextPan = false;
+    }
     up = t;
     visit = null;
     stoodAt = null;
@@ -4466,6 +4491,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const [x, y] = [e.offsetX, e.offsetY];
       if (grip.has(e.pointerId)) {
         if (!grip.move(e.pointerId, x, y)) return;
+        if (phoneTownEdges() && grip.size === 1 && !e.shiftKey && (e.pointerType !== 'mouse' || e.buttons === 1)) nextPan = true;
         press = null;
         if (up || e.pointerType !== 'mouse') one = null;
         cursor('grabbing');
@@ -4589,6 +4615,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     grip.clear();
   };
   function reset() {
+    // The reader may have changed Reduce Motion since the previous frame.
+    // A new move must use that preference, not the cached animation setting.
+    askedAt = -1e9;
+    nextPan = false;
     after = flight = null;
     allUp();
     kit?.label.clear();
@@ -4951,6 +4981,51 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     },
     /* back to the whole of the forest, or of the raised town, from wherever the reader has gone in it. From round a place that has been
        gone down to it is back to that, unless the town was pinched away to its `whole` */
+    // Map controls read this small camera state rather than the diagnostic state getter.
+    get bearing() { return view.yaw * 180 / Math.PI; },
+    get northLocked() { return !!(told && visit?.northUp && !visit.free); },
+    get canFollowHeading() { return !!(told && visit && !visit.free && Number.isFinite(told.heading)); },
+    faceNorth() {
+      if (!live() || !settledIn() || grip.busy) return false;
+      takeOver();
+      if (told && visit && !visit.free) {
+        // Orientation is independent of route follow.
+        visit.northUp = !visit.northUp || told.heading === null;
+        visit.held = true;
+        changed();
+        return true;
+      }
+      grip.clear();
+      const yaw = Math.round(view.yaw / (2 * Math.PI)) * 2 * Math.PI;
+      Object.assign(to, over0(under0(view), yaw, view.pitch), { free: view.free });
+      fly(TURN_IN);
+      changed();
+      return true;
+    },
+    // Keyboard and visible zoom controls use the same centre, distance and bounds as gestures.
+    keyboard(key) {
+      if (!live() || !settledIn() || grip.busy) return false;
+      takeOver();
+      const a = area(), x = a.x + a.w / 2, y = a.y + a.h / 2;
+      if (key === '+' || key === '-') {
+        grip.wheel(x, y, key === '+' ? -120 : 120, false);
+      } else {
+        const dx = key === 'ArrowLeft' ? -64 : key === 'ArrowRight' ? 64 : 0;
+        const dy = key === 'ArrowUp' ? -64 : key === 'ArrowDown' ? 64 : 0;
+        if (!dx && !dy) return false;
+        const v = { ...view };
+        const here = floor(x, y, leaned(v), [0, 0], middle(), high0());
+        const there = floor(x + dx, y + dy, leaned(v), [0, 0], middle(), high0());
+        v.x += there[0] - here[0];
+        v.z += there[1] - here[1];
+        const { x: bx, z: bz } = bounds(v, {});
+        Object.assign(to, v, { x: bx, z: bz });
+        if (visit) visit.free = true;
+        fly(NEARER);
+      }
+      changed();
+      return true;
+    },
     home({ whole = false } = {}) {
       if (!live() || flight) return Promise.resolve(false);
       /* from a town raised among the app's own places it is back to all of them: in it, where it has them all, else on the forest */
@@ -5034,13 +5109,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (!up || !shown || (!had && !choice)) return;
       const was1 = { ...to };
       frame();
-      if (!flight && PARTS.some((k) => Math.abs(to[k] - was1[k]) > 1e-3)) fly(HOME);
+      if (!flight && PARTS.some((k) => Math.abs(to[k] - was1[k]) > 1e-3)) {
+        nextPan = false;
+        fly(HOME);
+      }
     },
     /* nearer to these [lon, lat] of the raised town, until they fill a good part of what no panel covers, or to the thickest of a crowd
        of them, and on until `count` says that three of their groups and pins stand in sight, or `need`. False when it is as near as it goes
        already */
     nearer(places, count, need = 3) {
       if (!(up || (owns && !visit)) || !live() || flight || view.dist < nearest0 * 1.06) return false;
+      nextPan = false;
       const high = up ? heightOf(up) : 0;
       const on = places.map(([lon, lat]) => xy(lon, lat));
       const [a, m] = [area(), middle()];
@@ -5211,6 +5290,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       kit.buses.mark(at, slug);
       return true;
     },
+    // GPS is an actual coordinate, not the currently selected place. A raised town cannot show a reader outside it:
+    // the app keeps the same panel and temporarily uses its flat map in that case.
+    centreOn(lon, lat) {
+      const at = xy(lon, lat);
+      const town = W.townOf(at);
+      if (!town || (up && up !== town)) return false;
+      if (told && visit && !visit.free) return true;
+      return goesTo(at, town);
+    },
     /* the camera goes over to the bus `key`, or, where it is not on the map, to `geo` [lon, lat]; outside the land, to its edge. `slug`: the town that has to
        be what shows, '' for the whole forest */
     toBus(key, geo, slug) {
@@ -5277,6 +5365,25 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     londons,
     flat,
     spread,
+    /* A transient Search screen can return to the same camera, even after this engine was released and remade. */
+    snapshotCamera() {
+      const ground = under0(view, high0());
+      return { x: view.x, z: view.z, dist: view.dist, yaw: view.yaw, pitch: view.pitch, free: view.free,
+        centre: lonLat(ground.x, ground.z), groundScale: ppuAt(Math.max(0.01, ground.far)) * KX * 1000 };
+    },
+    restoreCamera(saved) {
+      if (!shown || dive.on || flight || grip.busy || !saved ||
+          !['x', 'z', 'dist', 'yaw', 'pitch'].every((key) => Number.isFinite(saved[key])) || saved.dist <= 0) return false;
+      grip.clear();
+      const { x, z, yaw, pitch, free } = saved;
+      const target = { x, z, yaw, pitch, free, dist: clamp(saved.dist, nearest0, room) };
+      Object.assign(to, target);
+      Object.assign(view, target);
+      Object.assign(off, middle());
+      changed();
+      stray();
+      return true;
+    },
     /* how the raised town is seen now, whether the camera is on its way or in the reader's hand, and how it is going to be seen */
     get lens() {
       const t = pinned();

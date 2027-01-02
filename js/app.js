@@ -374,8 +374,8 @@ const state = {
   searchQuery: "",
   // A guide key (js/tree-guide.js) when the Search screen is showing one tree species ("Find other beech trees"), else "".
   searchSpecies: "",
-  // The top SEARCH_HIGHLIGHT_LIMIT results for the current query, kept so the renderer can ring
-  // them on the map and the camera can fit all of them (updateSearchHighlight). Reset
+  // The listed results for the current query/tab, kept so the renderer can mark
+  // their real locations and the camera can fit them (updateSearchHighlight). Reset
   // to [] wherever Search stands down (setInspectorSelectionChrome, js/inspector.js).
   searchHighlightResults: [],
   // A real fix more than FAR_FROM_FOREST_METRES from the forest boundary (updateFarFromForest):
@@ -2241,7 +2241,7 @@ function applyBoundsToViewport(bounds, options = {}) {
       { scale: targetScale, tx: targetTx, ty: targetTy },
       options.durationMs || DEFAULT_VIEWPORT_ANIMATION_MS,
       undefined,
-      { cinematic: Boolean(options.cinematic), deliberate: Boolean(options.deliberate), focusPoint: { x: focusRect.x + viewportWidth / 2, y: focusRect.y + viewportHeight / 2 } },
+      { cinematic: Boolean(options.cinematic), deliberate: Boolean(options.deliberate), fixedDuration: Boolean(options.fixedDuration), focusPoint: { x: focusRect.x + viewportWidth / 2, y: focusRect.y + viewportHeight / 2 } },
     );
     return;
   }
@@ -2717,6 +2717,17 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
 
 function bestVisibleCanvasRect({ assumeInspectorOpen = false } = {}) {
   const full = visibleCanvasRect();
+  // Search editing is the one mode where the layout viewport extends behind the keyboard.
+  // Fit only in the actual visible strip above the compact sheet, never behind its keyboard.
+  if (state.searchScreenOpen && els.inspector?.classList.contains("search-keyboard-editing")) {
+    const visual = window.visualViewport;
+    const stageTop = (els.mapStage || els.canvas).getBoundingClientRect().top;
+    const sheet = assumeInspectorOpen ? settledInspectorRect() : inspectorRectAtRest();
+    const dpr = pixelRatio();
+    const top = clamp((visual.offsetTop - stageTop) * dpr, full.y, full.y + full.height);
+    const bottom = clamp((Math.min(sheet.top, visual.offsetTop + visual.height) - stageTop) * dpr, top, full.y + full.height);
+    return { x: full.x, y: top, width: full.width, height: Math.max(1, bottom - top) };
+  }
   const overlapRaw = inspectorCanvasOverlapRect({ assumeInspectorOpen });
   if (!overlapRaw) return full;
   const clampedOverlapX = clamp(overlapRaw.x, full.x, full.x + full.width);
@@ -2832,9 +2843,10 @@ function settledExpandedInspectorRect() {
 }
 
 // A folded sheet with section tabs is as tall as --folded-h (css/map-ui.css), whatever it holds, and gets there over a
-// height transition. One with no tabs is as tall as its title, so only its live box says how tall.
+// height transition. Explore has an explicit title-only height without Walks; other panels with no tabs are
+// as tall as their titles, so only their live boxes say how tall.
 function inspectorFoldedToSetHeight() {
-  return Boolean(els.inspector.classList?.contains("minimized") && els.inspector.querySelector?.(".town-tabs")
+  return Boolean(els.inspector.classList?.contains("minimized") && (els.inspector.classList.contains("places-sheet") || els.inspector.querySelector?.(".town-tabs"))
     // Only while it is still moving: at rest its live box is the settled one.
     && els.inspector.getAnimations?.().length);
 }
@@ -2857,6 +2869,11 @@ function settledInspectorRect({ folded = false } = {}) {
   probe.classList.remove("sheet-shake", "is-dragging");
   // Places' own sheet rests at its peek until its reader opens it: that is where it settles (js/places-map.js).
   if (!folded && !live.classList.contains("places-sheet")) probe.classList.remove("minimized");
+  // Without Walks the forest has only a title. The shallow copy has no body to match
+  // the title-only CSS rule, so ask for that same explicit footprint directly.
+  if (probe.classList.contains("places-sheet") && probe.classList.contains("minimized") && !walksEnabled() && !walksAnswerPending()) {
+    probe.style.height = "var(--folded-title-h)";
+  }
   probe.style.transition = "none";
   probe.style.animation = "none";
   probe.style.visibility = "hidden";
@@ -3801,6 +3818,11 @@ function previewNavScreenActive(current) {
 }
 
 function setNavScreenActive(current = null, { preserveHighlight = false } = {}) {
+  // A route left while the keyboard was still animating must not inherit Search's compact sheet.
+  if (current !== els.searchToggle && els.inspector?.classList.contains("search-keyboard-editing")) {
+    document.getElementById("mapSearchInput")?.blur();
+    clearReportKeyboardInset();
+  }
   const nav = document.querySelector(".inspector-actions");
   const previewTarget = nav?._navHighlightPreviewTarget;
   const keepPressingTarget = previewTarget && (previewTarget === current || (preserveHighlight && !current))
@@ -5666,6 +5688,7 @@ function markMapMovedAway() {
 function mapHomePill() {
   const places = typeof placesMapHomePill === "function" ? placesMapHomePill() : null;
   if (places) return places;
+  if (state.freePan && recentreShowsRoute() && !secondaryScreenActive()) return { name: "Back to route", go: recentreMap };
   const town = townMapShowing() ? townFrameScope() : null;
   // A map still turned by hand is off home too, however it got to this screen.
   if (town && (state.townCameraMovedFor === town.town.slug || state.userHeading != null)) return { name: `Back to ${town.town.name}`, go: backToTown };
@@ -5697,7 +5720,7 @@ function syncWalkBackButton() {
   button.hidden = !show;
   if (!hadFocus || !els.canvas) return;
   // Under the 3D picture the map cannot be seen: the focus goes to the panel, by its handle on a phone and by its title beside the map.
-  let to = els.canvas;
+  let to = els.recentreMapButton && !els.recentreMapButton.hidden ? els.recentreMapButton : els.canvas;
   if (typeof placesMapCovering === "function" && placesMapCovering()) {
     to = document.getElementById(isBottomSheetLayout() ? "inspectorDragHandle" : "inspectorTitle");
     if (!to.matches("button, [tabindex]")) to.tabIndex = -1;
@@ -5753,7 +5776,7 @@ function walkStopNavigable(screen) {
 function tiltFlatScreenActive() {
   // A place the reader has opened (inside a town too) is a location like any other: it follows the phone's pitch, as
   // tiltActive() does. Only the screens that frame many places (a town's own page, its lists) stay flat.
-  if (state.townChoosing || walksPageShowing() || radiusOffSurvey()) return true;
+  if (state.searchScreenOpen || state.townChoosing || walksPageShowing() || radiusOffSurvey()) return true;
   // A walk leans back with the phone as Nearby does (its camera is still held on the walk: js/tilt.js tiltFitFlatPoints). With
   // reduced motion it is flat, except an unreached stop with a location, which the reader is being navigated to like any place.
   // Mirrors selectedCompassTarget's navTarget condition without creating it.
@@ -6155,6 +6178,7 @@ function categorySurveyFramePoints() {
 // free-pan state): late data must not pull the camera back. Keyed on the filter set, like
 // manualCameraOverrideFor is on the selection, so another landing hands the camera back.
 function markSurveyCameraMoved() {
+  if (state.searchScreenOpen) searchMapTakenByReader();
   if (radiusOffSurvey()) state.surveyCameraMovedFor = state.overviewFilters.join(",");
   const town = townFrameScope();
   if (town && town.town) state.townCameraMovedFor = town.town.slug;
@@ -6214,6 +6238,7 @@ function renderNearestItemsHtml(entries) {
 // What a Nearby entry is called, and the key its row opens it by (focusOverviewItem). Shared with the pill beside the dot
 // (js/ahead-hint.js), so both say and open the same thing.
 function nearestEntryName({ type, item }) {
+  if (type === SEARCH_MARKER_TYPE) return searchResultName(item.result.type, item.result.item);
   if (type === "town-tree") return townTreeName(item);
   if (type === "tree") return treeDisplayName(item);
   if (type === "cow") return cowName(item);
@@ -6222,6 +6247,7 @@ function nearestEntryName({ type, item }) {
 }
 
 function nearestEntryKey({ type, item }) {
+  if (type === SEARCH_MARKER_TYPE) return `${item.result.type}:${item.result.key}`;
   if (type === "tree") return treeHashKey(item);
   if (type === "cow") return cowKey(item);
   if (type === "path") return pathHashKey(item);
@@ -8482,14 +8508,17 @@ const HEADING_UP_ANCHOR_ACROSS = { value: "headingUpAcrossFractionSmoothed", tar
 
 // Off the map a selected place is only focused (centred, north-up): no directions are
 // offered there (canGuideToPlaces) and the map does not turn with the compass.
-function selectedNavigationHeadingUpActive() {
+function selectedNavigationHeadingUpAvailable() {
   return Boolean(
-    state.userHeading == null
-    && state.userLocation
+    state.userLocation
     && !visitorOffMap()
     && selectedCompassTarget()
     && Number.isFinite(state.compassHeading)
   );
+}
+
+function selectedNavigationHeadingUpActive() {
+  return state.userHeading == null && selectedNavigationHeadingUpAvailable();
 }
 
 // The point heading-up navigation pivots on and measures bearings from: the real fix, or the High
@@ -8498,10 +8527,9 @@ function navigationOriginPoint() {
   return visitorOffMap() ? highBeachStandIn().point : state.userLocation.point;
 }
 
-function nearbyHeadingUpActive() {
+function nearbyHeadingUpAvailable() {
   return Boolean(
-    state.userHeading == null
-    && state.userLocation
+    state.userLocation
     && !nearbyTooFar()
     && !cameraHeldOffReader()
     && !selectedCompassTarget()
@@ -8512,6 +8540,16 @@ function nearbyHeadingUpActive() {
     && !townFrameScope()
     && Number.isFinite(state.compassHeading)
   );
+}
+
+function nearbyHeadingUpActive() {
+  return state.userHeading == null && nearbyHeadingUpAvailable();
+}
+
+// Could this view actually follow phone heading when the reader gives up the manual north lock?
+// A panned map intentionally keeps its own heading until recentered, and town/forest/survey views are framed north-up.
+function headingUpAvailable() {
+  return !state.freePan && !visitorOffMap() && (selectedNavigationHeadingUpAvailable() || nearbyHeadingUpAvailable());
 }
 
 function headingUpActive() {
@@ -8643,6 +8681,7 @@ function cameraOriginPoint(useFinalBrowseState = false) {
 // startNearbyOriginTransition is called before state.nearbyAnchor changes.
 // `picked`: what is about to be selected, where that is known already.
 function startCameraOriginTransition(picked = null) {
+  if (state.searchScreenOpen && typeof rememberSearchResultsView === "function") rememberSearchResultsView();
   // Keep a render-only snapshot of the set that is leaving. Hit testing still switches to the
   // destination lookup immediately, but the old pins can now fade out in order instead of
   // disappearing as one opaque slab and leaving a blank map under the camera move.

@@ -132,8 +132,8 @@ test("on a selected place, the pointer button turns compass heading back on", as
   await page.locator(".nearest-item").first().click();
   await page.waitForFunction(() => selectedCompassTarget() && state.routingGraphReady);
   await settled(page);
-  // Following the route, nothing floats over it; turning the map brings the buttons.
-  await expect(north(page)).toBeHidden();
+  // Orientation and location remain separate while following a route.
+  await expect(north(page)).toBeVisible();
   await fingers(page, { turn: 52 });
   await expect(north(page)).toBeVisible();
   await expect(pointer(page)).toBeVisible();
@@ -163,13 +163,57 @@ test("the north button faces north, keeps the place, and leaves compass heading 
   const before = await userOnScreen(page);
   await north(page).click();
   await expect.poll(() => bearingUp(page)).toBe(0);
-  await expect(north(page)).toBeHidden();
+  await expect(page.getByRole("button", { name: "Follow phone heading", exact: true })).toBeVisible();
   const after = await userOnScreen(page);
   expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(6);
   await page.evaluate(() => { showCompassCalibrationPrompt(); });
   await expect(page.locator("#compassCalibrationBanner")).toBeHidden();
   await pointer(page).click();
   await expect.poll(() => bearingUp(page)).toBe(90);
+});
+
+test("the compass remains usable facing north, locks orientation independently of GPS and can follow the phone again", async ({ page }) => {
+  await openNearby(page, { headingUp: true });
+  await page.evaluate(() => { state.compassHeading = state.compassHeadingTarget = 0; state.compassLastEventAt = performance.now(); requestDraw(); });
+  await expect.poll(() => bearingUp(page)).toBe(0);
+  await expect(north(page)).toBeVisible();
+  await expect(page.locator("#northButton .north-letter")).toHaveText("N");
+  const before = await userOnScreen(page);
+  const url = page.url();
+  await north(page).click();
+  const follow = page.getByRole("button", { name: "Follow phone heading", exact: true });
+  await expect(follow).toBeVisible();
+  await page.evaluate(() => { state.compassHeading = state.compassHeadingTarget = 90; state.compassLastEventAt = performance.now(); requestDraw(); });
+  await waitForFrames(page, 6);
+  expect(await bearingUp(page)).toBe(0);
+  expect(await page.evaluate(() => state.userHeading)).toBe(0);
+  expect(page.url()).toBe(url);
+  expect(Math.hypot((await userOnScreen(page)).x - before.x, (await userOnScreen(page)).y - before.y)).toBeLessThan(6);
+  await follow.click();
+  await expect.poll(() => bearingUp(page)).toBe(90);
+  await expect(north(page)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => {
+    const m = new DOMMatrix(getComputedStyle(els.northButton.firstElementChild).transform);
+    return Math.round(Math.atan2(m.b, m.a) * 180 / Math.PI);
+  })).toBe(-90);
+  await expect(pointer(page)).toHaveAttribute("aria-pressed", "true");
+  expect(page.url()).toBe(url);
+});
+
+test("a static flat town's north compass disappears at north and never offers an unavailable phone heading", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("ff-3d-off-v1", "1"));
+  await openNearby(page, { headingUp: true });
+  await page.evaluate(() => navigateInApp("/places/loughton/"));
+  await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
+  await settled(page);
+  await expect(page.locator("#northButton")).toBeHidden();
+  await fingers(page, { turn: -102 });
+  await expect(north(page)).toBeVisible();
+  await north(page).click();
+  await expect.poll(() => bearingUp(page)).toBe(0);
+  await expect(page.locator("#northButton")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Follow phone heading" })).toHaveCount(0);
+  await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
 });
 
 test("the pointer button leaves a long-pressed spot and returns to you and your compass heading", async ({ page }) => {
@@ -521,9 +565,18 @@ test("while a route is followed, the pointer button's corner is chosen a few tim
   });
   expect(under, "the route runs under the button").toBe(true);
   const run = await page.evaluate(async () => {
-    const choose = window.routeDrawnUnder;
-    let looks = 0;
-    window.routeDrawnUnder = (box) => { looks += 1; return choose(box); };
+    const choose = window.chooseLocationButtonSide;
+    const under = window.routeDrawnUnder;
+    let checks = 0;
+    const batches = [];
+    window.routeDrawnUnder = (...args) => { checks += 1; return under(...args); };
+    window.chooseLocationButtonSide = (...args) => {
+      const before = checks;
+      const at = performance.now();
+      const value = choose(...args);
+      batches.push({ at, checks: checks - before });
+      return value;
+    };
     const startedAt = performance.now();
     for (let frame = 0; frame < 90; frame += 1) {
       state.viewport.tx += frame % 2 ? 1 : -1;
@@ -531,12 +584,16 @@ test("while a route is followed, the pointer button's corner is chosen a few tim
       await new Promise((resolve) => requestAnimationFrame(resolve));
     }
     const seconds = (performance.now() - startedAt) / 1000;
-    window.routeDrawnUnder = choose;
-    return { looks, seconds };
+    window.routeDrawnUnder = under;
+    window.chooseLocationButtonSide = choose;
+    return { batches, seconds };
   });
-  expect(run.looks, "a corner is looked at").toBeGreaterThan(0);
-  // At most two corners looked at, four times a second.
-  expect(run.looks).toBeLessThanOrEqual(Math.ceil(run.seconds * 4 + 1) * 2);
+  const checked = run.batches.filter((batch) => batch.checks > 0);
+  expect(checked.length, "a route-clear arrangement is looked at").toBeGreaterThan(0);
+  // One arrangement decision four times a second (plus the boundary choice), with at most
+  // seven scored arrangements of five buttons each. Do not confuse per-box checks with decisions.
+  expect(run.batches.length).toBeLessThanOrEqual(Math.ceil(run.seconds * 4 + 1));
+  expect(Math.max(...run.batches.map((batch) => batch.checks))).toBeLessThanOrEqual(7 * 5);
   await expect.poll(() => page.evaluate(() => {
     const box = els.recentreMapButton.getBoundingClientRect();
     const stage = els.mapStage.getBoundingClientRect();
@@ -558,7 +615,7 @@ for (const [name, open, pill] of [
     await expect(page.locator("#inspectorTitle")).toContainText(/loughton/i);
   }, "Back to Loughton"],
 ]) {
-  test(`on ${name}, the pointer button shows your position and the way back pill takes its place`, async ({ page }) => {
+  test(`on ${name}, the pointer button shows your position and the separate way back pill stays clear of it`, async ({ page }) => {
     await openNearby(page);
     await open(page);
     await settled(page);
@@ -567,7 +624,9 @@ for (const [name, open, pill] of [
     await button.click();
     await settled(page);
     await expect(page.getByRole("button", { name: pill })).toBeVisible();
-    await expect(pointer(page)).toBeHidden();
+    await expect(pointer(page)).toBeVisible();
+    const [gps, back] = await Promise.all([pointer(page).boundingBox(), page.getByRole("button", { name: pill }).boundingBox()]);
+    expect(gps.x + gps.width <= back.x || back.x + back.width <= gps.x || gps.y + gps.height <= back.y || back.y + back.height <= gps.y).toBe(true);
     const you = await userOnScreen(page);
     const box = await page.evaluate(() => bestVisibleCanvasRect());
     expect(Math.hypot(you.x - (box.x + box.width / 2), you.y - (box.y + box.height / 2))).toBeLessThan(box.width * 0.2);

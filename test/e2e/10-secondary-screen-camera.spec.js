@@ -420,6 +420,37 @@ async function expectFramedWithUser(page) {
 }
 
 
+// Empty Search owns a quiet map: opening it retains the geography instead of flying back to the walking ring.
+async function expectEmptySearchHeld(page, before) {
+  await waitForUiToSettle(page);
+  await waitForCameraIdle(page);
+  expectSameFit(await readZoom(page), before);
+  expect(await page.evaluate(() => state.searchScreenOpen && searchUsesOwnPins() &&
+    state.searchHighlightResults.length === 0 &&
+    Object.values(activeIconLookup()).every((items) => items.size === 0))).toBe(true);
+  await expectNoSecondMove(page);
+}
+
+// A populated Search frames its own results and the location, not the old walking ring.
+async function expectSearchMatchesFramed(page) {
+  await page.waitForFunction(() => state.searchHighlightResults.length > 0 &&
+    searchCameraFitTimer === null && searchCameraAppliedKey === searchCameraFitKey &&
+    state.viewportAnimationTo == null);
+  await waitForUiToSettle(page);
+  await waitForCameraIdle(page);
+  const result = await page.evaluate(() => {
+    const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+    const points = state.searchHighlightResults.map(r => searchResultPoint(r.type, r.item)).filter(Boolean);
+    const origin = nearbyOrigin();
+    if (origin?.point) points.push(origin.point);
+    return { count: points.length, outside: points.map(point => worldToScreen(point)).filter(p =>
+      p.x < rect.x - 2 || p.x > rect.x + rect.width + 2 || p.y < rect.y - 2 || p.y > rect.y + rect.height + 2).length };
+  });
+  expect(result.count, "actual result geometry and location").toBeGreaterThan(2);
+  expect(result.outside, "all Search matches and origin inside the visible map").toBe(0);
+  await expectNoSecondMove(page);
+}
+
 // Back to a settled, un-panned Nearby for the next step of a combined test.
 async function backToNearby(page) {
   await page.click("#nearbyToggle");
@@ -447,7 +478,7 @@ async function expectNoSecondMove(page) {
 test.describe("Opening a ring screen from a panned or zoomed camera refits to it", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
-  test("Settings and Search after a free pan on Nearby show the user and the ring", async ({ page }) => {
+  test("Settings refits the ring after a free pan while empty Search retains the map and a query fits matches", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await gotoAndWaitForMap(page);
@@ -456,12 +487,17 @@ test.describe("Opening a ring screen from a panned or zoomed camera refits to it
       ["Settings", "#settingsToggle", "#settingsWalkMins"],
       ["Search", "#searchToggle", "#mapSearchInput"],
     ]) {
-      await test.step(`${name} after a free pan on Nearby shows the user and the ring`, async () => {
+      await test.step(`${name} after a free pan on Nearby owns its framing`, async () => {
         await dragNearbyMap(page, -260, -200);
         await expect(page.locator("#recentreMapButton")).toBeVisible();
+        const before = await readZoom(page);
         await page.click(open);
         await expect(page.locator(ready)).toBeVisible();
-        await expectFramedWithUser(page);
+        if (name === "Search") {
+          await expectEmptySearchHeld(page, before);
+          await page.getByRole("button", { name: "Pub", exact: true }).click();
+          await expectSearchMatchesFramed(page);
+        } else await expectFramedWithUser(page);
       });
       await page.click("#nearbyToggle");
       await waitForUiToSettle(page);
@@ -484,7 +520,7 @@ test.describe("Opening a ring screen from a panned or zoomed camera refits to it
     await expect(page.locator("#settingsWalkMins")).toBeVisible();
     await expectFramedWithUser(page);
   });
-  test("Report and Search opened from a panned map refit in one move", async ({ page }) => {
+  test("Report refits in one move and Search holds its map until a query changes the result geography", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await skipOnboarding(page);
     await mockCowApi(page);
@@ -520,13 +556,15 @@ test.describe("Opening a ring screen from a panned or zoomed camera refits to it
       await expectNoSecondMove(page);
     });
     await backToNearby(page);
-    await test.step("Search after a free pan on Nearby shows the user, hides the recentre button and does not move again", async () => {
+    await test.step("Empty Search after a free pan holds the geography, and Pub fits its actual matches once", async () => {
       await dragNearbyMap(page, -260, -200);
       await expect(page.locator("#recentreMapButton")).toBeVisible();
+      const before = await readZoom(page);
       await page.click("#searchToggle");
       await expect(page.locator("#mapSearchInput")).toBeVisible();
-      await expectFramedWithUser(page);
-      await expectNoSecondMove(page);
+      await expectEmptySearchHeld(page, before);
+      await page.getByRole("button", { name: "Pub", exact: true }).click();
+      await expectSearchMatchesFramed(page);
     });
   });
 
@@ -934,7 +972,6 @@ test.describe("The camera refit from a panned heading-up or tilted map is one sm
 
   for (const [screen, open, ready] of [
     ["Settings", () => document.getElementById("settingsToggle").click(), "#settingsWalkMins"],
-    ["Search", () => document.getElementById("searchToggle").click(), "#mapSearchInput"],
     ["Report", () => openReportModal(), "#reportDetails"],
   ]) {
     test(`${screen} opened from a panned heading-up map refits in one smooth move that shows the user and the ring`, async ({ page }) => {
@@ -944,6 +981,28 @@ test.describe("The camera refit from a panned heading-up or tilted map is one sm
       await expectOneSmoothMove(page, frames);
     });
   }
+
+  test("Search opened from a panned heading-up map holds the camera until the matches fit in one smooth move", async ({ page }) => {
+    await openNearby(page, { headingUp: true });
+    const held = await refitFrom(page, () => document.getElementById("searchToggle").click());
+    await expect(page.locator("#mapSearchInput")).toBeVisible();
+    expect(held.every(frame => !frame.moving), "empty Search does not refit the zoom").toBe(true);
+    expect(held.every(frame => Math.abs(frame.scale / held[0].scale - 1) < 0.001 &&
+      Math.hypot(frame.x - held[0].x, frame.y - held[0].y) < 0.5), "the held map geometry stays put").toBe(true);
+    // Heading can ease to the live compass reading, independently of the held geographic camera.
+    const gaps = held.map(frame => Math.abs(frame.rotation - held[held.length - 1].rotation));
+    expect(gaps[0], "the held heading eases to the live one").toBeGreaterThan(30);
+    for (let i = 1; i < gaps.length; i += 1) expect(gaps[i]).toBeLessThanOrEqual(gaps[i - 1] + 0.5);
+    expect(await page.evaluate(() => searchUsesOwnPins() && state.searchHighlightResults.length === 0 &&
+      Object.values(activeIconLookup()).every((items) => items.size === 0))).toBe(true);
+    const frames = await sampleEvery(page, () => document.querySelector('[data-search-example="Pub"]').click(), frameSample, 90, 0);
+    const { scale, pivot } = abruptness(frames);
+    expect(scale, "the result-fit zoom changes evenly").toBeLessThan(2);
+    expect(pivot, "the result-fit offset changes evenly").toBeLessThan(8);
+    const moving = frames.map((frame, i) => frame.moving && (i === 0 || !frames[i - 1].moving)).filter(Boolean).length;
+    expect(moving, "one move after the query, not several").toBe(1);
+    await expectSearchMatchesFramed(page);
+  });
 
   test("Settings opened from a panned, tilted map refits in one smooth move that shows the user and the ring", async ({ page }) => {
     await openNearby(page, { headingUp: true });

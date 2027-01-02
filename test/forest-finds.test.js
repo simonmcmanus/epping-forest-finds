@@ -773,6 +773,7 @@ globalThis.__forestFindsTest = {
   updateHeadingUpCanvasRotationTransform,
   startCompassSmoothing,
   nearbyHeadingUpActive,
+  headingUpAvailable,
   headingUpActive,
   selectedNavigationHeadingUpActive,
   nearbyNavigationAnchorActive,
@@ -4675,6 +4676,43 @@ test("headingUpActive returns true for selected navigation heading-up", () => {
   assert.equal(app.headingUpActive(), true);
 });
 
+test("north lock offers phone heading only where that view can really use it", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  useSmallForest(app);
+  withRealFix(app, 51.6675, 0.0375);
+  app.state.compassHeading = 0; // finite north is still a real heading
+  app.state.userHeading = 0;
+  assert.equal(app.headingUpActive(), false, "the current map is manually north-up");
+  assert.equal(app.headingUpAvailable(), true, "the nearby map can unlock orientation even at north");
+  app.state.freePan = true;
+  assert.equal(app.headingUpAvailable(), false, "a held pan does not follow the phone");
+  app.state.freePan = false;
+  app.state.compassHeading = null;
+  assert.equal(app.headingUpAvailable(), false, "no sensor heading");
+  app.state.compassHeading = 90;
+  app.state.townChoosing = true;
+  assert.equal(app.headingUpAvailable(), false, "the whole forest is north-up");
+  app.state.townChoosing = false;
+  app.location.pathname = "/nearby/plaques/";
+  app.state.overviewFilters = ["plaques"];
+  app.state.overviewFiltersEphemeral = true;
+  app.refreshAddress();
+  assert.equal(app.headingUpAvailable(), false, "a forest-wide category survey does not turn with the phone");
+  app.location.pathname = "/nearby/";
+  app.state.overviewFilters = [];
+  app.state.overviewFiltersEphemeral = false;
+  app.refreshAddress();
+  withRealFix(app, 51.5, -0.1);
+  assert.equal(app.headingUpAvailable(), false, "the visitor is off the map");
+  withRealFix(app, 51.6675, 0.0375);
+  app.setLoadedTowns({ towns: TOWN_FIXTURE_TOWNS() });
+  app.state.townSlug = "loughton";
+  app.location.pathname = "/places/loughton/";
+  assert.ok(app.townFrameScope(), "a real town frame");
+  assert.equal(app.headingUpAvailable(), false, "a town is north-up, not a live phone heading view");
+});
+
 test("nearbyNavigationAnchorActive returns false without user location", () => {
   resetData(app);
   app.state.compassHeading = 45;
@@ -5886,6 +5924,25 @@ test("navigating in-app from a selection straight to a /nearby/<slug> page lands
   );
   app.location.pathname = "/";
   app.location.hash = "";
+});
+
+test("navigating to a Nearby query lens from a selection preserves that lens without changing stored filters", () => {
+  for (const [query, expected] of [["?show=pubs", ["pubs"]], ["?filters=false", Array.from(app.everythingFilterKeys())]]) {
+    resetData(app);
+    resetRouter(app);
+    const stored = JSON.stringify({ filters: ["cafes"], expandedGroups: [] });
+    app.localStorage.setItem("forest-finds-filter-state-v1", stored);
+    app.state.selected = { type: "tree", item: { id: "t1", ...makePoint(app, 0.001, 0) } };
+    app.location.pathname = "/find/the-forresters/";
+    app.navigateInApp("/nearby" + query);
+
+    assert.equal(app.location.pathname, "/nearby");
+    assert.equal(app.location.search, query);
+    assert.deepEqual(Array.from(app.state.overviewFilters).sort(), expected.sort());
+    assert.equal(app.state.selected, null);
+    assert.equal(app.localStorage.getItem("forest-finds-filter-state-v1"), stored);
+  }
+  resetRouter(app);
 });
 
 test("navigating in-app from a selection straight to bare /nearby restores the reader's stored filters", () => {
@@ -10426,14 +10483,64 @@ test("the map shows only the search matches, drawn with their normal pins -- not
   assert.equal(app.activeIconLookup(), lookup, "the shared draw/hit-test lookup is the search one while search has matches");
 });
 
-test("activeIconLookup falls back to the ordinary Nearby set once Search has no query", () => {
+test("Search maps every listed result, including a road's true line anchor", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  for (let i = 0; i < 35; i += 1) {
+    app.state.landmarks.push({ id: `search-pub-${i}`, name: `Search Pub ${i}`, category: "pub", categoryTags: ["pub"], ...makePoint(app, 0.001 * i, 0) });
+  }
+  app.state.searchScreenOpen = true;
+  app.searchResultsHtml("Search Pub");
+  assert.equal(app.state.searchHighlightResults.length, 30, "all 30 listed results are mapped, not only ten");
+  assert.equal(app.buildSearchIconLookup().landmark.size, 30);
+  app.searchResultsHtml("Epping New Road");
+  const [road] = app.state.searchHighlightResults;
+  const [marker] = app.buildSearchIconLookup()["search-result"];
+  assert.equal(marker.result.item, road.item);
+  assert.deepEqual(marker.point, app.projectLonLat(0.005, 0.004), "the road has a real clickable point halfway along its nearest segment");
+});
+
+test("Search town markers request a generated badge sized for the device, never the canonical image", () => {
+  const app = loadAppForTests();
+  const town = { result: { type: "town", item: { signpost: "town-loughton-sign" } } };
+  for (const [density, size] of [[1, 96], [2, 96], [3, 192]]) {
+    app.windowStub.devicePixelRatio = density;
+    assert.equal(app.markerItemIconSrc("search-result", town), `data/icons/town-loughton-badge-${size}.png`,
+      `${density}x marker art uses the smallest sufficient generated copy`);
+  }
+  assert.equal(app.markerItemIconSrc("search-result", { result: { type: "town", item: { signpost: "nearby" } } }),
+    app.iconPath("nearby"), "a town's fallback sign without a badge still works");
+  assert.equal(app.markerItemIconSrc("search-result", { result: { type: "road", item: {} } }),
+    app.iconPath("road"), "ordinary Search marker icon paths are unchanged");
+});
+
+test("Search a railway without an explicit point uses its actual line and omits unlocated features", () => {
+  resetSearchData(app);
+  app.state.searchScreenOpen = true;
+  const rail = { properties: { name: "Rail fixture", featureType: "railway" }, geometry: { type: "LineString", coordinates: [[0, 0.01], [0.02, 0.01]] } };
+  const tiny = { properties: { name: "Tiny rail", featureType: "railway" }, geometry: { type: "LineString", coordinates: [[0.03, 0.01], [0.030001, 0.01]] } };
+  app.state.searchHighlightResults = [{ type: "railway", key: "rail", item: rail }, { type: "railway", key: "tiny", item: tiny }, { type: "railway", key: "missing", item: { properties: { name: "Unknown position" } } }];
+  const markers = [...app.buildSearchIconLookup()["search-result"]];
+  assert.equal(markers.length, 2, "even a tiny real line has a marker; an unknown location does not");
+  assert.deepEqual(markers[1].point, app.projectLonLat(0.03, 0.01));
+  assert.ok(Math.abs(markers[0].point.x - 0.01) < 1e-9);
+  assert.ok(Math.abs(markers[0].point.y - app.projectLonLat(0, 0.01).y) < 1e-9);
+});
+
+test("empty and short Search prompts never flash unrelated Nearby pins", () => {
   resetSearchData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   addSearchFixtures(app);
   app.state.searchScreenOpen = true;
-  app.searchResultsHtml("");
-
-  assert.equal(app.state.searchHighlightResults.length, 0);
+  for (const query of ["", "p"]) {
+    app.searchResultsHtml(query);
+    assert.equal(app.state.searchHighlightResults.length, 0);
+    const lookup = app.activeIconLookup();
+    assert.equal(lookup, app.buildSearchIconLookup());
+    assert.ok(Object.values(lookup).every(set => set.size === 0));
+  }
+  app.state.searchScreenOpen = false;
   assert.equal(app.activeIconLookup(), app.buildNearbyIconLookup());
 });
 

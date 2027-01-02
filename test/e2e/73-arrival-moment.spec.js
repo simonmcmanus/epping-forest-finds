@@ -704,7 +704,7 @@ test.describe("walking to a pond's bank", () => {
     await expect.poll(() => routePixels(page), { message: "a way to the bank is drawn from 40 m" }).toBeGreaterThan(20);
     await waitForUiToSettle(page);
     await dragMap(page);
-    await expect(page.locator("#recentreMapButton")).toHaveAccessibleName("Back to route");
+    await expect(page.locator("#walkBackButton")).toHaveAccessibleName("Back to route");
     await walkToSpot(page, context, near);
     await expect(page.locator(PILL)).toHaveText(HERE);
     await expect.poll(() => routePixels(page), { message: "no way is drawn once on the bank" }).toBe(0);
