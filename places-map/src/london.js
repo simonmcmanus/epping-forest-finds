@@ -161,10 +161,10 @@ export function skyline(base, ready = () => {}, without = false) {
       return image && box;
     },
     /* `grown`: how far along the opening is, in seconds, or null once it is over and with no movement wanted */
-    paint(g, x, y, width, { dark, alpha = 1, grown = null, now = performance.now() }) {
+    paint(g, x, y, width, { dark, alpha = 1, grown = null, now = performance.now(), shows = 1 }) {
       const up = seat ? level(now) : 1;
       if (seat && !wanted && !up) seat = null;
-      box = !up || (without && !seat) ? null : [x - HALF * width, y - HIGH * width, 2 * HALF * width, HIGH * width];
+      box = !up || (without && !seat) ? null : [x - HALF * width, y - HIGH * width, 2 * HALF * width, shows * HIGH * width];
       if (!image) return load();
       if (!box) return;
       const sheet = sheetFor(dark);

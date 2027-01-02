@@ -764,7 +764,7 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
     const width = spot.width * Math.min(2, spot.dist / view.dist);
     const a = free();
     if (spot === stands && framed && grown === null && (x - HALF * width < a.x - 1 || x + HALF * width > a.x + a.w + 1 || y - HIGH * width < a.y - 1 || y - (1 - POKES) * HIGH * width > a.y + a.h + 1)) return;
-    london.paint(g, x, y, width, { dark: dark(), alpha: far, grown, now });
+    london.paint(g, x, y, width, { dark: dark(), alpha: far, grown, now, shows: spot === stands ? POKES : 1 });
   }
 
   return {
