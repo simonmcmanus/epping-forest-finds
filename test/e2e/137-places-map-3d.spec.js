@@ -354,26 +354,28 @@ test.describe("The 3D Places map", () => {
     expect((await calls(page)).slice(1)).toEqual(["enter:loughton", "drop:", "enter:loughton", "leave"]);
   });
 
-  test("a town page loaded directly comes up in 3D, stays as it is behind Search and Settings, and gives way to its walks @desktop", async ({ page }) => {
+  test("a town page loaded directly comes up in 3D, gives way to Search and Walks, and stays behind Settings @desktop", async ({ page }) => {
     await open(page, "/places/loughton/");
     await expectTownPage(page, "loughton");
     expect(await calls(page)).toEqual(["enter:loughton"]);
-    for (const toggle of ["#searchToggle", "#settingsToggle"]) {
-      await page.locator(toggle).click();
-      await expect(page.locator("#inspectorTitle")).not.toHaveText("Loughton");
-      // Neither has anything of its own on the map: the town is there behind it, and nothing is asked of it, there or on the way back.
-      await waitForFrames(page, 3);
-      await expect(stage(page)).toHaveAttribute("data-mode", "town");
-      await expect(stage(page)).toBeVisible();
-      await page.goBack();
-      await expectTownPage(page, "loughton");
-      expect(await calls(page)).toEqual(["enter:loughton"]);
-    }
+    await page.locator("#searchToggle").click();
+    await expect(page.locator("#inspectorTitle")).toHaveText("Search");
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await page.goBack();
+    await expectTownPage(page, "loughton");
+    expect(await calls(page)).toEqual(["enter:loughton", "hide", "enter:loughton"]);
+    await page.locator("#settingsToggle").click();
+    await expect(page.locator("#inspectorTitle")).toHaveText("Settings");
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    await expect(stage(page)).toBeVisible();
+    await page.goBack();
+    await expectTownPage(page, "loughton");
+    expect(await calls(page)).toEqual(["enter:loughton", "hide", "enter:loughton"]);
     await tab(page, "Walks").click();
     await expect(page).toHaveURL(/\/places\/loughton\/walks\//);
     await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
     await expect(stage(page)).toBeHidden();
-    expect(await calls(page)).toEqual(["enter:loughton", "drop:"]);
+    expect(await calls(page)).toEqual(["enter:loughton", "hide", "enter:loughton", "drop:"]);
   });
 
   for (const [what, use] of [
@@ -4739,22 +4741,21 @@ test.describe("The 3D Places map's still picture", () => {
     });
   }
 
-  test("the forest stays behind Settings and Search opened over Places, with and without results @desktop", async ({ page }) => {
+  test("Settings retains the forest, but Search over Places uses the flat map of its actual results @desktop", async ({ page }) => {
     await watch(page);
     await openReal(page, "/places/");
     await remember(page);
-    for (const toggle of ["#settingsToggle", "#searchToggle"]) {
-      await page.locator(toggle).click();
-      await expect(page.locator("#inspectorTitle")).toHaveText(toggle === "#searchToggle" ? "Search" : "Settings");
-      await waitForFrames(page, 10);
-      await expect(stage(page)).toHaveAttribute("data-mode", "forest");
-    }
-    expect(await towns2d(page)).toBe(0);
-    await page.locator("#mapSearchInput").fill("oak");
-    await expect(page.locator("#mapSearchResults li").first()).toBeVisible();
-    await waitForFrames(page, 10);
+    await page.locator("#settingsToggle").click();
+    await expect(page.locator("#inspectorTitle")).toHaveText("Settings");
     await expect(stage(page)).toHaveAttribute("data-mode", "forest");
     expect(await towns2d(page)).toBe(0);
+    await page.locator("#searchToggle").click();
+    await expect(page.locator("#inspectorTitle")).toHaveText("Search");
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await page.locator("#mapSearchInput").fill("gunmakers");
+    await expect(page.locator("#mapSearchResults li").first()).toBeVisible();
+    await expect.poll(() => page.evaluate(() => [...activeIconLookup().landmark].map((item) => item.name))).toContain("Gunmakers Arms");
+    expect(await page.evaluate(() => placesMapCovering())).toBe(false);
     expect(await sameMap(page)).toBe(true);
   });
 });
@@ -5922,16 +5923,15 @@ test.describe("The 3D town turns into the 2D map", () => {
   });
 });
 
-// Settings, Feedback and an empty Search have nothing of their own on the map: what is in 3D stays there behind them.
+// Settings and Feedback keep 3D behind them; Search uses its own flat results map.
 test.describe("A raised town behind Settings", () => {
   test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   const PANELS = [
     [(page) => page.locator("#settingsToggle").click(), "Settings"],
     [(page) => page.evaluate(() => navigateInApp("/feedback")), "Feedback"],
-    [(page) => page.locator("#searchToggle").click(), "Search"],
   ];
 
-  test("Settings, Feedback and an empty Search leave a raised town as it is, by itself, with pins and with a place open @desktop", async ({ page }) => {
+  test("Settings and Feedback leave a raised town as it is, by itself, with pins and with a place open @desktop", async ({ page }) => {
     await open(page, "/places/loughton/");
     await expectTownPage(page, "loughton");
     const place = await page.evaluate(() => placePagePath(placesOf("loughton")[0]));
@@ -5953,12 +5953,12 @@ test.describe("A raised town behind Settings", () => {
       }
       expect(await calls(page), path).toEqual(before);
     }
-    // What Search finds is listed over it.
+    // Search has a map of its own, even from a selected 3D place.
     await page.locator("#searchToggle").click();
-    await page.locator("#mapSearchInput").fill("oak");
+    await page.locator("#mapSearchInput").fill("gunmakers");
     await expect(page.locator("#mapSearchResults li").first()).toBeVisible();
-    await waitForFrames(page, 5);
-    await expect(stage(page)).toHaveAttribute("data-mode", "place");
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await expect.poll(() => page.evaluate(() => [...activeIconLookup().landmark].map((item) => item.name))).toContain("Gunmakers Arms");
   });
 
   test("the pins of a town stay on it behind Settings, go with it, and open their places from there", async ({ page }) => {
@@ -12486,17 +12486,23 @@ test.describe("The 3D Places map, searching and looking at a place", () => {
   const pick = (page, name) => page.locator("#mapSearchResults [data-search-type]", { hasText: name }).first().click();
 
   for (const [from, path, mode] of [["the whole forest", "/places/", "forest"], ["a raised town", "/places/loughton/", "town"]]) {
-    test(`Search from ${from} has its field and results with the 3D map still behind them`, async ({ page }) => {
+    test(`Search from ${from} frames its visible flat result pins and returns to the original map`, async ({ page }) => {
       await open(page, path);
       await expect(stage(page)).toHaveAttribute("data-mode", mode);
       await search(page, "gunmakers");
-      await waitForFrames(page, 10);
+      await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+      expect(await page.evaluate(() => placesMapCovering())).toBe(false);
+      await expect.poll(() => page.evaluate(() => {
+        const result = state.searchHighlightResults.find((r) => r.item?.name === "Gunmakers Arms");
+        return Boolean(result && activeIconLookup().landmark.has(result.item));
+      })).toBe(true);
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(path + "$"));
       await expect(stage(page)).toHaveAttribute("data-mode", mode);
-      expect(await page.evaluate(() => placesMapCovering())).toBe(true);
     });
   }
 
-  test("a place picked in Search over Places is looked at in 3D with its own address, and Back is the forest again @desktop", async ({ page }) => {
+  test("a place picked in Search over Places is looked at in 3D, Back restores Search and then the forest @desktop", async ({ page }) => {
     await open(page, "/places/");
     await expectForest(page);
     await search(page, "gunmakers");
@@ -12504,7 +12510,104 @@ test.describe("The 3D Places map, searching and looking at a place", () => {
     await expect(page).toHaveURL(new RegExp(PUB.page));
     await looking(page);
     await page.goBack();
+    await expect(page.locator("#mapSearchInput")).toHaveValue("gunmakers");
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await page.goBack();
     await expectForest(page);
+  });
+
+  test("the real Search map keeps a manual pan and restores both Search and the raised town on Back", async ({ page, context, isMobile }) => {
+    test.slow();
+    await page.addInitScript(() => localStorage.setItem("ff-3d-off-v1", "0"));
+    await located(context);
+    await open(page, "/places/loughton/pubs/", { engine: "real", drawn: true });
+    await expect(stage(page)).toHaveAttribute("data-mode", "town", { timeout: 60_000 });
+    const stable3d = () => page.waitForFunction(() => placesMap3d.map?.state?.detailed && !placesMap3d.map.state.moving, null, { timeout: 60_000 });
+    const view3d = () => page.evaluate(() => placesMap3d.map.snapshotCamera());
+    const flatView = () => page.evaluate(() => ({ ...state.viewport }));
+    const clearMapPoint = () => page.evaluate(() => {
+      const { x, y, width, height } = bestVisibleCanvasRect();
+      const d = pixelRatio();
+      return { x: (x + width * 0.5) / d, y: (y + height * 0.45) / d };
+    });
+    const dragClearMap = async () => {
+      const rect = await clearMapPoint();
+      await page.mouse.move(rect.x, rect.y);
+      await page.mouse.down();
+      await page.mouse.move(rect.x + 45, rect.y + 15, { steps: 6 });
+      await page.mouse.up();
+    };
+    await stable3d();
+    // At a wide desktop's whole-town frame there is no further land to pan onto:
+    // first take a genuine closer view, then prove the gesture changed its centre.
+    if (!isMobile) {
+      const whole = await view3d(), point = await clearMapPoint();
+      await page.mouse.move(point.x, point.y);
+      await page.mouse.wheel(0, -650);
+      await expect.poll(async () => (await view3d()).dist).toBeLessThan(whole.dist * 0.9);
+      await stable3d();
+    }
+    const home = await view3d();
+    await dragClearMap();
+    await stable3d();
+    const origin = await view3d();
+    expect(Math.hypot(origin.x - home.x, origin.z - home.z)).toBeGreaterThan(0.1);
+    const filters = await page.evaluate(() => [...state.overviewFilters]);
+
+    await search(page, "gunmakers");
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await page.locator("#mapSearchInput").blur();
+    await page.waitForFunction(() => {
+      const match = state.searchHighlightResults.find((r) => r.item?.name === "Gunmakers Arms");
+      if (!match || state.viewportAnimationFrame || searchCameraFitTimer != null) return false;
+      const point = worldToScreen(searchResultPoint(match.type, match.item));
+      const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+      return activeIconLookup().landmark.has(match.item) && !placesMapCovering() &&
+        point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height;
+    });
+    const fitted = await flatView();
+    await dragClearMap();
+    await expect.poll(async () => Math.abs((await flatView()).tx - fitted.tx)).toBeGreaterThan(10);
+    // A late data/list refresh may change matches, but must not take the camera back.
+    await page.evaluate(() => renderSearchResults());
+    const explored = await flatView();
+    await waitForFrames(page, 30);
+    expect(await flatView()).toEqual(explored);
+    expect(await page.evaluate(() => searchCameraMoved)).toBe(true);
+
+    await pick(page, PUB.name);
+    await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
+    // A real in-range tap with the separate 3D-navigation switch off starts ordinary
+    // flat directions under #1633's policy; it is no longer a static 3D look.
+    await flat(page);
+    await expect.poll(() => page.evaluate(() => Boolean(history.state?.ffTapDirections && selectedCompassTarget())), { timeout: 30000 }).toBe(true);
+    await page.goBack();
+    await expect(page.locator("#mapSearchInput")).toHaveValue("gunmakers");
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await expect.poll(() => page.evaluate(() => history.state?.ffSearchResultsView?.viewport)).toEqual(explored);
+    await expect.poll(flatView).toEqual(explored);
+    await page.locator("#inspectorBack").click();
+    await expect(page).toHaveURL(/\/places\/loughton\/pubs\/$/);
+    await expect(stage(page)).toHaveAttribute("data-mode", "town", { timeout: 60_000 });
+    await expect.poll(async () => {
+      const restored = await view3d();
+      return Math.max(Math.abs(restored.x - origin.x), Math.abs(restored.z - origin.z),
+        Math.abs(restored.dist - origin.dist), Math.abs(restored.yaw - origin.yaw), Math.abs(restored.pitch - origin.pitch));
+    }, { timeout: 60_000 }).toBeLessThan(0.2);
+    expect(await page.evaluate(() => [...state.overviewFilters])).toEqual(filters);
+    expect(await page.evaluate(() => localStorage.getItem("ff-3d-off-v1"))).toBe("0");
+  });
+
+  test("Search works without GPS or a connection after its data is loaded, and never calls for 3D", async ({ page, context }) => {
+    await open(page, "/nearby");
+    await context.setOffline(true);
+    try {
+      await search(page, "gunmakers");
+      await expect(page.locator("#mapSearchResults [data-search-type=landmark]").filter({ hasText: PUB.name })).toBeVisible();
+      await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+      await expect.poll(() => page.evaluate(() => placesMapCovering())).toBe(false);
+      await expect.poll(() => page.evaluate(() => activeIconLookup().landmark.size)).toBeGreaterThan(0);
+    } finally { await context.setOffline(false); }
   });
 
   test("a town picked in Search goes to that town in 3D", async ({ page }) => {
@@ -12606,13 +12709,15 @@ test.describe("The 3D Places map, searching and looking at a place", () => {
       await expect(page).toHaveScreenshot("places-3d-place-look.png");
     });
 
-    test("snapshot: Search and its results over the 3D forest", async ({ page }) => {
+    test("snapshot: Search and its flat results when opened from the 3D forest", async ({ page }) => {
       test.slow();
       await real(page, "/places/");
       await expect(stage(page)).toHaveAttribute("data-mode", "forest", { timeout: 40000 });
       await search(page, "gunmakers");
       await page.locator("#mapSearchInput").blur();
-      await drawnOut(page);
+      await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+      await page.waitForFunction(() => !state.viewportAnimationFrame && state.searchHighlightResults.length > 0);
+      await waitForUiToSettle(page);
       await expect(page).toHaveScreenshot("places-3d-search.png");
     });
   });

@@ -474,21 +474,33 @@ test.describe("phone", () => {
   for (const motion of ["reduce", "no-preference"]) {
     test(`a tap on a pin that lets go of a held sheet opens that place, with motion ${motion === "reduce" ? "reduced" : "on"}`, async ({ page }) => {
       await open(page, "/nearby/search?q=pub", { motion });
+      await page.waitForFunction(() => state.searchHighlightResults.length > 0 &&
+        searchCameraFitTimer === null && searchCameraAppliedKey === searchCameraFitKey &&
+        state.viewportAnimationTo == null);
       await holdSheetAt(page, 0.78);
       const pin = await page.evaluate(() => {
         const ratio = pixelRatio();
         const canvas = els.canvas.getBoundingClientRect();
         const sheetTop = els.inspector.getBoundingClientRect().top;
-        for (const marker of buildActiveMapMarkers(worldToScreenForOverlay, true)) {
-          if (marker.items.length !== 1) continue;
+        // Search deliberately paints its current bounded set even while normal grouping is paused.
+        // Pick an actual singleton from the same paint path the reader can see, before the held
+        // sheet releases; the old buildActiveMapMarkers() returns [] throughout this pause.
+        const { toScreen, tilted } = pinProjection();
+        const painted = builtMarkersToPaint(toScreen, tilted);
+        for (const marker of painted) {
+          if (marker.items.length !== 1 || marker.itemType !== "landmark") continue;
           const screen = { x: marker.screenPt.x, y: marker.screenPt.y - 14 * ratio };
           const x = screen.x / ratio + canvas.left;
           const y = screen.y / ratio + canvas.top;
-          if (x < 40 || x > canvas.right - 40 || y < 100 || y > sheetTop - 40) continue;
-          if (findClusterHit(screen) || userLocationHit(screen)) continue;
-          const hit = findHit(screen, screenToWorld(screen.x, screen.y));
-          if (!["tree", "town-tree", "addedtree", "cow", "landmark"].includes(hit.type)) continue;
-          /** @type {any} */ (window).tappedPlace = hit.item;
+          // The actual DOM hit target is the clearance test; Search has no fixed top overlay here.
+          if (x < canvas.left || x > canvas.right || y < canvas.top || y > sheetTop - 14) continue;
+          if (document.elementFromPoint(x, y) !== els.canvas || userLocationHit(screen)) continue;
+          if (painted.some(other => other.items.length > 1 &&
+            clusterBadgeContains(screen, other.screenPt.x, other.screenPt.y, other.items.length, ratio, 1))) continue;
+          // A pointer over the visible exact result must select it on release, not a fresh hit
+          // calculated after the sheet has already reframed the camera.
+          if (!state.searchHighlightResults.some(r => r.type === "landmark" && r.item === marker.items[0])) continue;
+          /** @type {any} */ (window).tappedPlace = marker.items[0];
           return { x, y };
         }
         return null;

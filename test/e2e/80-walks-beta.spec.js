@@ -1387,3 +1387,65 @@ test.describe("the walks pages keep the map in 2D", () => {
     });
   });
 });
+
+test.describe("walk badges, online and offline", () => {
+  test.use({ serviceWorkers: "allow" });
+
+  test("idle card preparation does not fetch unseen walk badges; a shown badge is saved and works offline", async ({ page, context }) => {
+    const requests = [];
+    context.on("request", (request) => {
+      if (new URL(request.url()).pathname.includes("/data/icons/walk-badges/")) requests.push(request.url());
+    });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => localStorage.setItem("ff-offline-saved-toast-v1", "1"));
+    await page.goto("/nearby");
+    await page.waitForFunction(() => state.dataLoaded === true && navigator.serviceWorker?.controller, null, { timeout: 60_000 });
+    await expect.poll(() => page.evaluate(async () => Boolean(await caches.match("/data/icons/walks-walking.png")))).toBe(true);
+    await page.waitForFunction(() => loadedTowns() && loadedWalks());
+    await waitForNearbyListStable(page);
+    await expect(page.locator("#inspectorBody .walk-card")).toHaveCount(0);
+    // Run the real idle queue to completion, including any requested second pass, not just the map's first load.
+    await page.evaluate(() => prepareNavScreensWhenIdle());
+    await page.waitForFunction(() => !_navScreensPrepareQueued && !_navScreensPrepareRerun);
+    expect(await page.evaluate(() => walksEnabled() && walkCardMemo.size > 0), "the feature and idle card markup warm-up are active").toBe(true);
+    expect(requests, "no walk-specific badge requests during complete idle preparation").toEqual([]);
+    expect(await page.evaluate(async () => {
+      const keys = (await Promise.all((await caches.keys()).map(async (name) => (await caches.open(name)).keys()))).flat();
+      return keys.map((request) => request.url).filter((url) => url.includes("/data/icons/walk-badges/"));
+    }), "no unseen walk badge saved").toEqual([]);
+
+    await page.evaluate(() => chooseTown("loughton"));
+    await page.locator("#inspectorBody .town-tabs").getByText("Walks").click();
+    const badge = page.locator('#inspectorBody .walk-card img[src*="walk-badges/"]').first();
+    const decodedBadge = () => badge.evaluate((img) => img.complete && img.naturalWidth > 0 ? img.currentSrc : "");
+    await expect(badge).toBeVisible();
+    await badge.scrollIntoViewIfNeeded();
+    await expect(badge).toBeInViewport({ ratio: 1 });
+    let src;
+    await expect.poll(async () => Boolean(src = await decodedBadge())).toBe(true);
+    expect(new URL(src).pathname).toMatch(/\/walk-badges\/[^/]+-(96|192|384)\.png$/);
+    expect(requests).toContain(src);
+    await expect.poll(() => page.evaluate(async (url) => Boolean(await caches.match(url)), src)).toBe(true);
+    // Compare the cache's actual bytes before a fetch could itself save the badge.
+    expect(await page.evaluate(async (url) => {
+      const shown = new Uint8Array(await (await caches.match(url)).arrayBuffer());
+      const fallback = new Uint8Array(await (await caches.match("/data/icons/walks-walking.png")).arrayBuffer());
+      return shown.length > 0 && (shown.length !== fallback.length || shown.some((byte, i) => byte !== fallback[i]));
+    }, src), "the visible card decoded and saved its real responsive badge, not the plain walking fallback").toBe(true);
+
+    await context.setOffline(true);
+    await page.waitForFunction(() => !navigator.onLine);
+    await page.locator("#inspectorBody .town-tabs").getByText("About").click();
+    await page.locator("#inspectorBody .town-tabs").getByText("Walks").click();
+    await expect(badge).toBeVisible();
+    await badge.scrollIntoViewIfNeeded();
+    await expect(badge).toBeInViewport({ ratio: 1 });
+    await expect.poll(decodedBadge).toBe(src);
+    expect(await page.evaluate(async (url) => {
+      const saved = new Uint8Array(await (await caches.match(url)).arrayBuffer());
+      const offline = new Uint8Array(await (await fetch(url)).arrayBuffer());
+      return saved.length === offline.length && saved.every((byte, i) => byte === offline[i]);
+    }, src), "the previously shown badge still answers with its own saved bytes offline").toBe(true);
+  });
+});

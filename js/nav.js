@@ -1404,8 +1404,9 @@ function setupNavHighlightPressFeedback() {
 // input that can summon a keyboard: the Report screen and the Search screen (Settings uses a
 // <select>, Filter has no text input).
 //
-// Report and Search only shift the same fixed-height sheet. The panel never changes height while
-// typing, so changing screens and opening a keyboard cannot change the map's available area.
+// Report keeps its fixed-height sheet. Search temporarily compacts its sheet into the visible
+// viewport, reserving a map strip and leaving the reader's saved height untouched.
+let searchKeyboardCommitted = false;
 const REPORT_KEYBOARD_INSET_MIN_PX = 40; // ignore sub-keyboard-sized viewport jitter (e.g. browser chrome show/hide)
 
 function setupReportKeyboardAvoidance() {
@@ -1418,8 +1419,18 @@ function setupReportKeyboardAvoidance() {
   document.addEventListener("focusout", (event) => {
     if (!event.target?.matches?.("#mapSearchInput, #reportDetails")) return;
     if (!els.inspector?.classList.contains("keyboard-avoiding")) return;
-    [0, 350].forEach((delay) => setTimeout(() => requestAnimationFrame(handleReportViewportChange), delay));
+    retryReportViewportAfterEditing();
   });
+}
+
+// Done may arrive after the focusout retries have already run (a slow pointer-up or a busy main thread).
+// Read again after that explicit action, but never let an old retry disturb a newly focused text editor.
+function retryReportViewportAfterEditing() {
+  if (!els.inspector?.classList.contains("keyboard-avoiding")) return;
+  [0, 350].forEach((delay) => setTimeout(() => requestAnimationFrame(() => {
+    if (document.activeElement?.matches?.("#mapSearchInput, #reportDetails")) return;
+    handleReportViewportChange();
+  }), delay));
 }
 
 function handleReportViewportChange() {
@@ -1430,6 +1441,29 @@ function handleReportViewportChange() {
   }
   const viewport = window.visualViewport;
   const inset = Math.max(0, window.innerHeight - (viewport.height + viewport.offsetTop));
+  const searchEditing = state.searchScreenOpen && isBottomSheetLayout()
+    && (document.activeElement?.id === "mapSearchInput" || els.inspector.classList.contains("search-keyboard-editing"))
+    && (viewport.scale === undefined || Math.abs(viewport.scale - 1) < 0.01)
+    && window.innerHeight - viewport.height >= REPORT_KEYBOARD_INSET_MIN_PX;
+  if (searchEditing) {
+    const wasEditing = els.inspector.classList.contains("search-keyboard-editing");
+    els.inspector.style.setProperty("--search-visual-height", `${viewport.height}px`);
+    els.inspector.style.setProperty("--keyboard-inset", `${inset}px`);
+    els.inspector.classList.add("keyboard-avoiding", "search-keyboard-editing");
+    els.inspectorActions?.classList.add("search-keyboard-obscured");
+    if (!wasEditing) {
+      const scroll = els.inspector.querySelector(".inspector-scroll");
+      if (scroll) scroll.scrollTop = 0;
+    }
+    _overlapRectCache = undefined;
+    forgetPanVisibleRect();
+    scheduleSearchKeyboardFit();
+    requestDraw();
+    return;
+  }
+  if (els.inspector.classList.contains("search-keyboard-editing")) clearReportKeyboardInset();
+  // A short visual viewport from zooming or chrome alone is not a Search keyboard.
+  if (state.searchScreenOpen) { clearReportKeyboardInset(); return; }
   if (inset < REPORT_KEYBOARD_INSET_MIN_PX) {
     clearReportKeyboardInset();
     return;
@@ -1444,8 +1478,33 @@ function handleReportViewportChange() {
 
 function clearReportKeyboardInset() {
   if (!els.inspector || !els.inspector.classList.contains("keyboard-avoiding")) return;
-  els.inspector.classList.remove("keyboard-avoiding");
+  const wasSearchEditing = els.inspector.classList.contains("search-keyboard-editing");
+  // The last visual-viewport event can jump straight from a partly closed
+  // keyboard to the full window. Settle the final numeric editing height
+  // while transitions are still disabled, then remove the editing class:
+  // otherwise the ordinary 420ms height transition briefly overshoots the
+  // resting top before sliding back up.
+  const visual = window.visualViewport;
+  if (wasSearchEditing && visual && window.innerHeight - visual.height < REPORT_KEYBOARD_INSET_MIN_PX
+      && (visual.scale === undefined || Math.abs(visual.scale - 1) < 0.01)) {
+    els.inspector.style.setProperty("--search-visual-height", `${window.innerHeight}px`);
+    els.inspector.style.setProperty("--keyboard-inset", "0px");
+    els.inspector.getBoundingClientRect();
+  }
+  const hadDoneFocus = document.activeElement?.id === "mapSearchDone"
+    || (searchKeyboardCommitted && document.activeElement === document.body);
+  searchKeyboardCommitted = false;
+  els.inspector.classList.remove("keyboard-avoiding", "search-keyboard-editing");
   els.inspector.style.removeProperty("--keyboard-inset");
+  els.inspector.style.removeProperty("--search-visual-height");
+  els.inspectorActions?.classList.remove("search-keyboard-obscured");
+  if (wasSearchEditing && state.searchScreenOpen) {
+    if (hadDoneFocus) {
+      els.inspectorTitle.tabIndex = -1;
+      els.inspectorTitle.focus({ preventScroll: true });
+    }
+    scheduleSearchKeyboardFit();
+  }
   // The stage may have been measured while the keyboard was up and no window resize follows on iOS,
   // so re-measure the canvas now that the sheet is back in place. Only the size and a redraw: a
   // refit here would override the framing of a place the user just opened from the search results.
@@ -2117,17 +2176,19 @@ function setupSearchAndNavHandlers() {
     if (event.key !== "Enter") return;
     const input = event.target.closest("#mapSearchInput");
     if (!input) return;
-    // Enter on a phone dismisses the keyboard and usually commits the first result.
-    // Repeated physical tag numbers need a deliberate choice of register record instead.
+    if (event.isComposing) return;
     event.preventDefault();
-    input.blur();
-    // The rows on screen may still be the last query's.
-    finishPendingSearch();
+    // The phone's Search key shows the matches on the map, not an implicit destination.
+    // Desktop Enter retains its first-result shortcut, as do explicit row activations.
+    const phone = els.inspector.classList.contains("search-keyboard-editing")
+      || (isBottomSheetLayout() && window.matchMedia?.("(pointer: coarse)").matches);
+    finishSearchEditing();
     const first = els.inspectorBody.querySelector("[data-search-type][data-search-key]");
     if (searchTagSelectionNeedsChoice()) {
       first?.focus();
       return;
     }
+    if (phone) return;
     if (first) openSearchResult(first.dataset.searchType, first.dataset.searchKey);
   });
 
@@ -2139,9 +2200,11 @@ function setupSearchAndNavHandlers() {
   window.addEventListener("popstate", () => {
     if (settleSetupHistoryReturn()) return;
     const direction = popstateDirection();
+    const returnFromSearch = state.searchScreenOpen && direction === "back" ? history.state?.ffSearchOriginView : null;
     const slideSeq = screenSlideSeq();
     restoreNearbyAnchorFromHistory(direction);
     applyRouteFromUrl(direction);
+    if (returnFromSearch && !state.searchScreenOpen) restoreSearchOriginView(returnFromSearch);
     if (typeof placesMapWalked === "function") placesMapWalked();
     // A step that slid to another screen has just drawn it; drawing /walks again would cancel that slide.
     if (screenSlideSeq() === slideSeq && typeof redrawRestoredWalksList === "function") redrawRestoredWalksList();
@@ -2165,6 +2228,10 @@ function setupSearchAndNavHandlers() {
   });
 
   els.inspectorBody.addEventListener("click", (event) => {
+    if (event.target.closest("#mapSearchDone")) {
+      finishSearchEditing();
+      return;
+    }
     const searchClear = event.target.closest("#mapSearchClear");
     if (searchClear) {
       const input = document.getElementById("mapSearchInput");
@@ -3555,6 +3622,7 @@ function recentreShowsRoute() {
 }
 
 function beginFreePan() {
+  if (state.searchScreenOpen) searchMapTakenByReader();
   // A recentre's ring and pin return still waiting on its landing: this pan cancels that timer below.
   const returnPending = !state.freePan && _panSettleTimer != null;
   if (!state.freePan) {
@@ -4084,6 +4152,11 @@ function recentreMap() {
     endFreePan({ fade: true });
   } else syncLocationButton();
   if (turned != null) leaveUserHeading(turned);
+  if (state.searchScreenOpen && state.searchHighlightResults.length) {
+    searchCameraMoved = false;
+    fitCameraToSearchHighlights();
+    return;
+  }
   // Back to the reader means leaving the spot being browsed too, and that is the whole move: a camera tween started
   // beside the origin slide would throw the map past the reader for a frame. A slide starts from the spot's own
   // framing, so a view panned away from it eases from where it is instead.

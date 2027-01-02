@@ -374,8 +374,8 @@ const state = {
   searchQuery: "",
   // A guide key (js/tree-guide.js) when the Search screen is showing one tree species ("Find other beech trees"), else "".
   searchSpecies: "",
-  // The top SEARCH_HIGHLIGHT_LIMIT results for the current query, kept so the renderer can ring
-  // them on the map and the camera can fit all of them (updateSearchHighlight). Reset
+  // The listed results for the current query/tab, kept so the renderer can mark
+  // their real locations and the camera can fit them (updateSearchHighlight). Reset
   // to [] wherever Search stands down (setInspectorSelectionChrome, js/inspector.js).
   searchHighlightResults: [],
   // A real fix more than FAR_FROM_FOREST_METRES from the forest boundary (updateFarFromForest):
@@ -1356,8 +1356,8 @@ async function boot() {
 // One run at a time. A call that arrives mid-run (a dataset finished after the first pass began) asks for one more
 // pass when the queue drains; the passes are cheap when nothing changed, since each step only re-reads its cache.
 // Builds the Walks page's cards ahead of the tap (the card markup is memoised per walk, and the map backdrops behind each are
-// projected once) and decodes their badge images, so the first Walks tab or nav tap lands on cards that are ready. The decoded
-// images are held in a short array so the browser keeps them in memory; a new warm-up replaces the last.
+// projected once) and warms the shared small icons. A walk's own badge is loaded only when a real card shows it, never while
+// preparing off-screen markup (the service worker caches it on first use). The warmed shared images are held until the next pass.
 let _warmedWalkImages = [];
 // The cards are built a few at a time, each slice its own idle step (a step may return the next one to run), so the warm-up
 // never holds the main thread for the whole page's worth of map backdrops while the reader is part-way through a move.
@@ -1385,7 +1385,7 @@ function warmWalkImages() {
   const images = [];
   template.content.querySelectorAll("img").forEach((img) => {
     const src = img.getAttribute("src");
-    if (!src) return;
+    if (!src || src.includes("/walk-badges/")) return;
     const warm = new Image();
     if (img.getAttribute("sizes")) warm.sizes = img.getAttribute("sizes");
     if (img.getAttribute("srcset")) warm.srcset = img.getAttribute("srcset");
@@ -2241,7 +2241,7 @@ function applyBoundsToViewport(bounds, options = {}) {
       { scale: targetScale, tx: targetTx, ty: targetTy },
       options.durationMs || DEFAULT_VIEWPORT_ANIMATION_MS,
       undefined,
-      { cinematic: Boolean(options.cinematic), deliberate: Boolean(options.deliberate), focusPoint: { x: focusRect.x + viewportWidth / 2, y: focusRect.y + viewportHeight / 2 } },
+      { cinematic: Boolean(options.cinematic), deliberate: Boolean(options.deliberate), fixedDuration: Boolean(options.fixedDuration), focusPoint: { x: focusRect.x + viewportWidth / 2, y: focusRect.y + viewportHeight / 2 } },
     );
     return;
   }
@@ -2717,6 +2717,17 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
 
 function bestVisibleCanvasRect({ assumeInspectorOpen = false } = {}) {
   const full = visibleCanvasRect();
+  // Search editing is the one mode where the layout viewport extends behind the keyboard.
+  // Fit only in the actual visible strip above the compact sheet, never behind its keyboard.
+  if (state.searchScreenOpen && els.inspector?.classList.contains("search-keyboard-editing")) {
+    const visual = window.visualViewport;
+    const stageTop = (els.mapStage || els.canvas).getBoundingClientRect().top;
+    const sheet = assumeInspectorOpen ? settledInspectorRect() : inspectorRectAtRest();
+    const dpr = pixelRatio();
+    const top = clamp((visual.offsetTop - stageTop) * dpr, full.y, full.y + full.height);
+    const bottom = clamp((Math.min(sheet.top, visual.offsetTop + visual.height) - stageTop) * dpr, top, full.y + full.height);
+    return { x: full.x, y: top, width: full.width, height: Math.max(1, bottom - top) };
+  }
   const overlapRaw = inspectorCanvasOverlapRect({ assumeInspectorOpen });
   if (!overlapRaw) return full;
   const clampedOverlapX = clamp(overlapRaw.x, full.x, full.x + full.width);
@@ -3807,6 +3818,11 @@ function previewNavScreenActive(current) {
 }
 
 function setNavScreenActive(current = null, { preserveHighlight = false } = {}) {
+  // A route left while the keyboard was still animating must not inherit Search's compact sheet.
+  if (current !== els.searchToggle && els.inspector?.classList.contains("search-keyboard-editing")) {
+    document.getElementById("mapSearchInput")?.blur();
+    clearReportKeyboardInset();
+  }
   const nav = document.querySelector(".inspector-actions");
   const previewTarget = nav?._navHighlightPreviewTarget;
   const keepPressingTarget = previewTarget && (previewTarget === current || (preserveHighlight && !current))
@@ -5760,7 +5776,7 @@ function walkStopNavigable(screen) {
 function tiltFlatScreenActive() {
   // A place the reader has opened (inside a town too) is a location like any other: it follows the phone's pitch, as
   // tiltActive() does. Only the screens that frame many places (a town's own page, its lists) stay flat.
-  if (state.townChoosing || walksPageShowing() || radiusOffSurvey()) return true;
+  if (state.searchScreenOpen || state.townChoosing || walksPageShowing() || radiusOffSurvey()) return true;
   // A walk leans back with the phone as Nearby does (its camera is still held on the walk: js/tilt.js tiltFitFlatPoints). With
   // reduced motion it is flat, except an unreached stop with a location, which the reader is being navigated to like any place.
   // Mirrors selectedCompassTarget's navTarget condition without creating it.
@@ -6162,6 +6178,7 @@ function categorySurveyFramePoints() {
 // free-pan state): late data must not pull the camera back. Keyed on the filter set, like
 // manualCameraOverrideFor is on the selection, so another landing hands the camera back.
 function markSurveyCameraMoved() {
+  if (state.searchScreenOpen) searchMapTakenByReader();
   if (radiusOffSurvey()) state.surveyCameraMovedFor = state.overviewFilters.join(",");
   const town = townFrameScope();
   if (town && town.town) state.townCameraMovedFor = town.town.slug;
@@ -6221,6 +6238,7 @@ function renderNearestItemsHtml(entries) {
 // What a Nearby entry is called, and the key its row opens it by (focusOverviewItem). Shared with the pill beside the dot
 // (js/ahead-hint.js), so both say and open the same thing.
 function nearestEntryName({ type, item }) {
+  if (type === SEARCH_MARKER_TYPE) return searchResultName(item.result.type, item.result.item);
   if (type === "town-tree") return townTreeName(item);
   if (type === "tree") return treeDisplayName(item);
   if (type === "cow") return cowName(item);
@@ -6229,6 +6247,7 @@ function nearestEntryName({ type, item }) {
 }
 
 function nearestEntryKey({ type, item }) {
+  if (type === SEARCH_MARKER_TYPE) return `${item.result.type}:${item.result.key}`;
   if (type === "tree") return treeHashKey(item);
   if (type === "cow") return cowKey(item);
   if (type === "path") return pathHashKey(item);
@@ -8662,6 +8681,7 @@ function cameraOriginPoint(useFinalBrowseState = false) {
 // startNearbyOriginTransition is called before state.nearbyAnchor changes.
 // `picked`: what is about to be selected, where that is known already.
 function startCameraOriginTransition(picked = null) {
+  if (state.searchScreenOpen && typeof rememberSearchResultsView === "function") rememberSearchResultsView();
   // Keep a render-only snapshot of the set that is leaving. Hit testing still switches to the
   // destination lookup immediately, but the old pins can now fade out in order instead of
   // disappearing as one opaque slab and leaving a blank map under the camera move.

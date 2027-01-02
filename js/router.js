@@ -517,6 +517,7 @@ function setHashFromSelection(value, { force = false } = {}) {
   // Only a real route change touches the stored place: a re-render of the screen already showing must
   // not clobber what another tab stored.
   trackLastPlaceForRoute(value);
+  if (window.location.pathname === ROUTE_PATHS[ROUTE_SEARCH] && pathname !== ROUTE_PATHS[ROUTE_SEARCH]) rememberSearchResultsView();
   // The same path and fragment is the same screen: a different query (its radius, the chips that are on) only describes it,
   // so it fills the entry in and Back leaves the screen on the first press. A forced push (a group with no address of its
   // own) always adds its entry.
@@ -691,6 +692,8 @@ function navigateInApp(href, direction = "forward", { selectionTap = false } = {
   const targetUrl = `${pathname}${search}${hash}`;
   const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   if (targetUrl === currentUrl) return;
+  if (window.location.pathname === ROUTE_PATHS[ROUTE_SEARCH]) rememberSearchResultsView();
+  if (pathname === ROUTE_PATHS[ROUTE_SEARCH] && window.location.pathname !== pathname) rememberSearchOriginView();
   writeHistoryEntry(
     "pushState",
     { [NAV_DEPTH_KEY]: navDepth() + 1, [NEARBY_ANCHOR_KEY]: nearbyAnchorSnapshot() },

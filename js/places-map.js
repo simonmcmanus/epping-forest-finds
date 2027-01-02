@@ -5,12 +5,12 @@
 // A classic script loaded before js/app.js (see app.html). At load time it remembers its own tag and its state, and on
 // /places/ itself asks for what the 3D map begins on; the app's hooks call in once boot() has begun. The screen is read from the app's state after each draw,
 // so every way of arriving or leaving settles the same way:
-//   forest          /places/ (state.townChoosing), also behind Settings, Feedback and an empty Search opened over it. And the
+//   forest          /places/ (state.townChoosing), also behind Settings and Feedback opened over it. And the
 //                   Community screen, with the reader's own pins on it and the camera framing them ("mine")
 //   town:<slug>     a town's About page: that town raised by itself, in 3D. With a category chosen, or on its Nearby tab, the
 //                   same town with the app's own pins on it ("pinned")
 //   place:<slug>:<key>  the page of a place, a tree or a cow on a town's land, however it was opened: the camera goes down to it
-//                   Settings, Feedback and an empty Search opened over a raised town or such a place leave it there behind them
+//                   Settings and Feedback opened over a raised town or such a place leave it there behind them
 //   none            anything else: the 2D map alone. From a raised town the engine falls into it ("falling"), if what has
 //                   opened is a view of the map; otherwise it fades off
 // On a phone /places/ is the whole screen: its sheet rests at its peek (the "sheet" part at the end).
@@ -226,7 +226,8 @@ function placesMapManuallyFlat() {
   return placesMap3d.manualFlatAt === placesMapAddress();
 }
 function placesMapScreen() {
-  if (placesMapManuallyFlat()) return "none";
+  // Search owns a flat, interactive results map, even with 3D Always saved.
+  if (state.searchScreenOpen || placesMapManuallyFlat()) return "none";
   if (!state.dataLoaded || !loadedTowns()) return "none";
   if (walkScreen()) return placesMapPlace() || "none";
   if (placesMapMine()) return !map3dPreferenceAlways() || !placesMapShows() ? "none" : placesMap3d.ownTown ? `town:${placesMap3d.ownTown}` : "forest";
@@ -261,10 +262,9 @@ function placesMapGroup() {
 }
 // Whether the raised town that is the screen has pins on it: any address of a town but its own page.
 function placesMapChosen() { return !/^\/places\/[a-z0-9-]+\/?$/.test(window.location.pathname); }
-// A screen over Places that has nothing of its own to show on the map. Search is one, with results too: the 3D map stays
-// behind them.
+// A screen over Places that has nothing of its own to show on the map. Search has its own flat results map.
 function placesMapBehind() {
-  return secondaryScreenActive() && state.selected?.type !== "community";
+  return secondaryScreenActive() && !state.searchScreenOpen && state.selected?.type !== "community";
 }
 // The same over a raised town, or over a place in it: that stays behind the panel as it is, with its pins. Not behind Filters, which
 // are chosen for what the map shows.
@@ -580,6 +580,7 @@ function placesMapSync({ rising = false } = {}) {
     if (!placesMapUnder()) placesMapPinTown(true);
     placesMapWhole();
     placesMapReady();
+    if (typeof restoreSearchOrigin3dCamera === "function") restoreSearchOrigin3dCamera();
     return;
   }
   // The first time, the towns of the forest spring up out of the flat land. That can begin before the last of it is there,
@@ -1476,6 +1477,7 @@ function placesMapMove(promise) {
     if (move !== s.move) return;
     s.opening = false;
     placesMapStayed();
+    if (typeof restoreSearchOrigin3dCamera === "function") restoreSearchOrigin3dCamera();
     placesMapCards();
     const couldNotLeave = s.leaving && landed === false;
     s.leaving = false;

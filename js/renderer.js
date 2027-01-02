@@ -1108,6 +1108,7 @@ function drawFrame() {
   }
   drawSelectedRoadOverlay(ctx);
   drawSelectedPathOverlay(ctx);
+  if (typeof syncSearchResultVisibility === "function") syncSearchResultVisibility();
   drawTiltDistanceFade(ctx, width, height);
   drawOverlay();
 
@@ -3651,7 +3652,10 @@ const MARKER_TYPES = ["tree", "town-tree", "landmark", "cow", "path", "water"];
 // pass. They are kept out of MARKER_TYPES on purpose: that list is the categories a place can be selected
 // as (pinsHiddenBySelection, findHit), and the Community screen selects none of them.
 const COMMUNITY_MARKER_TYPE = "community";
-const MARKER_LOOKUP_TYPES = [...MARKER_TYPES, COMMUNITY_MARKER_TYPE];
+// Non-place Search results still have a start/anchor on the map (roads, railways, towns and
+// walks). They use the same marker grouping without becoming normal Nearby locations.
+const SEARCH_MARKER_TYPE = "search-result";
+const MARKER_LOOKUP_TYPES = [...MARKER_TYPES, COMMUNITY_MARKER_TYPE, SEARCH_MARKER_TYPE];
 // Tap geometry only (the frozen set during a zoom fade): breathing room around the box, and the
 // smallest comfortable touch target. Neither takes part in deciding what merges.
 const MARKER_COLLISION_GAP_CSS_PX = 4;
@@ -3762,6 +3766,7 @@ function clusterKindOf(type, item) {
   if (type === "tree" || type === "town-tree") return "tree";
   if (type === "cow" || type === "path" || type === "water") return "nature";
   if (type === COMMUNITY_MARKER_TYPE) return "community";
+  if (type === SEARCH_MARKER_TYPE) return item.result.type === "railway" || item.result.type === "road" ? "transport" : item.result.type === "walk" ? "nature" : "other";
   let kind = _clusterKindMemo.get(item);
   if (kind) return kind;
   if (isPubCategory(item) || isCafeCategory(item) || isRestaurantCategory(item)) kind = "food";
@@ -3797,7 +3802,8 @@ function resetMarkerGroupMemory() {
 function markerMemoryKey() {
   if (communityScreenOpen()) return "community";
   if (state.selectionTransition && state.selectionTransition.mapHeld) return "held";
-  if (state.searchScreenOpen && state.searchHighlightResults.length) return "search";
+  if (state.searchScreenOpen && (state.searchHighlightResults.length ||
+      (typeof searchUsesOwnPins === "function" && searchUsesOwnPins()))) return "search";
   if (state.clusterExpanded) return "expanded";
   if (aheadViewActive()) return "ahead";
   return "main";
@@ -4553,16 +4559,20 @@ function pinSpreadHide() {
   _pinSpread?.element?.remove();
   _pinSpread = null;
 }
-// A group on the Community screen's 3D map that no tap can part: { visit, items }. It has no list in the panel.
+// A group on Community or Search that no tap can part. It belongs to its visit/query, not a Nearby group.
 let _ownSpread = null;
 function pinSpreadOwn(group) {
   pinSpreadHide();
-  _ownSpread = { visit: state.selected, items: group.items.slice() };
+  _ownSpread = { visit: state.selected, items: group.items.slice(),
+    search: state.searchScreenOpen ? [state.searchQuery, state.searchSpecies] : null };
   requestDraw();
 }
 // Takes the group's one pin off the canvas while its members stand spread.
 function pinSpreadSync(markers, toScreen) {
-  const own = _ownSpread && _ownSpread.visit === state.selected ? _ownSpread : null;
+  const own = _ownSpread && (_ownSpread.search
+    ? state.searchScreenOpen && _ownSpread.search[0] === state.searchQuery && _ownSpread.search[1] === state.searchSpecies
+    : _ownSpread.visit === state.selected && !state.searchScreenOpen) ? _ownSpread : null;
+  if (!own && _ownSpread?.search) _ownSpread = null;
   const group = own || state.clusterExpanded;
   const open = own || isOverviewScreenActive();
   const marker = own ? markers.find((one) => one.items.length === own.items.length && one.items.every((item) => own.items.includes(item)))
@@ -4651,6 +4661,14 @@ function builtMarkersToPaint(toScreen, tilted) {
       const saved = state.overviewFilters;
       state.overviewFilters = walkPageFilterKeys.slice();
       try { return buildActiveMapMarkers(toScreen, tilted); } finally { state.overviewFilters = saved; }
+    }
+  }
+  if (state.searchScreenOpen && typeof searchUsesOwnPins === "function" && searchUsesOwnPins()) {
+    if (markerGroupingPaused()) {
+      // Search is a bounded set. Group its current matches at this frame's camera
+      // rather than holding a group from the old zoom while the result fit moves.
+      _frozenPaintView = null;
+      return (_lastMarkerBuild = buildMapMarkers(activeIconLookup(), toScreen, "search", tilted));
     }
   }
   if (!markerGroupingPaused()) {
@@ -6931,6 +6949,21 @@ function markerItemIconSrc(type, item) {
       return iconPath("cow");
     case COMMUNITY_MARKER_TYPE:
       return `vector:community-${item.kind}`;
+    case SEARCH_MARKER_TYPE: {
+      const { type, item: original } = item.result;
+      const name = type === "town" ? townButtonIconName(original.signpost) : type === "walk" || type === "path" ? "waymarked" : type === "water" ? "ponds" : type === "railway" ? "railway" : type === "road" ? "road" : "pin";
+      const src = iconPath(name) || iconPath("pin");
+      // Canvas images cannot use the badge's HTML srcset. The normal pin's artwork is R * 1.85
+      // (drawPngMapIcon), at most about 39 CSS px wide. Use the device's stable density rather
+      // than the lower canvas density during motion, so a zoom or animation does not download a
+      // second rendition or briefly replace the same badge. Clusters and spread pins share it.
+      if (type === "town" && /\/town-[a-z-]+-badge\.png$/.test(src)) {
+        const width = MAP_PNG_ICON_SIZE * MAP_ICON_SCALE_UNSELECTED * 0.32 * 1.85 * cappedDevicePixelRatio();
+        const pixels = RESPONSIVE_BADGE_SIZES.find(size => size >= width) || RESPONSIVE_BADGE_SIZES.at(-1);
+        return `${src.slice(0, -4)}-${pixels}.png`;
+      }
+      return src;
+    }
     case "path":
       return iconPath("waymarked");
     case "water":
@@ -6997,7 +7030,7 @@ function clusterKindsByCategoryUncached(marker) {
     for (const item of items) {
       const src = markerItemIconSrc(type, item);
       const key = type === "tree" || type === "town-tree" ? `${type}:${src}` : type === "landmark" ? `landmark:${landmarkClusterKey(item)}`
-        : type === COMMUNITY_MARKER_TYPE ? `community:${item.kind}` : type;
+        : type === COMMUNITY_MARKER_TYPE ? `community:${item.kind}` : type === SEARCH_MARKER_TYPE ? `search:${src}` : type;
       const entry = byKey.get(key);
       if (entry) entry.count++;
       else byKey.set(key, { key, src, count: 1, itemType: type });
@@ -7267,6 +7300,7 @@ function drawItemPin(ctx, type, item, x, y, size) {
   if (type === "path") return drawPngMapIcon(ctx, iconPath("waymarked"), x, y, size);
   if (type === "water") return drawPngMapIcon(ctx, iconPath("ponds"), x, y, size);
   if (type === COMMUNITY_MARKER_TYPE) return drawCommunityMark(ctx, item, x, y, size);
+  if (type === SEARCH_MARKER_TYPE) return drawPngMapIcon(ctx, markerItemIconSrc(type, item), x, y, size);
   return false;
 }
 
@@ -7853,6 +7887,17 @@ let _groupIconLookupCache = null;
 // not entries in this lookup, so a road/railway search match stays visible the way every line
 // already is; only the point types (tree/landmark/cow/path/water) need narrowing here.
 let _searchIconLookupCache = null;
+const _searchAnchorMarkers = new WeakMap();
+function searchAnchorMarker(result, point) {
+  let marker = _searchAnchorMarkers.get(result.item);
+  if (!marker) {
+    marker = { result, point };
+    _searchAnchorMarkers.set(result.item, marker);
+  }
+  marker.result = result;
+  marker.point = point;
+  return marker;
+}
 
 function buildSearchIconLookup() {
   const results = state.searchHighlightResults;
@@ -7861,11 +7906,13 @@ function buildSearchIconLookup() {
   }
   const result = {
     tree: new Set(), "town-tree": new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(),
-    outOfRadius: new Set(),
+    [SEARCH_MARKER_TYPE]: new Set(), outOfRadius: new Set(),
   };
   for (const entry of results) {
     const set = result[entry.type];
-    if (set) set.add(entry.item);
+    if (set && entry.item.point) { set.add(entry.item); continue; }
+    const point = searchResultPoint(entry.type, entry.item);
+    if (point) result[SEARCH_MARKER_TYPE].add(searchAnchorMarker(entry, point));
   }
   _searchIconLookupCache = { results, result };
   return result;
@@ -7979,7 +8026,8 @@ function activeIconLookup() {
   // route/destination overlay catches up, but Nearby pins must not leak through the handoff.
   if (hasRealSelection() && state.selectionTransition.mapHeld) return SELECTED_NAVIGATION_EMPTY_ICON_LOOKUP;
   if (selectedNavigationMapModeActive()) return SELECTED_NAVIGATION_EMPTY_ICON_LOOKUP;
-  if (state.searchScreenOpen && state.searchHighlightResults.length) return buildSearchIconLookup();
+  if (state.searchScreenOpen && (state.searchHighlightResults.length ||
+      (typeof searchUsesOwnPins === "function" && searchUsesOwnPins()))) return buildSearchIconLookup();
   return buildNearbyIconLookup();
 }
 

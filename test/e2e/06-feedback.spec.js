@@ -367,42 +367,175 @@ test.describe("Feedback / Report screen — keyboard avoidance (VisualViewport)"
     await expect(page.locator("#inspector")).not.toHaveClass(/keyboard-avoiding/);
   });
 
-  test("also applies to the Search screen's query field", async ({ page }) => {
+  for (const [width, inset, offset] of [[390, 260, 0], [390, 300, 0], [320, 340, 35]]) {
+    test(`Search editing leaves a usable map: ${width}px, ${inset}px keyboard, offset ${offset}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.click("#searchToggle");
+      await page.fill("#mapSearchInput", "Railway Bell");
+      await expect(page.locator("#mapSearchResults .nearest-item").first()).toContainText("Railway Bell");
+      await page.locator("#mapSearchInput").focus();
+      const before = await waitForStableBoundingBox(page.locator("#inspector"));
+      await page.evaluate(({ inset, offset }) => {
+        window.visualViewport.offsetTop = offset;
+        window.visualViewport.height = window.innerHeight - inset;
+        window.visualViewport.dispatchEvent(new Event("resize"));
+      }, { inset, offset });
+      await expect(page.locator("#inspector")).toHaveClass(/search-keyboard-editing/);
+      await expect(page.locator("#mapSearchDone")).toBeVisible();
+      await expect(page.locator(".inspector-actions")).toBeHidden();
+      const sheet = await waitForStableBoundingBox(page.locator("#inspector"));
+      expect(sheet.y - offset).toBeGreaterThan(180);
+      expect(sheet.y + sheet.height).toBeLessThanOrEqual(844 - inset + offset);
+      expect(sheet.height).toBeLessThan(before.height);
+      const field = await page.locator("#mapSearchInput").boundingBox();
+      const done = await page.locator("#mapSearchDone").boundingBox();
+      expect(field.height).toBeGreaterThanOrEqual(44);
+      expect(done.height).toBeGreaterThanOrEqual(44);
+      expect(field.x + field.width).toBeLessThanOrEqual(done.x);
+      const result = await page.locator("#mapSearchResults .nearest-item").first().boundingBox();
+      expect(Math.min(result.y + result.height, sheet.y + sheet.height) - Math.max(result.y, sheet.y)).toBeGreaterThan(35);
+      await expect(page.locator("#mapSearchInput")).toHaveValue("Railway Bell");
+      if (inset === 300) {
+        // Delayed pointer-up: the browser moves focus on pointer-down. On a busy device the
+        // original focusout retries can both be spent before Done actually handles the click.
+        await page.mouse.move(done.x + done.width / 2, done.y + done.height / 2);
+        await page.mouse.down();
+        await expect(page.locator("#mapSearchInput")).not.toBeFocused();
+        await page.waitForTimeout(450);
+        await page.mouse.up();
+      } else await page.locator("#mapSearchDone").click();
+      // iOS can close without sending a final viewport event. focusout's retry must restore.
+      await page.evaluate(() => {
+        window.visualViewport.offsetTop = 0;
+        window.visualViewport.height = window.innerHeight;
+      });
+      await expect(page.locator("#inspector")).not.toHaveClass(/keyboard-avoiding/);
+      await expect(page.locator(".inspector-actions")).toBeVisible();
+      await expect(page.locator("#mapSearchInput")).not.toBeFocused();
+      await expect(page.locator("#mapSearchInput")).toHaveValue("Railway Bell");
+      await expect(page).toHaveURL(/nearby\/search/);
+      await expect.poll(async () => (await page.locator("#inspector").boundingBox()).height).toBeCloseTo(before.height, 0);
+    });
+  }
+
+  test("Search Done retries do not dismiss a quickly refocused editor", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.click("#searchToggle");
-    await expect(page.locator("#mapSearchInput")).toBeVisible();
-
-    const beforeBox = await waitForStableBoundingBox(page.locator("#mapSearchInput"));
-    const insetPx = 260;
-    await simulateKeyboardInset(page, insetPx);
-
-    await expect(page.locator("#inspector")).toHaveClass(/keyboard-avoiding/);
-    const afterBox = await waitForStableBoundingBox(page.locator("#mapSearchInput"));
-    expect(beforeBox.y - afterBox.y).toBeGreaterThan(insetPx - 20);
-
-    // Closing the keyboard clears the avoidance state
+    await page.fill("#mapSearchInput", "Railway Bell");
+    await expect(page.locator("#mapSearchResults .nearest-item").first()).toContainText("Railway Bell");
+    await simulateKeyboardInset(page, 300);
+    await expect(page.locator("#inspector")).toHaveClass(/search-keyboard-editing/);
+    await page.evaluate(() => {
+      document.getElementById("mapSearchDone").click();
+      document.getElementById("mapSearchInput").focus();
+      // The closing keyboard reports a full viewport briefly without an event,
+      // as the new keyboard starts opening. Stale Done checks must not dismiss it.
+      window.visualViewport.height = window.innerHeight;
+    });
+    await page.waitForTimeout(500);
+    await expect(page.locator("#mapSearchInput")).toBeFocused();
+    await expect(page.locator("#inspector")).toHaveClass(/search-keyboard-editing/);
+    await expect(page.locator("#mapSearchInput")).toHaveValue("Railway Bell");
+    await simulateKeyboardInset(page, 300);
+    await page.locator("#mapSearchDone").click();
     await simulateKeyboardInset(page, 0);
     await expect(page.locator("#inspector")).not.toHaveClass(/keyboard-avoiding/);
+    await expect(page.locator(".inspector-actions")).toBeVisible();
   });
 
-  test("Search screen: the sheet and map return to normal when iOS closes the keyboard without a final viewport event", async ({ page }) => {
+  test("Search sheet follows the keyboard without bouncing down then up", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.click("#searchToggle");
     await page.locator("#mapSearchInput").focus();
-    const normalBottom = (await waitForStableBoundingBox(page.locator("#inspector"))).y;
-    await simulateKeyboardInset(page, 260);
-    await expect(page.locator("#inspector")).toHaveClass(/keyboard-avoiding/);
-    const raisedY = (await page.locator("#inspector").boundingBox()).y;
-    expect(normalBottom - raisedY).toBeGreaterThan(200);
-
-    // The keyboard closes: the visible area is full height again but no visualViewport event
-    // arrives. The input losing focus is the only signal left.
-    await page.evaluate(() => {
-      window.visualViewport.height = window.innerHeight;
-      document.getElementById("mapSearchInput").blur();
+    const resting = await waitForStableBoundingBox(page.locator("#inspector"));
+    const positions = await page.evaluate(() => {
+      const sheet = document.getElementById("inspector"), out = [];
+      for (const height of [740, 610, 480, 360, 320]) {
+        window.visualViewport.offsetTop = 52;
+        window.visualViewport.height = height;
+        window.visualViewport.dispatchEvent(new Event("resize"));
+        const bounds = sheet.getBoundingClientRect();
+        out.push({ top: bounds.top, bottom: bounds.bottom, keyboard: height + 52 });
+      }
+      return out;
     });
+    expect(positions[0].top).toBeLessThanOrEqual(resting.y + 1);
+    for (let i = 1; i < positions.length; i++) expect(positions[i].top).toBeLessThanOrEqual(positions[i - 1].top + 1);
+    for (const frame of positions) expect(frame.bottom).toBeLessThanOrEqual(frame.keyboard);
+    expect(positions.at(-1).top - 52).toBeGreaterThan(100);
+    await page.locator("#mapSearchDone").click();
+    const closing = await page.evaluate(() => {
+      const sheet = document.getElementById("inspector"), out = [];
+      for (const height of [410, 540, 680, window.innerHeight]) {
+        window.visualViewport.offsetTop = height === window.innerHeight ? 0 : 52;
+        window.visualViewport.height = height;
+        window.visualViewport.dispatchEvent(new Event("resize"));
+        out.push(sheet.getBoundingClientRect().top);
+      }
+      return out;
+    });
+    for (let i = 1; i < closing.length; i++) expect(closing[i]).toBeGreaterThanOrEqual(closing[i - 1] - 1);
+    expect(Math.max(...closing)).toBeLessThanOrEqual(resting.y + 1);
+    await expect(page.locator("#inspector")).not.toHaveClass(/search-keyboard-editing/);
+    await expect.poll(async () => (await page.locator("#inspector").boundingBox()).y).toBeCloseTo(resting.y, 0);
+  });
+
+  test("Search keyboard Enter commits the query, preserves manual camera and does not open a result", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Railway Bell");
+    await page.locator("#mapSearchInput").focus();
+    await simulateKeyboardInset(page, 300);
+    await expect(page.locator("#inspector")).toHaveClass(/search-keyboard-editing/);
+    await expect(page.locator("#mapSearchResults .nearest-item").first()).toContainText("Railway Bell");
+    await page.waitForFunction(() => searchCameraFitTimer === null && state.viewportAnimationTo == null);
+    // Zoom first, then drag the exposed map with an actual pointer, not an internal camera call.
+    const sheet = await page.locator("#inspector").boundingBox();
+    const y = sheet.y / 2;
+    const initial = await page.evaluate(() => ({ ...state.viewport }));
+    await page.mouse.move(195, y);
+    await page.mouse.wheel(0, -400);
+    await page.waitForFunction((scale) => state.viewport.scale > scale && !state.viewportAnimationTo, initial.scale);
+    const zoomed = await page.evaluate(() => ({ ...state.viewport }));
+    await page.mouse.move(150, y);
+    await page.mouse.down();
+    await page.mouse.move(230, y + 35, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForFunction((before) => searchCameraMoved &&
+      Math.hypot(state.viewport.tx - before.tx, state.viewport.ty - before.ty) > 5 && !state.viewportAnimationTo, zoomed);
+    await page.locator("#mapSearchInput").focus();
+    const camera = await page.evaluate(() => ({ ...state.viewport }));
+    await page.locator("#mapSearchInput").press("Enter");
+    await page.evaluate(() => { window.visualViewport.height = window.innerHeight; });
     await expect(page.locator("#inspector")).not.toHaveClass(/keyboard-avoiding/);
-    await expect.poll(async () => (await page.locator("#inspector").boundingBox()).y).toBeCloseTo(normalBottom, 0);
+    await expect(page.locator("#mapSearchInput")).not.toBeFocused();
+    await expect(page.locator("#mapSearchInput")).toHaveValue("Railway Bell");
+    await expect(page).toHaveURL(/nearby\/search/);
+    await page.waitForTimeout(650);
+    expect(await page.evaluate(() => ({ ...state.viewport }))).toEqual(camera);
+  });
+
+  test("Search editor remains reachable in a short landscape viewport", async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL, serviceWorkers: "block", viewport: { width: 700, height: 380 }, hasTouch: true });
+    const page = await context.newPage();
+    await installFakeVisualViewport(page);
+    await setup(page);
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Railway Bell");
+    await page.locator("#mapSearchInput").focus();
+    await simulateKeyboardInset(page, 180);
+    await expect(page.locator("#inspector")).toHaveClass(/search-keyboard-editing/);
+    const field = await page.locator("#mapSearchInput").boundingBox();
+    const done = await page.locator("#mapSearchDone").boundingBox();
+    expect(field.y).toBeGreaterThanOrEqual(0);
+    expect(field.y + field.height).toBeLessThanOrEqual(200);
+    expect(done.y + done.height).toBeLessThanOrEqual(200);
+    await page.locator("#mapSearchDone").click();
+    await simulateKeyboardInset(page, 0);
+    await expect(page.locator("#inspector")).not.toHaveClass(/keyboard-avoiding/);
+    await expect(page.locator("#mapSearchInput")).toHaveValue("Railway Bell");
+    await expect(page).toHaveURL(/nearby\/search/);
+    await context.close();
   });
 
   test("Search screen: tapping a result with the keyboard up keeps the place selected and framed when the keyboard closes", async ({ page }) => {

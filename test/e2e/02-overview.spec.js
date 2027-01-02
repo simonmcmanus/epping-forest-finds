@@ -69,16 +69,47 @@ test("mobile inspector and nav keep a common gap while the map stage differs fro
   await expect.poll(gap).toBe(10);
 
   await page.locator("#searchToggle").click();
-  await page.evaluate(() => {
-    const height = visualViewport.height;
-    Object.defineProperty(visualViewport, "height", { get: () => height - 200, configurable: true });
+  const input = page.locator("#mapSearchInput");
+  const panel = page.locator("#inspector");
+  const nav = page.locator(".inspector-actions");
+  const shortenVisualViewport = () => page.evaluate(() => {
+    Object.defineProperty(visualViewport, "height", { get: () => innerHeight - 200, configurable: true });
     visualViewport.dispatchEvent(new Event("resize"));
   });
-  await expect.poll(gap).toBe(210);
+  // Browser chrome alone is not a Search keyboard. It must not introduce a gap.
+  await expect(input).not.toBeFocused();
+  await shortenVisualViewport();
+  await expect.poll(gap).toBe(10);
+  await expect(panel).not.toHaveClass(/search-keyboard-editing/);
+  await expect(nav).toBeVisible();
+
+  // With the editor genuinely focused the same visual-viewport shrink is a keyboard.
+  // The keyboard covers the bottom nav, so keep the query/Done controls above it instead of
+  // reserving the nav's height a second time and leaving a spurious gap.
+  await input.focus();
+  await shortenVisualViewport();
+  await expect(panel).toHaveClass(/search-keyboard-editing/);
+  await expect(nav).toBeHidden();
+  await expect(input).toBeFocused();
+  await expect(page.locator("#mapSearchDone")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => {
+    const viewport = visualViewport;
+    const sheet = document.getElementById("inspector").getBoundingClientRect();
+    return sheet.top >= viewport.offsetTop - 1 &&
+      sheet.bottom <= viewport.offsetTop + viewport.height + 1 &&
+      ["mapSearchInput", "mapSearchDone"].every(id => {
+        const rect = document.getElementById(id).getBoundingClientRect();
+        return rect.top >= sheet.top && rect.bottom <= sheet.bottom && rect.height > 0;
+      });
+  })).toBe(true);
+
+  await page.locator("#mapSearchDone").click();
   await page.evaluate(() => {
     delete visualViewport.height;
     visualViewport.dispatchEvent(new Event("resize"));
   });
+  await expect(panel).not.toHaveClass(/search-keyboard-editing/);
+  await expect(nav).toBeVisible();
   await expect.poll(gap).toBe(10);
   await page.setViewportSize({ width: 740, height: 390 });
   await expect.poll(gap).toBe(10);

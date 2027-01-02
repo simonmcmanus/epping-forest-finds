@@ -570,6 +570,48 @@ a.nearest-item {
     bottom: calc(10px + var(--safe-bottom) + var(--nav-bar-h) + 10px + var(--keyboard-inset, 0px));
   }
 
+  /* Search's temporary editor fits the actual visible viewport, not its underlying layout
+     height. The keyboard already covers the bottom nav; do not reserve that space twice. */
+  .inspector.search-keyboard-editing {
+    /* Keep the existing bottom edge until the keyboard actually reaches it.
+       Compact in proportion to the additional rise, so the top never bounces
+       down and then up as the keyboard (or its visual viewport) animates. */
+    --search-rest-bottom: calc(10px + var(--safe-bottom) + var(--nav-bar-h) + 10px);
+    --search-edit-bottom: max(var(--search-rest-bottom), calc(var(--keyboard-inset, 0px) + var(--space-2)));
+    --search-rise: calc(var(--search-edit-bottom) - var(--search-rest-bottom));
+    bottom: var(--search-edit-bottom);
+    height: min(max(calc(2 * var(--tap-target) + 6 * var(--space-3)),
+      calc(var(--inspector-height, 50%) - var(--search-rise) * 0.68)),
+      calc(var(--search-visual-height) - 2 * var(--space-2)));
+    min-height: 0;
+    max-height: calc(var(--search-visual-height) - 2 * var(--space-2));
+    transition: none;
+  }
+  .inspector-actions.search-keyboard-obscured { visibility: hidden; }
+  .inspector.search-keyboard-editing::before,
+  .inspector.search-keyboard-editing .inspector-drag-handle,
+  .inspector.search-keyboard-editing .panel-fold { display: none; }
+  /* The redundant visual title has already been announced. Keep the heading available to
+     assistive technology, and put the full-size query and Done controls at the top. */
+  .inspector.search-keyboard-editing .panel-header {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .inspector.search-keyboard-editing .inspector-body { padding-top: var(--space-2); }
+  .inspector.search-keyboard-editing .search-entry {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    grid-template-columns: minmax(0, 1fr) auto;
+    background: var(--surface-panel-body);
+  }
+  .inspector.search-keyboard-editing .search-done { display: inline-flex; align-items: center; justify-content: center; }
+
 }
 
 /* "Move your phone to help find your direction" nudge -- shown by

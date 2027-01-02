@@ -186,18 +186,25 @@ test("with reduced motion, turning 3D view off lays the map flat at once", async
 for (const { view, pitch, compass } of VIEWS) {
   for (const from of ["/settings", "/nearby/search", "/places/loughton/"]) {
     test(`going from ${from} to a place ${view} never snaps, during the move or after it`, async ({ page }) => {
-      await openFacing(page, from, { pitch: from.startsWith("/places") ? 0 : pitch, compass });
+      const fromSearch = from === "/nearby/search";
+      await openFacing(page, from, { pitch: from.startsWith("/places") ? 0 : pitch, compass, laysFlat: fromSearch });
+      if (fromSearch && pitch) await expect.poll(() => page.evaluate(() => tiltRotateXDeg())).toBeLessThan(1);
       await recordDraws(page);
       await go(page, PLACE);
-      expectSmooth(await drawsOnceSettled(page, 3000), `${from} to a place`);
+      const draws = await drawsOnceSettled(page, 3000);
+      expectSmooth(draws, `${from} to a place`);
+      if (fromSearch && pitch) expect(draws[draws.length - 1].pitch, "the opened place returns to the raised phone's tilt").toBeGreaterThan(40);
     });
   }
   for (const to of ["/walks", "/nearby"]) {
     test(`going from Search to ${to} ${view} never snaps, during the move or after it`, async ({ page }) => {
-      await openFacing(page, "/nearby/search", { pitch, compass });
+      await openFacing(page, "/nearby/search", { pitch, compass, laysFlat: true });
+      if (pitch) await expect.poll(() => page.evaluate(() => tiltRotateXDeg())).toBeLessThan(1);
       await recordDraws(page);
       await go(page, to);
-      expectSmooth(await drawsOnceSettled(page, 3000), `Search to ${to}`);
+      const draws = await drawsOnceSettled(page, 3000);
+      expectSmooth(draws, `Search to ${to}`);
+      if (pitch && to === "/nearby") expect(draws[draws.length - 1].pitch, "Nearby returns to the raised phone's tilt").toBeGreaterThan(40);
     });
   }
 }

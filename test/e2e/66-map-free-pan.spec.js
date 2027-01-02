@@ -1544,9 +1544,9 @@ test.describe("Free pan, the 3D vanishing point", () => {
   });
 });
 
-// Search, Settings and Community keep the Nearby map behind them, so dragging it there must behave
-// exactly as it does on Nearby: free pan starts, the ring fades, the recentre button appears and the
-// 3D vanishing point is held while the ground slides.
+// Search, Settings and Community keep the Nearby map behind them, so dragging it there starts a
+// free pan and offers recentring. Settings and Community may keep the tilted view and its fixed
+// horizon; Search deliberately uses the flat map until the reader leaves it.
 test.describe("Free pan behind the Search, Settings and Community panels", () => {
   const PANELS = [
     { name: "Search", toggle: "#searchToggle", open: () => state.searchScreenOpen },
@@ -1608,8 +1608,8 @@ test.describe("Free pan behind the Search, Settings and Community panels", () =>
     });
   }
 
-  test("dragging a tilted map behind a panel holds the horizon while the ground slides", async ({ page }) => {
-    const panel = PANELS[0];
+  test("dragging a tilted map behind Settings holds the horizon while the ground slides", async ({ page }) => {
+    const panel = PANELS[1];
     const box = await openNearby(page, { headingUp: true });
     await tilt(page);
     await waitForFrames(page, 3);
@@ -1617,6 +1617,7 @@ test.describe("Free pan behind the Search, Settings and Community panels", () =>
     await page.locator(panel.toggle).click();
     await expect.poll(() => page.evaluate(`(${panel.open})()`)).toBeTruthy();
     await waitForUiToSettle(page);
+    await expect.poll(() => page.evaluate(() => tiltActive()), { message: "Settings retains the tilted map" }).toBe(true);
     const horizon = () => page.evaluate(() => tiltHorizonCanvasY());
     const before = { horizon: await horizon(), user: await userOnScreen(page) };
     await dragMap(page, box, 0, 140, { release: false });
@@ -1628,6 +1629,29 @@ test.describe("Free pan behind the Search, Settings and Community panels", () =>
     expect(Math.abs((await horizon()) - before.horizon), "horizon after the drag").toBeLessThan(0.5);
     const after = await userOnScreen(page);
     expect(Math.hypot(after.x - before.user.x, after.y - before.user.y), "the ground did slide").toBeGreaterThan(60);
+  });
+
+  test("Search from a raised phone stays flat while panned and Nearby restores the tilt", async ({ page }) => {
+    const box = await openNearby(page, { headingUp: true });
+    await tilt(page);
+    await waitForFrames(page, 3);
+    expect(await page.evaluate(() => tiltActive()), "a raised phone tilts Nearby").toBe(true);
+    await page.locator("#searchToggle").click();
+    await expect.poll(() => page.evaluate(() => state.searchScreenOpen && !tiltActive()),
+      { message: "Search eases to the flat renderer" }).toBe(true);
+    await waitForUiToSettle(page);
+    const before = await userOnScreen(page);
+    await dragMap(page, box, 0, 140, { release: false });
+    await waitForFrames(page, 2);
+    expect(await page.evaluate(() => state.freePan && !tiltActive()), "Search's drag stays flat and free").toBe(true);
+    await liftMap(page);
+    await waitForFrames(page, 2);
+    expect(await page.evaluate(() => state.searchScreenOpen && !tiltActive())).toBe(true);
+    const after = await userOnScreen(page);
+    expect(Math.hypot(after.x - before.x, after.y - before.y), "the Search map did slide").toBeGreaterThan(60);
+    await page.locator("#nearbyToggle").click();
+    await expect.poll(() => page.evaluate(() => !state.searchScreenOpen && tiltActive()),
+      { message: "the same raised phone tilts Nearby again" }).toBe(true);
   });
 });
 
