@@ -3,7 +3,7 @@
 // localStorage ff-beta-welcome-v1 = "pending", and ff-beta-name-v1 when it has a name) and the "Sign-in didn’t work" notice (auth-callback sets the
 // ff_signin_result=failed cookie). Baselines for the snapshot tests are written by CI, never by hand.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, settleMapIconsAndDraw } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
 const { GOOD_NAMES, BAD_NAMES } = require("../helpers/beta-names");
 
 const KEY = "ff-beta-welcome-v1";
@@ -18,6 +18,7 @@ async function seedWelcome(page, { community = true, name = null } = {}) {
     localStorage.setItem("forest-finds-onboarding-v1", "done");
     localStorage.setItem("ff-features-v1", JSON.stringify({ community: enabled }));
     localStorage.setItem("ff-beta-welcome-v1", "pending");
+    localStorage.setItem("ff-motion-v1", "declined"); // the 3D offer that follows on a phone is covered in 39
     if (name !== null) localStorage.setItem("ff-beta-name-v1", name);
   }, { enabled: community, name });
   await mockCowApi(page);
@@ -30,7 +31,9 @@ async function open(page, path = "/nearby") {
 const NEAR = { latitude: 51.665, longitude: 0.045 };
 const HIGH_BEACH = { latitude: 51.667591, longitude: 0.037454 };
 
-const welcomeDialog = (page) => page.getByRole("dialog", { name: /^You’re in the beta/ });
+// The welcome is the floating first-visit card, not a dialog.
+const welcomeCard = (page) => page.getByRole("group", { name: /^You’re in the beta/ });
+const gotIt = (page) => page.getByRole("button", { name: "Got it" });
 const findButton = (page) => page.getByRole("button", { name: "Find my nearest tree" });
 const stored = (page, key) => page.evaluate((k) => localStorage.getItem(k), key);
 
@@ -59,54 +62,44 @@ async function stubLocation(page, permission) {
 }
 
 test.describe("beta welcome", () => {
-  test("shows once with Community, focuses Find my nearest tree, and never returns", async ({ page }) => {
+  test("shows once with Community, as a card that takes no focus and covers no map, and never returns", async ({ page }) => {
     await seedWelcome(page);
     await open(page);
-    const dialog = welcomeDialog(page);
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText("Check trees and places, follow walks and earn coins as you explore. Start with the tree closest to you.");
-    await expect(findButton(page)).toBeFocused();
-    await expect(page.getByRole("button", { name: "Open Community" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Got it" })).toHaveCount(0);
+    const card = welcomeCard(page);
+    await expect(card).toBeVisible();
+    await expect(card).toContainText("Check trees and places, follow walks and earn coins as you explore. Start with the tree closest to you.");
+    await expect(findButton(page)).toBeVisible();
+    await expect(findButton(page)).not.toBeFocused();
+    await expect(gotIt(page)).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(await stored(page, KEY)).toBe("shown");
-    await page.getByRole("button", { name: "Close" }).click();
-    await expect(dialog).toHaveCount(0);
+    await page.locator("#searchToggle").click();
+    await expect(page.locator("#mapSearchInput")).toBeVisible();
+    await gotIt(page).click();
+    await expect(card).toBeHidden();
     await page.reload();
-    await page.waitForLoadState("load");
-    await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded);
+    await expect(card).toHaveCount(0);
   });
 
-  test("Open Community goes to the Community screen", async ({ page }) => {
+  test("Escape with focus in the card closes it", async ({ page }) => {
     await seedWelcome(page);
     await open(page);
-    await page.getByRole("button", { name: "Open Community" }).click();
-    await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
-    await expect(page).toHaveURL(/\/community/);
-    await expect(page.locator("#inspectorTitle")).toHaveText("Community");
-  });
-
-  test("Escape and a tap on the backdrop close it", async ({ page }) => {
-    await seedWelcome(page);
-    await open(page);
-    await expect(welcomeDialog(page)).toBeVisible();
+    await gotIt(page).focus();
     await page.keyboard.press("Escape");
-    await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
-    await page.evaluate(() => { sessionStorage.removeItem("seeded"); });
-    await page.reload();
-    await expect(welcomeDialog(page)).toBeVisible();
-    await page.mouse.click(5, 5);
-    await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
+    await expect(welcomeCard(page)).toHaveCount(0);
+    await expect(page.locator("#consentBanner")).toBeHidden();
   });
 
   test("without Community it offers Find my nearest tree and Got it", async ({ page }) => {
     await seedWelcome(page, { community: false });
     await open(page);
-    const dialog = welcomeDialog(page);
-    await expect(dialog).toContainText("Thanks for helping test Epping Forest Finds.");
-    await expect(dialog).not.toContainText("Community");
-    await expect(findButton(page)).toBeFocused();
-    await page.getByRole("button", { name: "Got it" }).click();
-    await expect(dialog).toHaveCount(0);
+    const card = welcomeCard(page);
+    await expect(card).toContainText("Thanks for helping test Epping Forest Finds.");
+    await expect(card).not.toContainText("Community");
+    await expect(findButton(page)).toBeVisible();
+    await gotIt(page).click();
+    await expect(card).toHaveCount(0);
   });
 
   test("someone who had opened the app before joining is welcomed with Community, not the answer stored then", async ({ page }) => {
@@ -117,16 +110,14 @@ test.describe("beta welcome", () => {
     await page.goto("/nearby");
     await page.waitForFunction(() => state.dataLoaded);
     answer();
-    await expect(welcomeDialog(page)).toContainText("Check trees and places");
-    await expect(page.getByRole("button", { name: "Open Community" })).toBeVisible();
+    await expect(welcomeCard(page)).toContainText("Check trees and places");
   });
 
   test("a device that was told Community was off before redeeming its invite is welcomed with Community", async ({ page }) => {
     await seedWelcome(page, { community: false });
     await page.route("**/api/features**", (route) => route.fulfill(json({ community: true })));
     await open(page);
-    await expect(welcomeDialog(page)).toContainText("Check trees and places");
-    await expect(page.getByRole("button", { name: "Open Community" })).toBeVisible();
+    await expect(welcomeCard(page)).toContainText("Check trees and places");
   });
 
   test("a slow features answer still welcomes with Community", async ({ page }) => {
@@ -137,21 +128,21 @@ test.describe("beta welcome", () => {
       await route.fulfill(json({ community: true }));
     });
     await open(page);
-    await expect(page.getByRole("button", { name: "Open Community" })).toBeVisible({ timeout: 15_000 });
+    await expect(welcomeCard(page)).toContainText("Check trees and places", { timeout: 15_000 });
   });
 
   test("a device that was never sent from an invite sees nothing", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await open(page);
-    await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
+    await expect(welcomeCard(page)).toHaveCount(0);
   });
 
   for (const [name, shown] of [["Sam", "Sam"], ["  Zoë O’Brien-Smith Jr. ", "Zoë O’Brien-Smith Jr."], ["Σοφία", "Σοφία"], ["प्रिया", "प्रिया"]]) {
     test(`greets the tester by name: ${shown}`, async ({ page }) => {
       await seedWelcome(page, { name });
       await open(page);
-      await expect(page.getByRole("dialog", { name: `You’re in the beta, ${shown}`, exact: true })).toBeVisible();
+      await expect(page.getByRole("group", { name: `You’re in the beta, ${shown}`, exact: true })).toBeVisible();
       expect(await stored(page, "ff-beta-name-v1")).toBeNull();
     });
   }
@@ -160,8 +151,8 @@ test.describe("beta welcome", () => {
     test(`ignores a name that is not a name: ${JSON.stringify(name).slice(0, 40)}`, async ({ page }) => {
       await seedWelcome(page, { name });
       await open(page);
-      await expect(page.getByRole("dialog", { name: "You’re in the beta", exact: true })).toBeVisible();
-      await expect(page.locator("#betaWelcomeTitle")).toHaveText("You’re in the beta");
+      await expect(page.getByRole("group", { name: "You’re in the beta", exact: true })).toBeVisible();
+      await expect(page.locator("#consentBannerTitle")).toHaveText("You’re in the beta");
       expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
     });
   }
@@ -177,7 +168,7 @@ test.describe("beta welcome", () => {
   test.describe("from the invite", () => {
     test.use({ storageState: { cookies: [], origins: [] } });
 
-    test("a named invite greets the tester in the app before the location and cookies card", async ({ page }) => {
+    test("a named invite greets the tester in the app, on the one first-visit card", async ({ page }) => {
       const json200 = (body) => (route) => route.fulfill(json(body));
       await page.route("**/api/features**", json200({ community: true }));
       await page.route("**/api/auth/me", json200({ signedIn: true, name: "Sam" }));
@@ -185,15 +176,15 @@ test.describe("beta welcome", () => {
       await page.route("**/app-links.json", json200({}));
       await mockCowApi(page);
       await stubLocation(page, "prompt");
+      await page.addInitScript(() => localStorage.setItem("ff-motion-v1", "declined"));
       await page.goto("/beta/a234e#Sam");
       await page.waitForURL("**/nearby");
-      const dialog = page.getByRole("dialog", { name: "You’re in the beta, Sam", exact: true });
-      await expect(dialog).toBeVisible();
+      const card = page.getByRole("group", { name: "You’re in the beta, Sam", exact: true });
+      await expect(card).toBeVisible();
+      await expect(card).toContainText("Usage data is on");
+      await expect(page.locator("#locationInviteBanner")).toBeHidden();
+      await gotIt(page).click();
       await expect(page.locator("#consentBanner")).toBeHidden();
-      await page.getByRole("button", { name: "Close" }).click();
-      await expect(dialog).toHaveCount(0);
-      await expect(page.locator("#consentBanner")).toBeVisible();
-      await expect(page.locator("#consentBannerTitle")).toHaveText("Allow location & cookies");
     });
   });
 
@@ -208,87 +199,71 @@ test.describe("beta welcome", () => {
         if (sessionStorage.getItem("seeded")) return;
         sessionStorage.setItem("seeded", "1");
         localStorage.setItem("ff-beta-welcome-v1", "pending");
+        localStorage.setItem("ff-motion-v1", "declined"); // the 3D offer that follows on a phone is covered in 39
       });
       await mockCowApi(page);
     });
 
-    test("the welcome comes before the location and cookies card, which follows when it closes", async ({ page }) => {
+    test("the welcome and the usage data notice are one card with one dismiss, and no location ask", async ({ page }) => {
       await stubLocation(page, "prompt");
       await open(page);
-      await expect(welcomeDialog(page)).toBeVisible();
+      const card = welcomeCard(page);
+      await expect(card).toContainText("Start with the tree closest to you.");
+      await expect(card).toContainText("Usage data is on");
+      await expect(card.getByRole("link", { name: "Privacy Policy" })).toBeVisible();
+      await expect(page.locator("#locationInviteBanner")).toBeHidden();
+      expect(await page.evaluate(() => storedLocationChoice())).toBeNull();
+      await gotIt(page).click();
       await expect(page.locator("#consentBanner")).toBeHidden();
       await expect(page.locator("#locationInviteBanner")).toBeHidden();
-      // The welcome makes no choice and sends nothing.
-      expect(await page.evaluate(() => [storedLocationChoice(), analyticsChoice()])).toEqual([null, "undecided"]);
-      await page.getByRole("button", { name: "Close" }).click();
-      await expect(page.locator("#consentBanner")).toBeVisible();
-      await expect(page.locator("#consentBannerTitle")).toHaveText("Allow location & cookies");
-      await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
-      expect(await page.evaluate(() => [storedLocationChoice(), analyticsChoice()])).toEqual([null, "undecided"]);
-      expect(tracked).toEqual([]);
-    });
-
-    test("a reload while the welcome is open keeps the location and cookies card", async ({ page }) => {
-      await stubLocation(page, "prompt");
-      await open(page);
-      await expect(welcomeDialog(page)).toBeVisible();
       await page.reload();
-      await expect(page.locator("#consentBanner")).toBeVisible();
-      await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
+      await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded);
+      await waitForUiToSettle(page);
+      await expect(page.locator("#consentBanner")).toBeHidden();
     });
 
-    test("Open Community is followed by the location and cookies card", async ({ page }) => {
+    test("a reload while the welcome is open still says usage data is on", async ({ page }) => {
       await stubLocation(page, "prompt");
       await open(page);
-      await page.getByRole("button", { name: "Open Community" }).click();
-      await expect(page.locator("#inspectorTitle")).toHaveText("Community");
-      await expect(page.locator("#consentBanner")).toBeVisible();
+      await expect(welcomeCard(page)).toBeVisible();
+      await page.reload();
+      await expect(page.locator("#consentBannerTitle")).toHaveText("Usage data is on");
+      await expect(welcomeCard(page)).toHaveCount(0);
     });
 
-    test("when features never answer, the welcome still appears and then the card", async ({ page }) => {
+    test("when features never answer, the welcome still appears", async ({ page }) => {
       await page.route("**/api/features**", () => new Promise(() => {}));
       await stubLocation(page, "prompt");
       await page.goto("/nearby");
-      await expect(welcomeDialog(page)).toBeVisible({ timeout: 12_000 });
-      await page.getByRole("button", { name: "Got it" }).click();
-      await expect(page.locator("#consentBanner")).toBeVisible();
+      await expect(welcomeCard(page)).toBeVisible({ timeout: 12_000 });
+      await gotIt(page).click();
+      await expect(page.locator("#consentBanner")).toBeHidden();
     });
 
-    test("when the welcome cannot be shown, the card still appears", async ({ page }) => {
+    test("when the welcome cannot be shown, the usage data notice still appears", async ({ page }) => {
       await page.addInitScript(() => {
-        const append = Element.prototype.append;
-        Element.prototype.append = function (...nodes) {
-          if (nodes.some((node) => node && node.id === "betaWelcomeOverlay")) throw new Error("blocked");
-          return append.apply(this, nodes);
+        const set = Element.prototype.setAttribute;
+        Element.prototype.setAttribute = function (name, value) {
+          if (name === "aria-label" && String(value).startsWith("You’re in the beta")) throw new Error("blocked");
+          return set.call(this, name, value);
         };
       });
       await stubLocation(page, "prompt");
       await page.goto("/nearby");
+      await expect(page.locator("#consentBannerTitle")).toHaveText("Usage data is on");
       await expect(page.locator("#consentBanner")).toBeVisible();
-      await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
+      await page.locator("#consentBannerDecline").click();
+      await expect(page.locator("#consentBanner")).toBeHidden();
     });
 
-    test("with storage refusing the first-run flag, the card still follows the welcome", async ({ page }) => {
-      await page.addInitScript(() => {
-        const ONBOARDING = "forest-finds-onboarding-v1";
-        const get = Storage.prototype.getItem;
-        const set = Storage.prototype.setItem;
-        Storage.prototype.getItem = function (k) { if (k === ONBOARDING) throw new Error("denied"); return get.call(this, k); };
-        Storage.prototype.setItem = function (k, v) { if (k === ONBOARDING) throw new Error("denied"); return set.call(this, k, v); };
-      });
-      await page.goto("/nearby");
-      await expect(welcomeDialog(page)).toBeVisible();
-      await page.getByRole("button", { name: "Close" }).click();
-      await expect(page.locator("#consentBanner")).toBeVisible();
-    });
-
-    test("Find my nearest tree waits for the card, then opens the tree nearest the fix", async ({ page }) => {
+    test("Find my nearest tree asks for location, then opens the tree nearest the fix", async ({ page }) => {
       await stubLocation(page, "prompt");
       await open(page);
       await findButton(page).click();
-      await expect(page.locator("#consentBanner")).toBeVisible();
+      await expect(page.locator("#locationInviteBanner")).toBeVisible();
+      await expect(page.locator("#consentBanner")).toBeHidden();
       expect(await openTreeKey(page)).toBeNull();
-      await page.locator("#consentBannerAccept").click();
+      await page.locator("#locationInviteButton").click();
       await page.evaluate(({ latitude, longitude }) => window.__fix(latitude, longitude), NEAR);
       await expectTreeOpen(page, NEAR);
     });
@@ -297,10 +272,8 @@ test.describe("beta welcome", () => {
       await stubLocation(page, "prompt");
       await open(page);
       await findButton(page).click();
-      await page.locator("#consentBannerDecline").click();
+      await page.locator("#locationInviteDismiss").click();
       await expectTreeOpen(page, HIGH_BEACH);
-      // "Location is off" already explains it: no second card.
-      await expect(page.locator("#consentBannerTitle")).toHaveText("Location is off");
       await page.goBack();
       await expect.poll(() => openTreeKey(page)).toBeNull();
       await expect(page).toHaveURL(/\/nearby$/);
@@ -313,7 +286,7 @@ test.describe("beta welcome", () => {
       await page.locator("#searchToggle").click();
       await expect(page.locator("#mapSearchInput")).toBeVisible();
       await expect.poll(() => page.evaluate(() => betaTreeWish)).toBeNull();
-      await page.locator("#consentBannerDecline").click();
+      await page.locator("#locationInviteDismiss").click();
       await page.locator("#nearbyToggle").click();
       expect(await openTreeKey(page)).toBeNull();
     });
@@ -326,7 +299,7 @@ test.describe("beta welcome", () => {
     await stubLocation(page, permission);
     await page.route(/Veteran_Tree_Register\.json|data\/trees\//, (route) => route.abort());
     await page.goto("/nearby");
-    await expect(welcomeDialog(page)).toBeVisible();
+    await expect(welcomeCard(page)).toBeVisible();
   }
 
   // Every title the floating card is visibly showing, from page load on. A hidden card keeps its last (or its
@@ -355,7 +328,7 @@ test.describe("beta welcome", () => {
       await findButton(page).click();
       await expectTreeOpen(page, NEAR);
       const seen = await page.evaluate(() => window.__cardTitles);
-      expect(seen.filter((title) => /Allow location|See what|Help improve/.test(title))).toEqual([]);
+      expect(seen.filter((title) => /Allow location|Usage data|custom experience/.test(title))).toEqual([]);
     });
 
     test("when the trees cannot load, one notice says so and it stays on Nearby", async ({ page }) => {
@@ -378,13 +351,13 @@ test.describe("beta welcome", () => {
     });
   });
 
-  test("the trees could not load notice waits for the location card to be answered", async ({ page }) => {
+  test("the trees could not load notice waits for the location invite to be answered", async ({ page }) => {
     await treesCannotLoad(page, "denied");
-    await expect.poll(() => page.evaluate(() => els.locationInviteBanner.hidden), { timeout: 20000 }).toBe(false);
     await findButton(page).click();
-    await expect.poll(() => page.evaluate(() => betaTreeWish)).toBeNull();
     await expect(page.locator("#locationInviteBanner")).toBeVisible();
     await expect(page.locator("#consentBanner")).toBeHidden();
+    await expect.poll(() => page.evaluate(() => betaTreeWish), { timeout: 20000 }).toBeNull();
+    await expect(page.locator("#locationInviteBanner")).toBeVisible();
     await page.locator("#locationInviteDismiss").click();
     await expect(page.locator("#consentBannerTitle")).toHaveText("Trees couldn’t load");
     await expect(page.locator("#locationInviteBanner")).toBeHidden();
@@ -569,62 +542,30 @@ test.describe("beta welcome", () => {
     expect(await openTreeKey(page)).toBeNull();
   });
 
-  // Far from the forest, location allowed, cookies unanswered: the first-run card waits behind the welcome.
-  async function heldCard(page) {
-    await page.route("**/api/features**", (route) => route.fulfill(json({ community: true })));
-    await page.addInitScript(() => {
-      if (sessionStorage.getItem("seeded")) return;
-      sessionStorage.setItem("seeded", "1");
-      localStorage.setItem("ff-beta-welcome-v1", "pending");
-      localStorage.setItem("ff-location-v1", "granted");
-      localStorage.setItem("ff-motion-v1", "declined"); // the optional 3D offer is not what is under test
-    });
-    await mockCowApi(page);
-    await stubLocation(page, "granted");
-    await page.goto("/nearby");
-    await expect(welcomeDialog(page)).toBeVisible();
-  }
-
-  test.describe("behind the welcome", () => {
+  test.describe("while the welcome is up", () => {
     test.use({ storageState: { cookies: [], origins: [] } });
 
-    test("the retry invite after no fix waits for the cookies card", async ({ page }) => {
+    test("the retry invite after no fix waits for the welcome to close", async ({ page }) => {
       await page.clock.install();
-      await heldCard(page);
+      await page.addInitScript(() => {
+        if (sessionStorage.getItem("seeded")) return;
+        sessionStorage.setItem("seeded", "1");
+        localStorage.setItem("ff-beta-welcome-v1", "pending");
+        localStorage.setItem("ff-location-v1", "granted");
+        localStorage.setItem("ff-motion-v1", "declined"); // the optional 3D offer is not what is under test
+      });
+      await page.route("**/api/features**", (route) => route.fulfill(json({ community: true })));
+      await mockCowApi(page);
+      await stubLocation(page, "granted");
+      await page.goto("/nearby");
+      await expect(welcomeCard(page)).toBeVisible();
       await page.clock.runFor(30000);
-      await page.getByRole("button", { name: "Close" }).click();
-      await expect(page.locator("#consentBannerTitle")).toHaveText("Help improve the map?");
       await expect(page.locator("#locationInviteBanner")).toBeHidden();
-      await page.locator("#consentBannerDecline").click();
+      await gotIt(page).click();
       await page.clock.runFor(1000);
       await expect(page.locator("#locationInviteBanner")).toBeVisible();
       await expect(page.locator("#locationInviteButton")).toBeVisible();
     });
-  });
-
-  test("keeps Tab inside, pulls stray focus back, and returns focus to the current nav tab", { tag: "@desktop" }, async ({ page }) => {
-    await seedWelcome(page);
-    await open(page);
-    await expect(findButton(page)).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(page.getByRole("button", { name: "Open Community" })).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(page.getByRole("button", { name: "Close" })).toBeFocused();
-    await page.keyboard.press("Shift+Tab");
-    await expect(page.getByRole("button", { name: "Open Community" })).toBeFocused();
-    await page.evaluate(() => document.getElementById("nearbyToggle").focus());
-    await expect(findButton(page)).toBeFocused();
-    await page.getByRole("button", { name: "Close" }).click();
-    await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
-    expect(await page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("nearbyToggle");
-  });
-
-  test("Escape returns focus to the current nav tab, not the page body", async ({ page }) => {
-    await seedWelcome(page);
-    await open(page);
-    await expect(welcomeDialog(page)).toBeVisible();
-    await page.keyboard.press("Escape");
-    expect(await page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("nearbyToggle");
   });
 
   test("with the features answer unreachable, a generic welcome still appears", async ({ page }) => {
@@ -635,22 +576,22 @@ test.describe("beta welcome", () => {
     });
     await mockCowApi(page);
     await open(page);
-    const dialog = welcomeDialog(page);
+    const dialog = welcomeCard(page);
     await expect(dialog).toBeVisible({ timeout: 6000 });
     await expect(dialog).toContainText("Thanks for helping test Epping Forest Finds.");
-    await expect(page.getByRole("button", { name: "Open Community" })).toHaveCount(0);
+    await expect(dialog).not.toContainText("Community");
   });
 
   test("the welcome buttons are at least 44px tall and a long name wraps at 320px", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await seedWelcome(page, { name: "W".repeat(30) });
     await open(page);
-    for (const name of ["Find my nearest tree", "Open Community", "Close"]) {
+    for (const name of ["Find my nearest tree", "Got it"]) {
       const box = await page.getByRole("button", { name }).boundingBox();
       expect(box.height, name).toBeGreaterThanOrEqual(43.5);
       expect(box.width, name).toBeGreaterThanOrEqual(43.5);
     }
-    const card = await page.locator(".beta-welcome-card").evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+    const card = await page.locator("#consentBanner").evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
     expect(card.scroll).toBeLessThanOrEqual(card.client);
   });
 
@@ -688,7 +629,7 @@ test.describe("beta welcome", () => {
     test(`snapshot: ${title}`, async ({ page }) => {
       await seedWelcome(page, options);
       await open(page);
-      await expect(welcomeDialog(page)).toBeVisible();
+      await expect(welcomeCard(page)).toBeVisible();
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot(file);
     });

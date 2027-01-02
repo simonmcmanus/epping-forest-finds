@@ -908,8 +908,9 @@ async function openNearestWhenListed(target) {
     }
     if (permission !== "granted" && storedLocationChoice() !== "granted") {
       mine();
-      // Not answered yet: the first-visit card already on screen is the ask; otherwise offer the app's own.
-      if (!els.consentBanner || els.consentBanner.hidden) offerLocationInvite();
+      // Not answered yet: offer the app's own ask, in place of the first-visit card if that is up.
+      dismissFirstCard();
+      offerLocationInvite();
       return;
     }
     ensureLocationWatch();

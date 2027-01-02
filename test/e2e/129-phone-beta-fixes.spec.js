@@ -48,14 +48,18 @@ test.describe("coming back to the app", () => {
 
   test("does not ask for location after Not now", async ({ page }) => {
     await page.goto("/nearby");
-    await page.locator("#consentBannerDecline").click();
+    await expect(page.locator("#consentBanner")).toBeVisible();
+    await page.locator("#nearbyToggle").click();
+    await page.locator("#locationInviteDismiss").click();
     await leaveAndReturn(page);
     expect(await page.evaluate(() => window.__watches)).toBe(0);
   });
 
   test("picks location up again when it was in use", async ({ page }) => {
     await page.goto("/nearby");
-    await page.locator("#consentBannerAccept").click();
+    await expect(page.locator("#consentBanner")).toBeVisible();
+    await page.locator("#nearbyToggle").click();
+    await page.locator("#locationInviteButton").click();
     await expect.poll(() => page.evaluate(() => window.__watches)).toBeGreaterThan(0);
     const before = await page.evaluate(() => window.__watches);
     await leaveAndReturn(page);

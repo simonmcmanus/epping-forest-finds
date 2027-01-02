@@ -14,7 +14,8 @@ const vm = require("vm");
 const SOURCE = fs.readFileSync(path.join(__dirname, "..", "js", "tracker.js"), "utf8");
 
 function loadTracker({ consent = true, respond = () => ({ ok: true, status: 200 }), state: appState } = {}) {
-  const storage = new Map(consent ? [["ff-track-v1", "1"]] : []);
+  // consent null is a new visitor: nothing stored.
+  const storage = new Map(consent === null ? [] : [["ff-track-v1", consent ? "1" : "0"]]);
   const listeners = { window: new Map(), document: new Map() };
   const on = (map) => (type, fn) => { if (!map.has(type)) map.set(type, []); map.get(type).push(fn); };
   const sent = [];
@@ -400,6 +401,12 @@ test("in the app, no position is sent while it is hidden or the phone is locked 
   context.document.visibilityState = "visible";
   for (const timer of timers) timer.fn();
   assert.equal(queued().filter((e) => e.type === "location").length, 1);
+});
+
+test("a new visitor's usage events are recorded without being asked", () => {
+  const { api, queued } = loadTracker({ consent: null });
+  trackN(api, 1);
+  assert.equal(queued().length, 1);
 });
 
 // --- Search, walk opened and feature use ---

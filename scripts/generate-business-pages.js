@@ -23,7 +23,7 @@ const path = require("node:path");
 
 const { loadAppRules } = require("./report/map-inventory.js");
 const { loadMapReach } = require("./lib/map-reach.js");
-const { escapeHtml, replaceOnce, customizeConsentBannerText, DESCRIPTION_MAX, pageTitle, clampDescription, withoutShellNoscript } = require("./lib/html-template.js");
+const { escapeHtml, replaceOnce, DESCRIPTION_MAX, pageTitle, clampDescription, withoutShellNoscript } = require("./lib/html-template.js");
 const { loadTowns } = require("./lib/towns.js");
 const { townForPoint } = require("../js/towns.js");
 const { staticNearestTileHtml } = require("./lib/static-nearest-tile.js");
@@ -479,7 +479,6 @@ function renderBusinessPage(entry, appHtml, rules, index) {
     '<a id="nearbyToggle" href="/nearby" class="close nearby-toggle">',
     "nearby tab current state"
   );
-  html = customizeConsentBannerText(html, `Enable location to get walking directions and see how far you are from ${escapeHtml(displayName)}`);
   return html;
 }
 

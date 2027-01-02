@@ -4,9 +4,9 @@
 // --- Permission asks -----------------------------------------------------------------------
 // Every ask follows the same rules (spec.md "Permissions and consent"): the app asks in its own
 // words first, and a system dialog only ever follows a tap on that ask; a "not now" is remembered,
-// so no later launch puts a system prompt in front of someone who already refused. The first-visit
-// card uses one explicit fast path for location and usage analytics; Settings remains the way to
-// review or withdraw either choice later.
+// so no later launch puts a system prompt in front of someone who already refused. A first visit
+// asks nothing: location is asked at the Nearby tap, and usage data is on until turned off in
+// Settings, which the first-visit card only says.
 
 // "granted" (asked for location in the app), "declined" (said not now in the app, or refused the
 // system dialog), or null (never asked).
@@ -54,16 +54,15 @@ function locationBlockedMessage() {
 // reveal a real fix gets (revealMapCenteredOnUser) -- a landing page already defaults its radius
 // to 30 minutes (LANDING_PAGE_WALKING_DISTANCE_MINUTES, applyRadiusFromQuery), so this just gives
 // it an origin to actually measure that radius from instead of listing the whole category
-// unsorted. A dismissible, non-blocking invite (offerLocationInvite) nudges toward a real fix for
-// the exact same view centred on the user -- skipped when this boot already asked (onboarding's
-// own location step, or showConsentBanner's location stage) or this person said not now before.
+// unsorted. Nothing is asked here: the invite to use a real position waits for a Nearby tap
+// (offerLocationOnNearbyTap).
 //
 // hasRealLocation() guards applyDefaultLocation() because this path and a real fix can
-// genuinely race: showConsentBanner()'s own tap fires locateUser() independently of boot(), and
-// the non-blocking loading bar no longer holds up clicks on that banner, so a fast tap can land a
+// genuinely race: the location invite's own tap fires locateUser() independently of boot(), and
+// the non-blocking loading bar no longer holds up clicks on that card, so a fast tap can land a
 // real fix before boot() reaches this fallback. Without the guard, that real fix was overwritten
 // back to the High Beach stand-in the moment boot() got here.
-async function revealNoRealLocation({ locationAlreadyAsked, deferLocationInvite = false, locationBlocked = false }) {
+async function revealNoRealLocation() {
   if (!hasRealLocation()) applyDefaultLocation();
 
   if (!findLandingSlug() && !communityScreenOpen()) selectOverview();
@@ -73,9 +72,23 @@ async function revealNoRealLocation({ locationAlreadyAsked, deferLocationInvite 
   draw();
   if (!communityScreenOpen() && !readerLeftLaunchScreen) applySelectionFromHash();
   await revealMapCenteredOnUser();
+}
 
-  if (locationAlreadyAsked || deferLocationInvite) return;
-  offerLocationInvite({ blocked: locationBlocked });
+// A tap on Nearby is where location is asked for, in the app's own words; the system dialog follows only
+// the invite's button. A refusal, in the app or in the dialog, is remembered and nothing asks again.
+function offerLocationOnNearbyTap() {
+  const answered = () => hasRealLocation() || locationRequestPending || storedLocationChoice() === "declined";
+  if (answered()) return;
+  const offer = (permission) => {
+    if (answered() || permission === "granted") return;
+    if (permission !== "denied" && storedLocationChoice() === "granted") return;
+    dismissFirstCard();
+    // The 3D offer gives way too: the location tap asks for motion itself, and the offer comes back afterwards.
+    dismissMotionPrompt();
+    offerLocationInvite({ blocked: permission === "denied" });
+  };
+  if (!Native.geolocation) { offer("unsupported"); return; }
+  Native.locationPermissionState().then(offer);
 }
 
 // Titles of the invite card when it can only explain. Kept as constants so the copy is easy to change.
@@ -110,7 +123,7 @@ function betaWelcomeAfterFirstRun() {
   // The card slot is free again, so the 3D offer that waited for it may take it (it guards its own
   // preconditions). It goes after the beta welcome has decided whether to show, so the two never overlap.
   if (typeof betaWelcomeAfterOnboarding === "function") {
-    betaWelcomeAfterOnboarding().catch((error) => console.error(error)).then(() => nativeSigninCardOffer(showMotionPrompt));
+    betaWelcomeAfterOnboarding().catch((error) => console.error(error)).then(showMotionPrompt);
   } else {
     showMotionPrompt();
   }
@@ -165,10 +178,7 @@ function hideNoticeCard(banner) {
     if (refitAtHide) refitNearbyIfSheetHeightChanged(sheetHeightWithCard);
     // Whichever card just left the map (first-run, location invite, an OK notice), the 3D offer that was
     // waiting for the slot may now take it. It guards its own preconditions.
-    // The native sign-in card (once per install) has first call on the slot, then the 3D offer.
-    if (!replaced && typeof nativeSigninCardOffer === "function") {
-      nativeSigninCardOffer(() => { if (typeof showMotionPrompt === "function") showMotionPrompt(); });
-    } else if (!replaced && typeof showMotionPrompt === "function") showMotionPrompt();
+    if (!replaced && typeof showMotionPrompt === "function") showMotionPrompt();
   };
   const onTransitionEnd = (event) => {
     if (event.target !== banner) return;
@@ -184,7 +194,7 @@ function hideNoticeCard(banner) {
 
 // Non-blocking "get a more custom experience" nudge shown after revealNoRealLocation() -- the
 // map and Nearby list behind it are already usable, so this never covers the whole screen. Same
-// floating treatment as showConsentBanner()'s own card, and never at the same time as it. With canRequest false (location blocked or unsupported)
+// floating treatment as the first-visit card, and never at the same time as it. With canRequest false (location blocked or unsupported)
 // it explains instead of offering a button that could not work.
 let locationInviteTeardown = null;
 
@@ -300,15 +310,16 @@ function tearDownConsentCard() {
 // The OK-only card a location answer leaves behind: a title, the reason, and one button. It takes
 // over the floating #consentBanner, so any card still on screen is torn down first. autoDismissMs
 // clears it by itself; 0 keeps it until OK is tapped.
-function showOkNotice({ title, text, autoDismissMs = 0 }) {
+function showOkNotice({ title, text, autoDismissMs = 0, privacyLink = false, onDismiss = null }) {
   const banner = els.consentBanner;
-  if (!banner) return;
+  if (!banner) return null;
   tearDownConsentCard();
   if (typeof banner.cancelPendingHide === "function") banner.cancelPendingHide();
   let timer = null;
   const dismiss = () => {
     tearDownConsentCard();
     hideNoticeCard(banner);
+    if (onDismiss) onDismiss();
   };
   consentCardTeardown = () => {
     if (timer !== null) clearTimeout(timer);
@@ -318,7 +329,10 @@ function showOkNotice({ title, text, autoDismissMs = 0 }) {
   banner.setAttribute("aria-label", title);
   banner.classList.remove("fading-out");
   if (els.consentBannerTitle) els.consentBannerTitle.textContent = title;
-  if (els.consentBannerText) els.consentBannerText.textContent = text;
+  if (els.consentBannerText) {
+    els.consentBannerText.textContent = text;
+    if (privacyLink) els.consentBannerText.insertAdjacentHTML("beforeend", PRIVACY_LINK_HTML);
+  }
   if (els.consentBannerDecline) {
     els.consentBannerDecline.textContent = "OK";
     els.consentBannerDecline.removeAttribute("aria-label");
@@ -328,6 +342,7 @@ function showOkNotice({ title, text, autoDismissMs = 0 }) {
   if (els.consentBannerAccept) els.consentBannerAccept.hidden = true;
   banner.hidden = false;
   if (autoDismissMs > 0) timer = setTimeout(dismiss, autoDismissMs);
+  return dismiss;
 }
 
 // Said in the same floating card once location is refused: the map is set to High Beach, the same
@@ -473,168 +488,65 @@ function dismissMotionPrompt() {
   banner.cancelPendingHide();
 }
 
-// The first ask for anyone onboarding did not reach -- a first visit, a landing-page arrival, or a
-// returning visitor with a question still unanswered. One non-blocking card in the inspector
-// chrome (#consentBanner, app.html, css/loading.css) leaves the map fully usable underneath. On a
-// first visit its single explicit action covers location and usage analytics, and the card then closes. Landing-page arrivals use the same combined action
-// whenever both choices are still unanswered. On iOS the compass is asked from the same location
-// tap (locateUser), because only a user gesture can ask for it.
-function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnboarding = false, locationBlocked = false } = {}) {
-  const banner = els.consentBanner;
-  if (!banner) return false;
-  if (!askLocation && !askAnalytics) {
-    // A first visit with nothing left to ask has no card: the one-time nudge counts as met, and a welcome held
-    // back for the first run may show.
-    if (offerOnboarding) {
-      try { localStorage.setItem("forest-finds-onboarding-v1", "declined"); } catch {}
-      betaWelcomeAfterFirstRun();
-    }
+// The one card a first visit meets. It asks nothing: usage data is on by default (js/tracker.js), and this
+// says so. It goes with OK and does not come back; someone who has already answered never sees it.
+const USAGE_NOTICE_KEY = "ff-usage-notice-v1";
+const USAGE_NOTICE_TITLE = "Usage data is on";
+const USAGE_NOTICE_TEXT = "We measure which screens and places you open, and where you are while the app is open. It is never sold or used for advertising. Turn it off in Settings.";
+const PRIVACY_LINK_HTML = ' <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a>';
+
+function usageNoticeDue() {
+  try {
+    return localStorage.getItem(USAGE_NOTICE_KEY) === null && localStorage.getItem("ff-track-v1") === null
+      && localStorage.getItem("ff-cookie-consent") !== "denied";
+  } catch {
     return false;
   }
-  // A due beta welcome goes first; the card asks when it closes, for whatever is still unanswered then.
-  const again = () => showConsentBanner({
-    askLocation: askLocation && storedLocationChoice() === null,
-    askAnalytics: askAnalytics && analyticsChoice() === "undecided",
-    offerOnboarding,
-    locationBlocked,
-  });
-  if (typeof betaWelcomeHoldCard === "function" && betaWelcomeHoldCard(again)) {
-    banner.hidden = true;
+}
+
+// The first visit has been met: the card does not come back, and what waits for the first run may go ahead.
+function markFirstRunSeen({ notice = true } = {}) {
+  try {
+    if (notice) localStorage.setItem(USAGE_NOTICE_KEY, "1");
+    if (!localStorage.getItem("forest-finds-onboarding-v1")) localStorage.setItem("forest-finds-onboarding-v1", "declined");
+  } catch {}
+}
+
+// Set while the first-visit card is on screen: takes it away at once, for a tap that needs its place.
+let firstCardDismiss = null;
+function dismissFirstCard() {
+  if (firstCardDismiss) firstCardDismiss();
+}
+
+function showUsageNotice() {
+  const banner = els.consentBanner;
+  if (!banner || !usageNoticeDue()) return false;
+  // A due beta welcome goes first; the notice shows when it closes, if it has not been said by then.
+  if (typeof betaWelcomeHoldCard === "function" && betaWelcomeHoldCard(showUsageNotice)) {
+    // The welcome already on screen is this same card, and says the notice itself.
+    if (typeof betaWelcomeUp === "undefined" || !betaWelcomeUp) banner.hidden = true;
     return true;
   }
-  tearDownConsentCard();
-  let stage = askLocation && askAnalytics ? "permissions" : askLocation ? "location" : "analytics";
-  function renderPermissionsStage() {
-    banner.setAttribute("aria-label", "Location and usage analytics");
-    banner.dataset.question = "location";
-    if (els.consentBannerTitle) els.consentBannerTitle.textContent = "Allow location & cookies";
-    if (els.consentBannerText) {
-      const motionClause = compassPermissionCanBeRequested() && state.compassPermission === "unknown"
-        ? " iPhone also asks for motion access (compass)."
-        : "";
-      els.consentBannerText.innerHTML = `Until you answer, the map and distances are measured from High Beach, not from you. Enabling centres the map on you and shares anonymous usage data (cookies).${motionClause} ${DECLINE_CHANGE_NOTE} <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a>`;
-    }
-    if (els.consentBannerDecline) {
-      els.consentBannerDecline.textContent = "Not now";
-      els.consentBannerDecline.removeAttribute("aria-label");
-      els.consentBannerDecline.removeAttribute("title");
-    }
-    if (els.consentBannerAccept) els.consentBannerAccept.textContent = "Enable location & cookies";
-    if (els.consentBannerAccept) els.consentBannerAccept.hidden = false;
-  }
-
-  function renderLocationStage() {
-    banner.setAttribute("aria-label", "Location");
-    banner.dataset.question = "location";
-    if (els.consentBannerTitle) els.consentBannerTitle.textContent = "See what's near you";
-    // Generated landing pages replace the shell's default paragraph with a lead that names the
-    // category or place. Keep that useful server-rendered copy when the live page only needs the
-    // location question; the first-run combined card supplies its own copy below.
-    const pageSpecificCopy = els.consentBannerText
-      && /^Enable location to get walking directions/.test(els.consentBannerText.textContent || "");
-    if (els.consentBannerText && pageSpecificCopy && !els.consentBannerText.textContent.includes(DECLINE_CHANGE_NOTE)) {
-      const link = els.consentBannerText.querySelector("a");
-      const note = document.createTextNode(`${DECLINE_CHANGE_NOTE} `);
-      if (link) link.before(note); else els.consentBannerText.append(` ${DECLINE_CHANGE_NOTE}`);
-    }
-    if (els.consentBannerText && !pageSpecificCopy) {
-      els.consentBannerText.innerHTML = `Enable location to centre the map on you and see real walking distances. ${DECLINE_CHANGE_NOTE} <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a>`;
-    }
-    if (els.consentBannerDecline) {
-      els.consentBannerDecline.textContent = "Not now";
-      els.consentBannerDecline.removeAttribute("aria-label");
-      els.consentBannerDecline.removeAttribute("title");
-    }
-    if (els.consentBannerAccept) els.consentBannerAccept.textContent = "Enable location";
-    if (els.consentBannerAccept) els.consentBannerAccept.hidden = false;
-  }
-
-  function renderAnalyticsStage() {
-    banner.setAttribute("aria-label", "Usage analytics");
-    delete banner.dataset.question;
-    if (els.consentBannerTitle) els.consentBannerTitle.textContent = "Help improve the map?";
-    if (els.consentBannerText) {
-      // Location is refused below the app, so this card is the only one on screen: it also says why the
-      // map is on High Beach and where to change that, in the same words the other blocked notices use.
-      const blockedClause = locationBlocked ? `${locationBlockedMessage()} Until then the map is on High Beach. ` : "";
-      els.consentBannerText.innerHTML = `${escapeHtml(blockedClause)}Share anonymous usage data — which screens you use and where you are while the app is open — and allow Google Analytics cookies. It is never sold or used for advertising. <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a>`;
-    }
-    if (els.consentBannerDecline) {
-      els.consentBannerDecline.textContent = "No thanks";
-      els.consentBannerDecline.removeAttribute("aria-label");
-      els.consentBannerDecline.removeAttribute("title");
-    }
-    if (els.consentBannerAccept) els.consentBannerAccept.textContent = "Share usage data";
-    if (els.consentBannerAccept) els.consentBannerAccept.hidden = false;
-  }
-
-  function cleanup() {
-    els.consentBannerAccept?.removeEventListener("click", onAccept);
-    els.consentBannerDecline?.removeEventListener("click", onDecline);
-  }
-
-  function advance() {
-    if (stage === "location" && askAnalytics && analyticsChoice() === "undecided") {
-      stage = "analytics";
-      renderAnalyticsStage();
-      return;
-    }
-    cleanup();
-    hideNoticeCard(banner);
-    // A position request still out frames the map when it lands, so the card goes at once (no fade) and the fix is
-    // framed for the sheet at its grown height, in one move.
-    if (locationRequestPending) banner.cancelPendingHide();
-    // A first visit has now met its one-time nudge, so a reload does not show it again (Map setup is reached
-    // from Settings), and a welcome held back for the first run may show.
-    if (offerOnboarding) {
-      try { localStorage.setItem("forest-finds-onboarding-v1", "declined"); } catch {}
+  const dismiss = showOkNotice({
+    title: USAGE_NOTICE_TITLE,
+    text: USAGE_NOTICE_TEXT,
+    privacyLink: true,
+    onDismiss: () => {
+      firstCardDismiss = null;
+      markFirstRunSeen();
       betaWelcomeAfterFirstRun();
-    }
-  }
-
-  function onAccept() {
-    if (stage === "permissions") {
-      rememberLocationChoice("granted");
-      if (analyticsChoice() === "undecided") setAnalyticsConsent(true);
-      locateUser({ initial: false, preserveSelection: true });
-    } else if (stage === "location") {
-      rememberLocationChoice("granted");
-      locateUser({ initial: false, preserveSelection: true });
-    } else if (stage === "analytics") {
-      setAnalyticsConsent(true);
-    }
-    advance();
-  }
-
-  function onDecline() {
-    if (stage === "permissions") {
-      rememberLocationChoice("declined");
-      if (analyticsChoice() === "undecided") setAnalyticsConsent(false);
-    } else if (stage === "location") rememberLocationChoice("declined");
-    else if (stage === "analytics") setAnalyticsConsent(false);
-    // Refusing location is explained in place rather than passed over: the map carries on around
-    // High Beach, and the notice clears itself after a minute. No further card follows it, so the one
-    // question is not followed by another; Map setup is reached from Settings.
-    if (stage === "permissions" || stage === "location") {
-      cleanup();
-      if (offerOnboarding) {
-        try { localStorage.setItem("forest-finds-onboarding-v1", "declined"); } catch {}
-        betaWelcomeAfterFirstRun();
-      }
-      showHighBeachNotice();
-      return;
-    }
-    advance();
-  }
-
-  els.consentBannerAccept?.addEventListener("click", onAccept);
-  els.consentBannerDecline?.addEventListener("click", onDecline);
-  consentCardTeardown = cleanup;
-
-  if (stage === "permissions") renderPermissionsStage();
-  else if (stage === "location") renderLocationStage();
-  else renderAnalyticsStage();
-  banner.classList.remove("fading-out");
-  banner.hidden = false;
+    },
+  });
+  // It stands on /places/ too, and the 3D map frames itself round it (js/places-map.js, css/inspector.css).
+  banner.dataset.question = "notice";
+  const teardown = consentCardTeardown;
+  consentCardTeardown = () => {
+    firstCardDismiss = null;
+    teardown();
+  };
+  firstCardDismiss = () => {
+    dismiss();
+    banner.cancelPendingHide();
+  };
   return true;
 }

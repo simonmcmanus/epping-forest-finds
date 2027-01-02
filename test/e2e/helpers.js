@@ -42,9 +42,6 @@ async function skipOnboarding(page) {
   await page.context().route("**/www.googletagmanager.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
   await page.addInitScript(() => {
     localStorage.setItem("forest-finds-onboarding-v1", "done");
-    // The native app's one-time sign-in card (js/beta-notices.js) floats over the map: specs about something else
-    // behave like an install that has already answered it. 42-native-signin-card.spec.js sets __ffSigninCardOn first.
-    if (!window.__ffSigninCardOn) localStorage.setItem("ff-native-signin-card-v1", "1");
     // The Nearby rail starts folded on a first visit. Most specs exercise the unfolded rail, so they start with the
     // reader having unfolded it (the v2 key's "0"), unless a spec stored its own choice or asked for the first-visit
     // default by setting window.__ffFirstVisitRail in an init script registered before setup().
@@ -280,8 +277,7 @@ async function setup(page, urlPath = "/nearby") {
     // tab-order baseline on every screen, not just Nearby.
     const invite = document.getElementById("locationInviteBanner");
     if (invite && !invite.hidden) invite.hidden = true;
-    // Its counterpart on a page with a static Nearby list under it (bare /nearby once built, as on
-    // CI): there the first location ask is #consentBanner's location stage instead of the invite.
+    // The same for any notice card standing over the map.
     const card = document.getElementById("consentBanner");
     if (card && !card.hidden) card.hidden = true;
     // The real-fix boot path can show the compass calibration prompt over the top edge of the

@@ -11130,7 +11130,7 @@ test("the privacy policy lists who receives data and says transfer safeguards ar
   for (const name of ["Netlify", "Auth0", "Brevo", "GitHub", "Google"]) {
     assert.ok(queryHtmlAll(html, "ul#recipient-list li strong").some((el) => htmlNodeText(el) === name), `the policy should list ${name}`);
   }
-  assertShowsText(html, "only after you agree", "Google Analytics is consent-gated");
+  assertShowsText(html, "on the website only after you accept cookies", "Google Analytics on the website is consent-gated");
   assertShowsText(html, "we check each provider’s transfer safeguards before launch", "transfers are covered");
 });
 
@@ -11254,17 +11254,15 @@ function withStoredKeys(keys, fn) {
   }
 }
 
-test("settings form's Privacy section shows usage analytics as one choice and offers the opposite", () => {
+test("settings form's Privacy section shows one usage data switch, on until turned off", () => {
   withStoredKeys({}, () => {
+    assertHasElement(app.settingsFormHtml(), "input#analyticsToggle[checked]");
+
     app.setAnalyticsConsent(false);
-    let html = app.settingsFormHtml();
-    assertElementText(html, "#analyticsStatus", "off");
-    assertElementText(html, "#analyticsToggle", "Turn on usage analytics");
+    assertLacksElement(app.settingsFormHtml(), "input#analyticsToggle[checked]");
 
     app.setAnalyticsConsent(true);
-    html = app.settingsFormHtml();
-    assertElementText(html, "#analyticsStatus", "on");
-    assertElementText(html, "#analyticsToggle", "Turn off usage analytics");
+    assertHasElement(app.settingsFormHtml(), "input#analyticsToggle[checked]");
   });
 });
 
@@ -11280,12 +11278,11 @@ test("answering usage analytics records the usage-data and analytics-cookie halv
   });
 });
 
-test("usage analytics is still unasked for someone who only accepted cookies on the homepage", () => {
-  // The homepage's cookie banner says nothing about positions recorded in the app, so it cannot
-  // stand in for that half of the question.
-  withStoredKeys({ "ff-cookie-consent": "granted" }, () => assert.equal(app.analyticsChoice(), "undecided"));
-  // A refusal anywhere is honoured rather than asked again.
-  withStoredKeys({ "ff-cookie-consent": "denied" }, () => assert.equal(app.analyticsChoice(), "denied"));
+test("usage data is on for a new visitor, and an earlier answer is kept", () => {
+  withStoredKeys({}, () => assert.equal(app.hasTrackingConsent(), true));
+  withStoredKeys({ "ff-track-v1": "0" }, () => assert.equal(app.hasTrackingConsent(), false));
+  // A Decline on the website counts as off.
+  withStoredKeys({ "ff-cookie-consent": "denied" }, () => assert.equal(app.hasTrackingConsent(), false));
 });
 
 test("boot only requests a position by itself when that cannot put an unexplained system prompt on screen", () => {
@@ -24715,8 +24712,7 @@ function pointsHudFixture(app, { reducedMotion = false } = {}) {
   const realGetById = doc.getElementById;
   const realCreate = doc.createElement;
   const realReadyState = doc.readyState;
-  // The shared stub answers any id with an element, so say outright that no beta welcome is on screen.
-  doc.getElementById = (id) => (id === "betaWelcomeOverlay" ? null : ({ navPoints: root, pointsHudLayer: layer, pointsHudAnnounce: announcer, communityAnnounce: communityAnnouncer, communityAccount: accountHost, reportToggle: tab })[id] || realGetById.call(doc, id));
+  doc.getElementById = (id) => ({ navPoints: root, pointsHudLayer: layer, pointsHudAnnounce: announcer, communityAnnounce: communityAnnouncer, communityAccount: accountHost, reportToggle: tab })[id] || realGetById.call(doc, id);
   doc.createElement = (tag) => makeNode(tag);
   doc.readyState = "complete";
   const realViewport = [win.innerWidth, win.innerHeight, win.matchMedia];

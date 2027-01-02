@@ -25,8 +25,6 @@ test.beforeEach(async ({ page, isMobile }) => {
 test("Explore opens folded with the tabs in reach, opens by hand, and folds again on coming back", async ({ page }) => {
   await gotoAndWaitForMap(page, "/places/");
   await folded(page);
-  // The question about location rests over the panel until it is answered.
-  await page.locator("#consentBannerDecline").click();
   await page.locator("#inspectorDragHandle").click();
   await expect(list(page)).toBeVisible();
   await page.locator('[data-forest-town="epping"]').click();

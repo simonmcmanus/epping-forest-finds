@@ -260,18 +260,17 @@
         <div id="refreshNotice" class="nearby-anchor-bar refresh-notice" role="status" hidden>
           <span class="refresh-notice-text">We couldn't update the app just now, so you're still on the version you had. Try again when you have a better connection.</span>
         </div>
-        <!-- The single, non-blocking permission ask (showConsentBanner, js/app.js): location,
-             cookies and compass from one tap. It floats over the map, outside the Nearby panel --
-             boot moves it to <body> (floatConsentPrompts), so it never pushes the list down. -->
+        <!-- The floating card for a notice or an ask (js/permission-asks.js). It floats over the map, outside the
+             Nearby panel -- boot moves it to <body> (floatConsentPrompts), so it never pushes the list down. -->
         <div id="consentBanner" class="consent-banner" role="group" aria-label="Location" hidden>
           <img class="consent-banner-logo" src="data/icons/trees/logo.png" alt="" width="36" height="36">
           <div class="consent-banner-copy">
-            <strong id="consentBannerTitle">Allow location &amp; cookies</strong>
-            <p id="consentBannerText">Shows nearby finds and their distance from you, and helps us understand how people use this site — enabling covers both. <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a></p>
+            <strong id="consentBannerTitle">Usage data is on</strong>
+            <p id="consentBannerText">It is never sold or used for advertising. Turn it off in Settings. <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a></p>
           </div>
           <div class="consent-banner-actions">
-            <button id="consentBannerDecline" class="onboarding-skip-btn" type="button">Not now</button>
-            <button id="consentBannerAccept" class="button" type="button">Enable location &amp; cookies</button>
+            <button id="consentBannerDecline" class="onboarding-skip-btn" type="button">OK</button>
+            <button id="consentBannerAccept" class="button" type="button" hidden></button>
           </div>
         </div>
         <!-- The dismissible "get a more custom experience" invite shown after a boot with no real

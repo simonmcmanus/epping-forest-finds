@@ -1,8 +1,8 @@
 // @ts-check
 // Every point the app asks for a permission or a consent (spec.md "Permissions and consent"):
-// the app asks in its own words before any system dialog, a "not now" is remembered, and location
-// and usage analytics share the first-run card's explicit fast path, with separate controls in
-// Settings for changing either choice later.
+// the app asks in its own words before any system dialog and a "not now" is remembered. A first
+// visit asks nothing: location is asked at the Nearby tap, and usage data is on until turned off
+// in Settings, which the first-visit card only says.
 const { test, expect } = require("@playwright/test");
 const { installPhoneMotion, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
 
@@ -59,6 +59,14 @@ function collectPageErrors(page) {
 const locationRequests = (page) => page.evaluate(() => window.__locationRequests);
 const stored = (page, key) => page.evaluate((k) => localStorage.getItem(k), key);
 
+// A visitor who has never answered the usage data question.
+const freshVisitor = (page) => page.addInitScript(() => {
+  localStorage.removeItem("ff-track-v1");
+  localStorage.removeItem("ff-cookie-consent");
+});
+
+const tapNearby = (page) => page.locator("#nearbyToggle").click();
+
 // Written once, on the first page load only, so a reload sees what the app itself stored since.
 async function setStored(page, entries) {
   await page.addInitScript((pairs) => {
@@ -77,132 +85,99 @@ async function withoutMotionPermission(page) {
   });
 }
 
-test.describe("first-run onboarding", () => {
+test.describe("a first visit", () => {
   test.beforeEach(async ({ page }) => {
     await withoutMotionPermission(page);
     await mockCowApi(page);
+    await freshVisitor(page);
   });
 
-  test("the combined first-run action enables location and analytics", async ({ page }) => {
-    await stubLocation(page, { answer: "grant" });
-    await page.addInitScript(() => {
-      localStorage.removeItem("ff-track-v1");
-      localStorage.removeItem("ff-cookie-consent");
-    });
-    await page.goto("/nearby");
-    const banner = page.locator("#consentBanner");
-    await banner.getByRole("button", { name: "Enable location & cookies" }).click();
-    expect(await stored(page, "ff-location-v1")).toBe("granted");
-    expect(await stored(page, "ff-track-v1")).toBe("1");
-    expect(await stored(page, "ff-cookie-consent")).toBe("granted");
-    await expect(page.locator("#consentBannerAccept")).toBeHidden();
-    await expect(page.getByText("Choose what you see")).toHaveCount(0);
-  });
-
-  test("the first-run card says distances are measured from High Beach until location is answered", async ({ page }) => {
-    await stubLocation(page, { permission: "prompt" });
-    await page.addInitScript(() => {
-      localStorage.removeItem("ff-track-v1");
-      localStorage.removeItem("ff-cookie-consent");
-    });
-    await page.goto("/nearby");
-    const card = page.locator("#consentBanner");
-    await expect(card).toContainText(/measured from High Beach, not from you/i);
-  });
-
-  test("the first-run card copy stays short and leaves the map visible on a 390x844 phone", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await stubLocation(page, { permission: "prompt" });
-    await page.addInitScript(() => {
-      localStorage.removeItem("ff-track-v1");
-      localStorage.removeItem("ff-cookie-consent");
-    });
-    await page.goto("/nearby");
-    const card = page.locator("#consentBanner");
-    await expect(card).toBeVisible();
-    const words = (await card.locator(".consent-banner-copy").innerText()).trim().split(/\s+/).length;
-    expect(words).toBeLessThanOrEqual(50);
-    await waitForFrames(page, 3);
-    // The map is what is left between the bottom of the card and the top of the Nearby sheet.
-    const gap = () => page.evaluate(() => {
-      const cardBottom = document.getElementById("consentBanner").getBoundingClientRect().bottom;
-      const sheetTop = document.querySelector(".inspector").getBoundingClientRect().top;
-      return sheetTop - cardBottom;
-    });
-    await expect.poll(gap, { message: "map visible between the card and the half-height sheet" }).toBeGreaterThan(100);
-  });
-
-  test("the Nearby sheet can still be resized with the grip while the first-run card is up", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await stubLocation(page, { permission: "prompt" });
-    await page.addInitScript(() => {
-      localStorage.removeItem("ff-track-v1");
-      localStorage.removeItem("ff-cookie-consent");
-    });
-    await page.goto("/nearby");
-    await expect(page.locator("#consentBanner")).toBeVisible();
-    const panel = page.locator("#inspector");
-    const grip = page.locator("#inspectorDragHandle");
-    await expect.poll(async () => Math.round((await panel.boundingBox()).height / 844 * 100), { message: "the sheet rests at about half the screen under the card" }).toBeGreaterThanOrEqual(45);
-    const before = (await panel.boundingBox()).height;
-    await grip.focus();
-    await page.keyboard.press("End");
-    await expect(grip).toHaveAttribute("aria-valuenow", "85");
-    await expect.poll(async () => (await panel.boundingBox()).height).toBeGreaterThan(before + 150);
-  });
-
-  test("with location blocked in the browser the card says the map is on High Beach and how to unblock", async ({ page }) => {
-    await stubLocation(page, { permission: "denied" });
-    await page.addInitScript(() => {
-      localStorage.removeItem("ff-track-v1");
-      localStorage.removeItem("ff-cookie-consent");
-    });
-    await page.goto("/nearby");
-    const card = page.locator("#consentBanner");
-    await expect(card).toContainText("Help improve the map?");
-    await expect(card).toContainText("High Beach");
-    await expect(card).toContainText("Allow it in your browser's site settings");
-  });
-
-  test("the combined first-run action closes the card without a map setup banner", async ({ page }) => {
-    await stubLocation(page, { answer: "grant" });
-    await page.addInitScript(() => {
-      localStorage.removeItem("ff-track-v1");
-      localStorage.removeItem("ff-cookie-consent");
-    });
-    await page.goto("/nearby");
-    await page.locator("#consentBannerAccept").click();
-    await expect(page.locator("#consentBannerAccept")).toBeHidden();
-    await expect(page.getByText("Choose what you see")).toHaveCount(0);
-    expect(await stored(page, "ff-track-v1")).toBe("1");
-  });
-
-  test("the one prompt floats over the map, outside the Nearby panel, so the list is not pushed down", async ({ page }) => {
+  test("asks nothing: one notice says usage data is on, and OK closes it for good", async ({ page }) => {
     await stubLocation(page);
-    await page.addInitScript(() => {
-      localStorage.removeItem("ff-track-v1");
-      localStorage.removeItem("ff-cookie-consent");
-    });
+    await gotoAndWaitForMap(page, "/nearby");
+    const card = page.locator("#consentBanner");
+    await expect(card).toContainText("Usage data is on");
+    await expect(card).toContainText("never sold or used for advertising");
+    await expect(card).toContainText("Turn it off in Settings");
+    await expect(card.getByRole("link", { name: "Privacy Policy" })).toBeVisible();
+    await expect(card.getByRole("button")).toHaveText(["OK"]);
+    await expect(page.locator("#locationInviteBanner")).toBeHidden();
+    await expect(page.locator("#onboardingOverlay")).toBeHidden();
+    await expect(page.locator("#cookieConsentBanner")).toHaveCount(0);
+    expect(await locationRequests(page)).toBe(0);
+
+    await card.getByRole("button", { name: "OK" }).click();
+    await expect(card).toBeHidden();
+    await page.reload();
+    await gotoAndWaitForMap(page, "/nearby");
+    await expect(card).toBeHidden();
+  });
+
+  test("a landing-page arrival gets the same notice and no location ask", async ({ page }) => {
+    await stubLocation(page);
+    await gotoAndWaitForMap(page, "/nearby?show=pubs");
+    const card = page.locator("#consentBanner");
+    await expect(card).toContainText("Usage data is on");
+    // Led by the same oak logo as every other notice (spec.md "Logo on notices").
+    const logo = card.locator("img.consent-banner-logo");
+    await expect(logo).toBeVisible();
+    expect(await logo.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+    await expect(page.locator("#locationInviteBanner")).toBeHidden();
+    expect(await locationRequests(page)).toBe(0);
+  });
+
+  test("the notice floats over the map, outside the Nearby panel, and leaves it visible on a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await stubLocation(page);
     await page.goto("/nearby");
     const card = page.locator("#consentBanner");
     await expect(card).toBeVisible();
     expect(await card.evaluate((el) => Boolean(el.closest("#inspector")))).toBe(false);
-    const box = await card.boundingBox();
-    expect(box).not.toBeNull();
-    expect(box.y).toBeLessThan(100);
+    await waitForFrames(page, 3);
+    const gap = () => page.evaluate(() => document.querySelector(".inspector").getBoundingClientRect().top
+      - document.getElementById("consentBanner").getBoundingClientRect().bottom);
+    await expect.poll(gap).toBeGreaterThan(100);
   });
 
-  test("the location-off notice clears itself after a minute", async ({ page }) => {
+  test("a Nearby tap takes the notice away and offers location in its place", async ({ page }) => {
+    await stubLocation(page, { answer: "grant" });
+    await gotoAndWaitForMap(page, "/nearby");
+    await expect(page.locator("#consentBanner")).toContainText("Usage data is on");
+    await tapNearby(page);
+    const invite = page.locator("#locationInviteBanner");
+    await expect(invite).toContainText("Share your location");
+    await expect(page.locator("#consentBanner")).toBeHidden();
+    expect(await locationRequests(page)).toBe(0);
+    await invite.getByRole("button", { name: "Enable location" }).click();
+    await expect.poll(() => page.evaluate(() => Boolean(state.userLocation && !state.userLocation.isDefault))).toBe(true);
+    expect(await locationRequests(page)).toBe(1);
+    expect(await stored(page, "ff-location-v1")).toBe("granted");
+  });
+
+  test("a refused system dialog after the Nearby tap stops the asking", async ({ page }) => {
+    await stubLocation(page, { answer: "deny" });
+    await gotoAndWaitForMap(page, "/nearby");
+    await tapNearby(page);
+    await page.locator("#locationInviteButton").click();
+    const card = page.locator("#consentBanner");
+    await expect(page.locator("#consentBannerTitle")).toHaveText("Location is off");
+    await expect(card).toContainText("blocked for this site");
+    await card.getByRole("button", { name: "OK" }).click();
+    await tapNearby(page);
+    await waitForFrames(page, 30);
+    await expect(page.locator("#locationInviteBanner")).toBeHidden();
+    expect(await locationRequests(page)).toBe(1);
+  });
+
+  test("the location-off notice after Not now clears itself after a minute", async ({ page }) => {
     // Fake clock: time still flows, so the first check stays well inside the minute.
     await page.clock.install();
     await stubLocation(page);
-    await page.addInitScript(() => {
-      localStorage.removeItem("ff-track-v1");
-      localStorage.removeItem("ff-cookie-consent");
-    });
     await page.goto("/nearby");
+    await expect(page.locator("#consentBanner")).toBeVisible();
+    await tapNearby(page);
+    await page.locator("#locationInviteDismiss").click();
     const card = page.locator("#consentBanner");
-    await card.getByRole("button", { name: "Not now" }).click();
     await expect(card).toContainText("We'll set your location as High Beach");
     await page.clock.runFor(55_000);
     await expect(card).toBeVisible();
@@ -210,101 +185,25 @@ test.describe("first-run onboarding", () => {
     await expect(card).toBeHidden();
   });
 
-  test("on iPhone, 'OK' on the location-off notice does not switch off the 3D offer", async ({ page }) => {
+  test("on iPhone, OK on the notice is followed by the 3D offer, unanswered", async ({ page }) => {
     await page.addInitScript(() => {
       if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
       window.DeviceOrientationEvent.requestPermission = () => Promise.resolve("granted");
     });
     await stubLocation(page);
-    await page.addInitScript(() => {
-      localStorage.removeItem("ff-track-v1");
-      localStorage.removeItem("ff-cookie-consent");
-    });
     await page.goto("/nearby");
     const card = page.locator("#consentBanner");
-    await card.getByRole("button", { name: "Not now" }).click();
-    await expect(card).toContainText("Location is off");
     await card.getByRole("button", { name: "OK" }).click();
-    // OK only closes the notice; the 3D offer then takes the slot and has not been answered.
     await expect(card).toContainText("Turn on the 3D view");
     expect(await stored(page, "ff-motion-v1")).toBeNull();
   });
 
-  test("on iPhone, the first-visit card says motion access will be asked for after the location tap", async ({ page }) => {
-    await page.addInitScript(() => {
-      if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
-      window.DeviceOrientationEvent.requestPermission = () => Promise.resolve("granted");
-    });
+  test("someone who already declined cookies sees no notice and stays off", async ({ page }) => {
     await stubLocation(page);
-    await page.addInitScript(() => {
-      localStorage.removeItem("ff-track-v1");
-      localStorage.removeItem("ff-cookie-consent");
-    });
-    await page.goto("/nearby");
-    const card = page.locator("#consentBanner");
-    await expect(card.getByRole("button", { name: "Enable location & cookies" })).toBeVisible();
-    await expect(card).toContainText("motion access");
-    await expect(card).toContainText("compass");
-  });
-
-  test("a refused location request on the first visit says the map is set to High Beach, with no map setup banner", async ({ page }) => {
-    await stubLocation(page, { answer: "deny" });
-    await page.addInitScript(() => {
-      localStorage.removeItem("ff-track-v1");
-      localStorage.removeItem("ff-cookie-consent");
-    });
-    await page.goto("/nearby");
-    const card = page.locator("#consentBanner");
-    await card.getByRole("button", { name: "Enable location & cookies" }).click();
-    await expect(page.locator("#consentBannerTitle")).toHaveText("Location is off");
-    await expect(card).toContainText("blocked for this site");
-    await expect(card).toContainText("High Beach");
-    await expect(card.getByRole("button", { name: "Enable location & cookies" })).toHaveCount(0);
-    await card.getByRole("button", { name: "OK" }).click();
-    await expect(card).toBeHidden();
-  });
-
-  test("'Not now' records the combined opt-out and says the map is set to High Beach", async ({ page }) => {
-    await stubLocation(page);
-    await page.addInitScript(() => {
-      localStorage.removeItem("ff-track-v1");
-      localStorage.removeItem("ff-cookie-consent");
-    });
-    await page.goto("/nearby");
-    const banner = page.locator("#consentBanner");
-    await banner.getByRole("button", { name: "Not now" }).click();
-    expect(await stored(page, "ff-location-v1")).toBe("declined");
-    expect(await stored(page, "ff-track-v1")).toBe("0");
-    expect(await stored(page, "ff-cookie-consent")).toBe("denied");
-    await expect(banner).toContainText("We'll set your location as High Beach");
-    await expect(banner.getByRole("button", { name: "Enable location & cookies" })).toBeHidden();
-  });
-
-  test("usage analytics already refused is not overwritten by the combined action", async ({ page }) => {
-    await stubLocation(page, { answer: "grant" });
-    await setStored(page, { "ff-cookie-consent": "denied" });
-    await page.goto("/nearby");
-    const banner = page.locator("#consentBanner");
-    await banner.getByRole("button", { name: "Enable location" }).click();
-    expect(await stored(page, "ff-cookie-consent")).toBe("denied");
-    await expect(page.locator("#consentBannerAccept")).toBeHidden();
-  });
-
-  test("'Not now' is not followed by another consent ask, then or on the next visit", async ({ page }) => {
-    await stubLocation(page);
-    await page.goto("/nearby");
-    const banner = page.locator("#consentBanner");
-    await banner.getByRole("button", { name: "Not now" }).click();
-    await banner.getByRole("button", { name: "OK" }).click();
-    await expect(banner).toBeHidden();
-    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
-    await page.waitForFunction(() => document.querySelector("[data-load-step='location']")?.classList.contains("error"));
-    await expect(page.locator("#locationInviteBanner")).toBeHidden();
-
-    await page.reload();
-    await gotoAndWaitForMap(page, "/nearby/search");
-    expect(await locationRequests(page)).toBe(0);
-    await expect(page.locator("#locationInviteBanner")).toBeHidden();
+    await setStored(page, { "ff-track-v1": "0", "ff-cookie-consent": "denied" });
+    await page.addInitScript(() => { window.__keep = true; });
+    await gotoAndWaitForMap(page, "/nearby");
+    await expect(page.locator("#consentBanner")).toBeHidden();
   });
 });
 
@@ -316,12 +215,15 @@ test.describe("a returning visit", () => {
     await setStored(page, { "ff-track-v1": "0" });
   });
 
-  test("never puts a system location prompt up by itself: the in-app card asks first", async ({ page }) => {
+  test("asks nothing at boot; the Nearby tap offers location in the app's own words", async ({ page }) => {
     await stubLocation(page, { permission: "prompt" });
     await gotoAndWaitForMap(page, "/nearby/search");
     expect(await locationRequests(page)).toBe(0);
-    await expect(page.locator("#consentBannerAccept")).toHaveText("Enable location");
+    await expect(page.locator("#consentBanner")).toBeHidden();
     await expect(page.locator("#locationInviteBanner")).toBeHidden();
+    await tapNearby(page);
+    await expect(page.locator("#locationInviteButton")).toHaveText("Enable location");
+    expect(await locationRequests(page)).toBe(0);
   });
 
   test("asks for a position straight away when the permission is already granted", async ({ page }) => {
@@ -357,40 +259,34 @@ test.describe("a returning visit", () => {
   test("'Not now' on the location ask is remembered across visits", async ({ page }) => {
     await stubLocation(page, { permission: "prompt" });
     await gotoAndWaitForMap(page, "/nearby/search");
-    await page.locator("#consentBannerDecline").click();
+    await tapNearby(page);
+    await page.locator("#locationInviteDismiss").click();
     await expect(page.locator("#consentBannerTitle")).toHaveText("Location is off");
     await page.locator("#consentBannerDecline").click();
     await expect(page.locator("#consentBanner")).toBeHidden();
 
     await page.reload();
     await gotoAndWaitForMap(page, "/nearby/search");
+    await tapNearby(page);
+    await waitForFrames(page, 30);
     await expect(page.locator("#consentBanner")).toBeHidden();
     await expect(page.locator("#locationInviteBanner")).toBeHidden();
     expect(await locationRequests(page)).toBe(0);
   });
 
-  test("location blocked in browser settings is explained, with no button that could not work", async ({ page }) => {
+  test("location blocked in browser settings is explained once at the Nearby tap, with no button that could not work", async ({ page }) => {
     await stubLocation(page, { permission: "denied" });
     await gotoAndWaitForMap(page, "/nearby/search");
-    expect(await locationRequests(page)).toBe(0);
+    await expect(page.locator("#locationInviteBanner")).toBeHidden();
+    await tapNearby(page);
     await expect(page.locator("#locationInviteMessage")).toContainText("blocked for this site");
     await expect(page.locator("#locationInviteButton")).toBeHidden();
-    await expect(page.locator("#locationInviteDismiss")).toHaveText("OK");
-  });
-
-  test("usage analytics never answered is asked in the card at the first visit, and never raised again after the map is up", async ({ page }) => {
-    await page.addInitScript(() => localStorage.removeItem("ff-track-v1"));
-    await stubLocation(page, { permission: "granted", answer: "grant" });
-    await gotoAndWaitForMap(page, "/nearby/search");
-    const card = page.locator("#consentBanner");
-    await expect(card).toBeVisible();
-    await expect(card).toContainText("Help improve the map?");
+    await page.locator("#locationInviteDismiss").click();
     await expect(page.locator("#locationInviteBanner")).toBeHidden();
-    await page.locator("#consentBannerDecline").click();
-    await expect(card).toBeHidden();
-    expect(await stored(page, "ff-track-v1")).toBe("0");
-    // The shared cookie banner never asks the same thing again on the app.
-    await expect(page.locator("#cookieConsentBanner")).toHaveCount(0);
+    await tapNearby(page);
+    await waitForFrames(page, 30);
+    await expect(page.locator("#locationInviteBanner")).toBeHidden();
+    expect(await locationRequests(page)).toBe(0);
   });
 
   test("opening the feedback form does not ask for location", async ({ page }) => {
@@ -398,65 +294,6 @@ test.describe("a returning visit", () => {
     await gotoAndWaitForMap(page, "/feedback");
     await expect(page.locator("#reportForm")).toBeVisible();
     expect(await locationRequests(page)).toBe(0);
-  });
-});
-
-test.describe("a landing-page arrival", () => {
-  // isLandingPageArrival() skips onboarding, so the non-blocking card asks instead.
-  test.beforeEach(async ({ page }) => {
-    await withoutMotionPermission(page);
-    await mockCowApi(page);
-  });
-
-  test("asks for location and cookies with one combined action", async ({ page }) => {
-    await stubLocation(page, { permission: "prompt" });
-    await gotoAndWaitForMap(page, "/nearby?show=pubs");
-    const card = page.locator("#consentBanner");
-    await expect(card).toBeVisible();
-    await expect(page.locator("#consentBannerAccept")).toHaveText("Enable location & cookies");
-    await expect(card).toContainText("cookies");
-    // Led by the same oak logo as every other notice (spec.md "Logo on notices").
-    const logo = card.locator("img.consent-banner-logo");
-    await expect(logo).toBeVisible();
-    expect(await logo.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
-    expect(await locationRequests(page)).toBe(0);
-
-    await page.locator("#consentBannerDecline").click();
-    await expect(card).toContainText("Location is off");
-    await page.locator("#consentBannerDecline").click();
-    await expect(card).toBeHidden();
-
-    expect(await stored(page, "ff-location-v1")).toBe("declined");
-    expect(await stored(page, "ff-track-v1")).toBe("0");
-    // The card was the ask: nothing else draws in its place.
-    await expect(page.locator("#locationInviteBanner")).toBeHidden();
-    await expect(page.locator("#cookieConsentBanner")).toHaveCount(0);
-  });
-
-  test("the combined action applies a real fix and grants analytics", async ({ page }) => {
-    await stubLocation(page, { permission: "prompt", answer: "grant" });
-    await gotoAndWaitForMap(page, "/nearby?show=pubs");
-    await page.getByRole("button", { name: "Enable location & cookies" }).click();
-    await expect.poll(() => page.evaluate(() => Boolean(state.userLocation && !state.userLocation.isDefault))).toBe(true);
-    expect(await locationRequests(page)).toBe(1);
-    expect(await stored(page, "ff-track-v1")).toBe("1");
-  });
-
-  test("with location already allowed, the card asks only about usage analytics", async ({ page }) => {
-    await stubLocation(page, { permission: "granted", answer: "grant" });
-    await gotoAndWaitForMap(page, "/nearby?show=pubs");
-    await expect(page.locator("#consentBanner")).toContainText("Help improve the map?");
-    await page.locator("#consentBannerAccept").click();
-    expect(await stored(page, "ff-track-v1")).toBe("1");
-    expect(await stored(page, "ff-cookie-consent")).toBe("granted");
-  });
-
-  test("a repeat visit with both questions answered shows no card", async ({ page }) => {
-    await stubLocation(page, { permission: "prompt" });
-    await setStored(page, { "ff-location-v1": "declined", "ff-track-v1": "0" });
-    await gotoAndWaitForMap(page, "/nearby?show=pubs");
-    await expect(page.locator("#consentBanner")).toBeHidden();
-    await expect(page.locator("#locationInviteBanner")).toBeHidden();
   });
 });
 
@@ -479,13 +316,9 @@ test.describe("Settings → Privacy", () => {
 
   test("Settings shows a finding-you state, not Off with a Use my location button, while a request is pending", async ({ page }) => {
     await stubLocation(page, { permission: "prompt", answer: "hang" });
-    await page.addInitScript(() => {
-      localStorage.removeItem("ff-track-v1");
-      localStorage.removeItem("ff-cookie-consent");
-    });
-    await mockCowApi(page);
-    await page.goto("/nearby");
-    await page.locator("#consentBannerAccept").click();
+    await gotoAndWaitForMap(page, "/nearby/search");
+    await tapNearby(page);
+    await page.locator("#locationInviteButton").click();
     await page.locator("#settingsToggle").click();
     await expect(page.locator("#locationStatus")).toHaveText("finding you…");
     await expect(page.locator("#settingsLocateButton")).toBeHidden();
@@ -543,18 +376,36 @@ test.describe("Settings → Privacy", () => {
     await expect(page.locator("#settingsLocateButton")).toBeHidden();
   });
 
-  test("usage analytics is one switch covering usage data and analytics cookies", async ({ page }) => {
+  test("usage data is one switch covering usage data and analytics cookies", async ({ page }) => {
     await stubLocation(page);
     await setStored(page, { "ff-track-v1": "0", "ff-location-v1": "declined" });
     await gotoAndWaitForMap(page, "/settings");
-    await expect(page.locator("#analyticsStatus")).toHaveText("off");
-    await page.locator("#analyticsToggle").click();
-    await expect(page.locator("#analyticsStatus")).toHaveText("on");
+    const toggle = page.getByRole("checkbox", { name: /Usage data/ });
+    await expect(toggle).not.toBeChecked();
+    await toggle.check();
     expect(await stored(page, "ff-track-v1")).toBe("1");
     expect(await stored(page, "ff-cookie-consent")).toBe("granted");
-    await page.locator("#analyticsToggle").click();
+    await toggle.uncheck();
     expect(await stored(page, "ff-track-v1")).toBe("0");
     expect(await stored(page, "ff-cookie-consent")).toBe("denied");
+  });
+
+  test("usage data is on for a new visitor, and Settings says so", async ({ page }) => {
+    await stubLocation(page);
+    await freshVisitor(page);
+    await gotoAndWaitForMap(page, "/settings");
+    await expect(page.getByRole("checkbox", { name: /Usage data/ })).toBeChecked();
+    await expect(page.locator(".settings-form")).toContainText("Never sold or used for advertising");
+  });
+
+  test("snapshot: Settings privacy section with usage data on", async ({ page }) => {
+    await stubLocation(page);
+    await setStored(page, { "ff-track-v1": "1", "ff-location-v1": "declined" });
+    await gotoAndWaitForMap(page, "/settings");
+    await page.getByRole("checkbox", { name: /Usage data/ }).scrollIntoViewIfNeeded();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("settings-privacy-usage-data-on.png");
   });
 });
 
@@ -762,13 +613,12 @@ test.describe("the 3D offer after a blocking card leaves, on iPhone", () => {
       navigator.permissions.query = (d) => (d && d.name === "geolocation" ? Promise.resolve({ state: "granted" }) : query(d));
     });
     await gotoAndWaitForMap(page, "/nearby");
-    const welcome = page.getByRole("dialog", { name: "You’re in the beta" });
+    const welcome = page.getByRole("group", { name: "You’re in the beta" });
     await expect(welcome).toBeVisible();
-    // The modal holds the slot, so the offer waits.
-    await expect(page.locator("#consentBanner")).toBeHidden();
+    // The welcome holds the slot, so the offer waits.
     expect(await motionOfferCount(page)).toBe(0);
 
-    await welcome.getByRole("button", { name: "Close" }).click();
+    await welcome.getByRole("button", { name: "Got it" }).click();
     await expect(welcome).toHaveCount(0);
     await expect(page.locator("#consentBanner")).toContainText("Turn on the 3D view");
     await waitForFrames(page, 30);
@@ -807,7 +657,8 @@ test.describe("compass access before any real location", () => {
     });
     await stubLocation(page, { permission: "prompt" });
     await gotoAndWaitForMap(page, "/nearby?show=pubs");
-    await expect(page.locator("#consentBanner")).toBeVisible();
+    await tapNearby(page);
+    await expect(page.locator("#locationInviteBanner")).toBeVisible();
     // Past the former permission probe window.
     await waitForFrames(page, 150);
     await expect(page.locator("#compassCalibrationBanner")).toBeHidden();
@@ -825,11 +676,12 @@ test.describe("touch targets on the permission cards", () => {
         await mockCowApi(page);
       });
 
-      test("the first-run consent card's accept and decline buttons are at least 44px tall", async ({ page }) => {
+      test("the first-visit card's OK button is at least 44px tall", async ({ page }) => {
+        await freshVisitor(page);
         await stubLocation(page, { permission: "prompt" });
         await gotoAndWaitForMap(page, "/nearby?show=pubs");
         await expect(page.locator("#consentBanner")).toBeVisible();
-        for (const id of ["#consentBannerAccept", "#consentBannerDecline"]) {
+        for (const id of ["#consentBannerDecline"]) {
           const box = await page.locator(id).boundingBox();
           expect(box.height, id).toBeGreaterThanOrEqual(MIN_TOUCH);
         }
@@ -895,64 +747,26 @@ test.describe("Nearby framing when the first-run card closes", () => {
     expect(Math.abs(shown.scale / fresh - 1), "the rings stay framed for the sheet").toBeLessThan(0.02);
   }
 
-  test("'Not now' then OK leaves the rings framed for the sheet", async ({ page }) => {
-    await stubLocation(page, { answer: "deny" });
+  test("OK on the first-visit notice leaves the rings framed for the sheet", async ({ page }) => {
+    await stubLocation(page);
     await page.goto("/nearby");
     const card = page.locator("#consentBanner");
     await expect(card).toBeVisible();
     await waitForUiToSettle(page);
     const heightWithCard = (await camera(page)).sheetHeight;
     expect(heightWithCard / 844, "the sheet is about half the screen under the card").toBeGreaterThan(0.45);
-    await card.getByRole("button", { name: "Not now" }).click();
-    await expect(card).toContainText("Location is off");
     await card.getByRole("button", { name: "OK" }).click();
     await expectFramedForTheSheet(page, heightWithCard);
-  });
-
-  test("Enable location that is refused leaves the rings framed for the sheet", async ({ page }) => {
-    await stubLocation(page, { answer: "deny" });
-    await page.goto("/nearby");
-    const card = page.locator("#consentBanner");
-    await expect(card).toBeVisible();
-    await waitForUiToSettle(page);
-    const heightWithCard = (await camera(page)).sheetHeight;
-    await card.getByRole("button", { name: "Enable location & cookies" }).click();
-    await expect(card).toContainText("Location is off");
-    await card.getByRole("button", { name: "OK" }).click();
-    await expectFramedForTheSheet(page, heightWithCard);
-  });
-
-  test("Enable location that is granted keeps the rings framed for the sheet in one camera move", async ({ page }) => {
-    await stubLocation(page, { answer: "grant" });
-    await page.goto("/nearby");
-    const card = page.locator("#consentBanner");
-    await expect(card).toBeVisible();
-    await waitForUiToSettle(page);
-    const heightWithCard = (await camera(page)).sheetHeight;
-    // Count the camera tweens that actually start from the tap on.
-    await page.evaluate(() => {
-      window.__cameraMoves = 0;
-      const original = window.moveCamera;
-      window.moveCamera = function (...args) {
-        const result = original.apply(this, args);
-        if (result !== "ignored") window.__cameraMoves += 1;
-        return result;
-      };
-    });
-    await card.getByRole("button", { name: "Enable location & cookies" }).click();
-    await expect(card).toBeHidden();
-    await expectFramedForTheSheet(page, heightWithCard);
-    expect(await page.evaluate(() => window.__cameraMoves), "the camera reaches the framing in one move").toBeLessThanOrEqual(1);
   });
 
   // A returning visitor whose location is already allowed has boot's own request in flight when the
-  // analytics-only card is answered. However that request ends, the map ends framed for the grown sheet.
+  // first-visit notice is closed. However that request ends, the map ends framed for the grown sheet.
   for (const outcome of ["grant", "timeout", "error"]) {
-    test(`'No thanks' while the boot location request is out, then ${outcome}, keeps the rings framed for the sheet in at most one camera move`, async ({ page }) => {
+    test(`OK while the boot location request is out, then ${outcome}, keeps the rings framed for the sheet in at most one camera move`, async ({ page }) => {
       await stubLocation(page, { permission: "granted", answer: "hold" });
       await page.goto("/nearby");
       const card = page.locator("#consentBanner");
-      await expect(card).toContainText("Help improve the map?");
+      await expect(card).toContainText("Usage data is on");
       await waitForUiToSettle(page);
       const heightWithCard = (await camera(page)).sheetHeight;
       expect(heightWithCard / 844, "the sheet is about half the screen under the card").toBeGreaterThan(0.45);
@@ -965,7 +779,7 @@ test.describe("Nearby framing when the first-run card closes", () => {
           return result;
         };
       });
-      await card.getByRole("button", { name: "No thanks" }).click();
+      await card.getByRole("button", { name: "OK" }).click();
       await expect(card).toBeHidden();
       await answerHeldLocation(page, outcome);
       await expectFramedForTheSheet(page, heightWithCard);
@@ -973,9 +787,8 @@ test.describe("Nearby framing when the first-run card closes", () => {
     });
   }
 
-  // On iPhone the first visit's own accept tap asks for motion access, so the 3D offer only follows an answer to the
-  // card that asked no motion question: the analytics-only card of a visitor whose location is already allowed.
-  test("on iPhone, accepting the usage-data card while the boot location request is out, then the 3D offer, then the fix, frames the rings once and offers 3D once", async ({ page }) => {
+  // On iPhone the 3D offer follows the notice.
+  test("on iPhone, OK on the notice while the boot location request is out, then the 3D offer, then the fix, frames the rings once and offers 3D once", async ({ page }) => {
     await page.addInitScript(() => {
       if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
       window.DeviceOrientationEvent.requestPermission = () => Promise.resolve("granted");
@@ -983,7 +796,7 @@ test.describe("Nearby framing when the first-run card closes", () => {
     await stubLocation(page, { permission: "granted", answer: "hold" });
     await page.goto("/nearby");
     const card = page.locator("#consentBanner");
-    await expect(card).toContainText("Help improve the map?");
+    await expect(card).toContainText("Usage data is on");
     await waitForUiToSettle(page);
     await page.evaluate(() => {
       window.__cameraMoves = 0;
@@ -1005,7 +818,7 @@ test.describe("Nearby framing when the first-run card closes", () => {
       };
       watch();
     });
-    await card.getByRole("button", { name: "Share usage data" }).click();
+    await card.getByRole("button", { name: "OK" }).click();
     await expect(card.getByRole("button", { name: "Turn on 3D view" })).toBeVisible();
     await answerHeldLocation(page, "grant");
     await waitForUiToSettle(page);
@@ -1018,58 +831,20 @@ test.describe("Nearby framing when the first-run card closes", () => {
     expect(await page.evaluate(() => window.__offerShown), "the 3D offer is shown once").toBe(1);
   });
 
-  test("answering only the usage-data ask leaves the rings framed for the sheet", async ({ page }) => {
-    await stubLocation(page, { permission: "denied" });
-    await page.goto("/nearby");
-    const card = page.locator("#consentBanner");
-    await expect(card).toContainText("Help improve the map?");
-    await waitForUiToSettle(page);
-    const heightWithCard = (await camera(page)).sheetHeight;
-    await card.getByRole("button", { name: "No thanks" }).click();
-    await expectFramedForTheSheet(page, heightWithCard);
-  });
 });
 
-test.describe("answering the first-run card raises no script error", () => {
-  test.beforeEach(async ({ page }) => {
+test.describe("answering the first-visit card raises no script error", () => {
+  test("OK hides the card cleanly", async ({ page }) => {
     await withoutMotionPermission(page);
     await mockCowApi(page);
-    await page.addInitScript(() => {
-      localStorage.removeItem("ff-track-v1");
-      localStorage.removeItem("ff-cookie-consent");
-    });
-  });
-
-  test("accepting the combined action hides the card cleanly", async ({ page }) => {
+    await freshVisitor(page);
     const errors = collectPageErrors(page);
-    await stubLocation(page, { answer: "grant" });
+    await stubLocation(page);
     await page.goto("/nearby");
     const card = page.locator("#consentBanner");
-    await card.getByRole("button", { name: "Enable location & cookies" }).click();
-    await expect(card).toBeHidden();
-    expect(errors, "accepting hides the card without a script error").toEqual([]);
-  });
-
-  test("declining then OK on the location-off notice hides each card cleanly", async ({ page }) => {
-    const errors = collectPageErrors(page);
-    await stubLocation(page, { answer: "deny" });
-    await page.goto("/nearby");
-    const card = page.locator("#consentBanner");
-    await card.getByRole("button", { name: "Not now" }).click();
-    await expect(card).toContainText("Location is off");
     await card.getByRole("button", { name: "OK" }).click();
     await expect(card).toBeHidden();
-    expect(errors, "declining and dismissing the notice raise no script error").toEqual([]);
-  });
-
-  test("'No thanks' on the usage-data card hides it cleanly", async ({ page }) => {
-    const errors = collectPageErrors(page);
-    await stubLocation(page, { permission: "denied" });
-    await page.goto("/nearby");
-    const card = page.locator("#consentBanner");
-    await card.getByRole("button", { name: "No thanks" }).click();
-    await expect(card).toBeHidden();
-    expect(errors, "answering the usage-data card raises no script error").toEqual([]);
+    expect(errors).toEqual([]);
   });
 });
 
@@ -1078,34 +853,12 @@ test.describe("permission card copy and the way back from a decline", () => {
     await mockCowApi(page);
   });
 
-  test("the first-run card's remembered decline stays 'Not now' and points to Settings", async ({ page }) => {
-    await stubLocation(page);
-    await page.addInitScript(() => {
-      localStorage.removeItem("ff-track-v1");
-      localStorage.removeItem("ff-cookie-consent");
-    });
-    await page.goto("/nearby");
-    const card = page.locator("#consentBanner");
-    await expect(card.getByRole("button", { name: "Not now" })).toBeVisible();
-    await expect(card).toContainText("You can change this in Settings.");
-    await expect(card.getByRole("link", { name: "Privacy Policy" })).toBeVisible();
-  });
-
-  test("the location-only card's decline stays 'Not now' and points to Settings", async ({ page }) => {
-    await stubLocation(page);
-    await setStored(page, { "ff-track-v1": "0", "ff-cookie-consent": "denied" });
-    await page.goto("/nearby");
-    const card = page.locator("#consentBanner");
-    await expect(card.getByRole("button", { name: "Enable location" })).toBeVisible();
-    await expect(card.getByRole("button", { name: "Not now" })).toBeVisible();
-    await expect(card).toContainText("You can change this in Settings.");
-  });
-
   test("the invite for blocked location is titled 'Location is off'", async ({ page }) => {
     await skipOnboarding(page);
     await setStored(page, { "ff-track-v1": "0", "ff-cookie-consent": "denied" });
     await stubLocation(page, { permission: "denied" });
     await gotoAndWaitForMap(page, "/nearby/search");
+    await tapNearby(page);
     const card = page.locator("#consentBanner, #locationInviteBanner").filter({ hasText: "Location is off" });
     await expect(card.first()).toBeVisible();
     await expect(page.getByText("Get a more custom experience")).toBeHidden();
@@ -1118,6 +871,7 @@ test.describe("permission card copy and the way back from a decline", () => {
       Object.defineProperty(navigator, "geolocation", { value: undefined, configurable: true });
     });
     await gotoAndWaitForMap(page, "/nearby/search");
+    await tapNearby(page);
     const invite = page.locator("#locationInviteBanner");
     await expect(invite).toBeVisible();
     await expect(invite).toContainText("Location isn't available");

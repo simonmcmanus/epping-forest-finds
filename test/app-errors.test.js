@@ -20,7 +20,7 @@ const ORIGIN = "https://forest.test";
 const NOW = Date.UTC(2026, 10, 6, 9, 0);
 
 function loadTracker({ consent = true, pathname = "/nearby/filter", agent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)" } = {}) {
-  const storage = new Map(consent ? [["ff-track-v1", "1"]] : []);
+  const storage = new Map([["ff-track-v1", consent ? "1" : "0"]]);
   const listeners = new Map();
   const window = { location: { origin: ORIGIN, href: `${ORIGIN}${pathname}?q=Smith#here`, pathname } };
   window.addEventListener = (type, fn) => { if (!listeners.has(type)) listeners.set(type, []); listeners.get(type).push(fn); };

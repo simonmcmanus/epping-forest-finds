@@ -97,7 +97,7 @@ const mobileTestMatch = [
   "**/76-category-landing-survey.spec.js",
   "**/40-nearby-filter-rail.spec.js",
   "**/41-native-signin.spec.js",
-  "**/42-native-signin-card.spec.js",
+  "**/42-native-signin-settings.spec.js",
   "**/63-boot-deep-link-nearby.spec.js",
   "**/64-town-category-pages.spec.js",
   "**/64-town-category-pub-clusters.spec.js",

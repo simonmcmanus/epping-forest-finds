@@ -1015,34 +1015,21 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveScreenshot("walks-list-offline.png");
   });
 
-  for (const card of [
-    { name: "the usage question steps aside while a town is being chosen on the map, and comes back after", located: true, title: "Help improve the map?" },
-    { name: "the question about location stays while a town is being chosen on the map", located: false, title: "Allow location & cookies" },
-  ]) {
-    test(card.name, async ({ page, context }) => {
-      await page.setViewportSize({ width: 390, height: 844 });
-      await page.addInitScript(() => { try { localStorage.clear(); } catch (error) { /* first visit */ } });
-      // With location already allowed, the card left to ask is the one about usage.
-      if (card.located) {
-        await context.grantPermissions(["geolocation"]);
-        await context.setGeolocation({ latitude: 51.6465, longitude: 0.0518 });
-      }
-      await mockCowApi(page);
-      await page.goto("/places/loughton/");
-      const banner = page.locator("#consentBanner");
-      await expect(banner).toBeVisible();
-      await expect(banner).toContainText(card.title);
-      // Through the real controls: the town's name in the panel header opens the map choice.
-      await page.locator("#inspectorTitle .town-sheet-name").click();
-      await expect(page.locator("body"), "the choosing map is open").toHaveClass(/town-choosing/);
-      if (card.located) await expect(banner, "the choosing map is not covered by the card").toBeHidden();
-      else await expect(banner).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(page.locator("body"), "the choosing map is closed").not.toHaveClass(/town-choosing/);
-      await expect(banner).toBeVisible();
-      await expect(banner).toContainText(card.title);
-    });
-  }
+  test("the usage data notice stays while a town is being chosen on the map", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => { try { localStorage.clear(); } catch (error) { /* first visit */ } });
+    await mockCowApi(page);
+    await page.goto("/places/loughton/");
+    const banner = page.locator("#consentBanner");
+    await expect(banner).toContainText("Usage data is on");
+    // Through the real controls: the town's name in the panel header opens the map choice.
+    await page.locator("#inspectorTitle .town-sheet-name").click();
+    await expect(page.locator("body"), "the choosing map is open").toHaveClass(/town-choosing/);
+    await expect(banner).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("body"), "the choosing map is closed").not.toHaveClass(/town-choosing/);
+    await expect(banner).toContainText("Usage data is on");
+  });
 
   test("a town address whose towns file cannot be read says so with Retry, and Retry brings the town back", async ({ page }) => {
     await skipOnboarding(page);

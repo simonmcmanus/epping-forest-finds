@@ -1837,6 +1837,7 @@ function unfoldPanel() {
 
 // To Nearby: the permanent primary Nearby destination, and the forest panel's own Nearby tab.
 function goToNearby({ folds = false } = {}) {
+  offerLocationOnNearbyTap();
   // Search or Settings opened over Explore may have their own URL while the forest picker is still
   // underneath. Leave that picker as well as the screen, so the route opens the real Nearby list.
   if (onTownsPage() || state.townChoosing) {

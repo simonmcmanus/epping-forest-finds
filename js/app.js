@@ -974,17 +974,11 @@ async function boot() {
   // Category/business landings, selected locations, and secondary screens may still show their own
   // permission card.
   const locationChoice = storedLocationChoice();
-  // Only while a first-visit question (location or cookies) is still unanswered: a returning visitor who answered both
-  // but never saw the card (the flag is written when it renders) must not get it at a random moment.
   const onboardsFirst = !hasCompletedOnboarding()
     && routeValueFromLocation() === ""
-    && !isLandingPageArrival()
-    && (locationChoice === null || analyticsChoice() === "undecided");
-  const asksFromBanner = onboardsFirst || isLandingPageArrival() || _staticNearbyIndex;
+    && !isLandingPageArrival();
   const permissionPromise = Native.geolocation ? Native.locationPermissionState() : Promise.resolve("unsupported");
-  if (els.consentBanner && (!asksFromBanner || (!onboardsFirst && locationChoice !== null && analyticsChoice() !== "undecided"))) {
-    els.consentBanner.hidden = true;
-  }
+  if (els.consentBanner && !usageNoticeDue()) els.consentBanner.hidden = true;
 
   // A cold load of /community paints the Community screen straight away: it needs no map data,
   // and the Nearby list would otherwise show first and be swapped out once data and location land.
@@ -1017,33 +1011,14 @@ async function boot() {
   // Runs in parallel with data loading so the map can open centred on the user -- but only ever
   // without a cold system prompt (bootMayRequestLocation): otherwise the app asks in its own words.
   let locationPromise = null;
-  // Set once an interactive prompt -- showConsentBanner()'s location stage, or a previous choice --
-  // asked this boot, win or lose, so
-  // revealNoRealLocation() below knows not to draw a second prompt for the same question.
-  let locationAlreadyAsked = false;
-  // The permission is refused below the app (browser site settings, or the OS): the invite then
-  // explains where to change it instead of offering a button that could not work.
-  let locationBlocked = false;
-
   const permission = await permissionPromise;
-  const locationUnasked = Boolean(Native.geolocation) && locationChoice === null
-    && permission !== "granted" && permission !== "denied";
-  const analyticsUnasked = analyticsChoice() === "undecided";
-  if (locationUnasked || analyticsUnasked || onboardsFirst) {
-    // Every unanswered question is asked in the one non-blocking card, which floats over the map so the map is
-    // usable immediately. A first visit answers the permission card and nothing follows it.
-    showConsentBanner({
-      askLocation: locationUnasked,
-      askAnalytics: analyticsUnasked,
-      offerOnboarding: onboardsFirst,
-      locationBlocked: permission === "denied",
-    });
-  } else if (els.consentBanner) {
-    els.consentBanner.hidden = true;
+  // Nothing is asked here: location is asked at the Nearby tap. A first visit only reads that usage data is on.
+  if (usageNoticeDue()) showUsageNotice();
+  else if (onboardsFirst) {
+    markFirstRunSeen({ notice: false });
+    betaWelcomeAfterFirstRun();
   }
-  if (locationUnasked) {
-    locationAlreadyAsked = true;
-  } else if (Native.geolocation && bootMayRequestLocation(permission, locationChoice)) {
+  if (Native.geolocation && bootMayRequestLocation(permission, locationChoice)) {
     setLoadStep("location", "loading");
     setLocationRequestPending(true);
     // A position is on its way: the first-load entrance keeps the map back for it, briefly.
@@ -1067,13 +1042,9 @@ async function boot() {
         { enableHighAccuracy: true, timeout: BOOT_GEOLOCATION_TIMEOUT_MS, maximumAge: 0 }
       );
     });
-  } else if (locationChoice === "declined") {
-    locationAlreadyAsked = true;
-  } else if (permission === "denied") {
-    locationBlocked = true;
   }
   // No request started: nothing to await, so this falls straight through to
-  // revealNoRealLocation() below (locationPromise stays null), which offers the invite if one is due.
+  // revealNoRealLocation() below (locationPromise stays null).
 
   try {
     const mapData = await mapPromise;
@@ -1179,10 +1150,7 @@ async function boot() {
       // the real fix animates the already-visible camera across to the user below. Starting this
       // before awaiting the location promise is what keeps an unanswered permission prompt from
       // turning the whole first render into a loading screen.
-      const fallbackRevealPromise = revealNoRealLocation({
-        locationAlreadyAsked,
-        deferLocationInvite: true,
-      });
+      const fallbackRevealPromise = revealNoRealLocation();
       // Await the location request that was started in parallel with data loading, but never
       // unconditionally -- see withBootLocationTimeout. The fallback reveal is allowed to finish
       // first so a quick fix still transitions from the same stable High Beach starting view.
@@ -1281,16 +1249,15 @@ async function boot() {
         // reader waiting for a tap: the live watch keeps retrying on its own and applies the first fix.
         ensureLocationWatch();
         refitNearbyOwedAfterLocationRequest();
-        if (!locationAlreadyAsked) offerLocationInvite();
+        offerLocationInvite();
       }
     } else {
-      // No geolocation support, nothing to request without a cold prompt, a first-time user
-      // skipped the card, or the landing-page card is asking (locationAlreadyAsked).
+      // No geolocation support, or nothing to request without a cold prompt.
       setStatus("Offline map data loaded.");
       // The strip's location step settles the same way a refused request settles it, unless a
       // tap on the landing card has already started a request of its own.
       if (!locationRequestPending && !hasRealLocation()) setLoadStep("location", "error");
-      await revealNoRealLocation({ locationAlreadyAsked, locationBlocked });
+      await revealNoRealLocation();
       if (_landingStaticListEmpty) releaseNearbySkeleton();
     }
     // No fix to wait for any more (refused, failed or never asked): the entrance's map part plays where the map is.
@@ -1306,9 +1273,7 @@ async function boot() {
       .then(() => releaseNearbySkeleton());
     // The map is up. With no real fix (declined, pending, unanswered) the fix branch above never offered
     // 3D; do it now unless a first-run or invite card holds the slot (it offers 3D when it leaves).
-    // The native app's one-time sign-in card has first call on a free slot, then the 3D offer.
-    const offerMotion = () => { if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt(); };
-    if (typeof nativeSigninCardOffer === "function") nativeSigninCardOffer(offerMotion); else offerMotion();
+    if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt();
 
     // Everything above was served from the service worker's caches on a return visit, which
     // is what makes the reload instant — but also means nothing here ever noticed newer data
