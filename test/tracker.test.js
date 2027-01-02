@@ -50,7 +50,7 @@ function loadTracker({ consent = true, respond = () => ({ ok: true, status: 200 
   };
   context.globalThis = context;
   vm.createContext(context);
-  vm.runInContext(`${SOURCE}\nglobalThis.api = { trackSearchResults, trackSearchPick, trackSearchCleared, trackWalkOpen, trackFeature, trackGaScreenView, trackClick, trackLocation, initTracker, trackerFlushQueue, setTrackingConsent, startLocationTracking, stopLocationTracking };`, context);
+  vm.runInContext(`${SOURCE}\nglobalThis.api = { trackSearchResults, trackSearchPick, trackSearchCleared, trackWalkOpen, trackFeature, trackViewSoon, trackClick, trackLocation, initTracker, trackerFlushQueue, setTrackingConsent, startLocationTracking, stopLocationTracking };`, context);
   const queued = () => JSON.parse(storage.get("ff-track-queue") || "[]");
   const fire = (target, type) => Promise.all((listeners[target].get(type) || []).map((fn) => fn({ type })));
   return { api: context.api, sent, queued, timers, context, fire, clock };
@@ -413,7 +413,7 @@ test("without consent, searches, walk opens and feature use record nothing", asy
   api.trackSearchPick("oak", "tree", { tagNumber: "12" });
   api.trackWalkOpen("w1", "list");
   api.trackFeature("3d", "on");
-  api.trackGaScreenView("Nearby");
+  api.trackViewSoon();
   assert.deepEqual(queued(), []);
   assert.equal(context.localStorage.getItem("ff-uid"), null);
 });
@@ -455,10 +455,20 @@ test("picking a result records the pending search first, then what was picked", 
   assert.deepEqual(app.queued().map((e) => [e.type, e.query, e.itemId ?? null]), [["search", "oak", null], ["search_pick", "oak", "1234"]]);
 });
 
-test("a view is recorded when it changes, with a town counted as Places", () => {
-  const { api, queued } = loadTracker();
-  for (const screen of ["Nearby", "Nearby", "Places", "Town", "Settings", "Nearby"]) api.trackGaScreenView(screen);
-  assert.deepEqual(queued().map((e) => e.value), ["Nearby", "Places", "Nearby"]);
+test("a view is read from the address and recorded when it changes; other screens are not views", () => {
+  const { api, queued, context } = loadTracker();
+  const visit = (pathname, hash = "") => { context.window.location = { pathname, hash }; api.trackViewSoon(); };
+  visit("/nearby");
+  visit("/nearby", "#near=51.6,0.04");
+  visit("/walks");
+  visit("/walks/save-the-forest");
+  visit("/walks");
+  visit("/places/loughton/walks/");
+  visit("/places/");
+  visit("/settings");
+  visit("/nearby", "#tree=r1");
+  visit("/community");
+  assert.deepEqual(queued().map((e) => e.value), ["Nearby", "Walks", "Places", "Community"]);
 });
 
 const NOW_ISO = "2026-11-06T09:00:00.000Z";

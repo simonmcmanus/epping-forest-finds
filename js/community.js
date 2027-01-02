@@ -838,7 +838,7 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   // may be made from further), so only such a check carries the flag and promises the reward.
   adventure = adventure && Boolean(here) && distanceMetres(here.latitude, here.longitude, Number(targetLat), Number(targetLon)) <= COMMUNITY_NEAR_METRES;
   const id = sentFromCard || communityRandomId();
-  if (typeof trackFeature === "function") trackFeature("report", `${kind}-check`);
+  if (typeof trackFeature === "function") trackFeature("report", status === "NEW_TREE" ? "missing-from-nearby" : `${kind}-check`);
   const payload = {
     id,
     deviceId: communityDeviceId(),

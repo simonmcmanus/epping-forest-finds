@@ -1205,10 +1205,11 @@ function setSearchQuery(value) {
 // A search result opens exactly the screen a deep link or a map tap would, through the same
 // SELECTION_ROUTES table -- which is also what lets roads and railway lines, neither of which
 // the Nearby list can offer, be navigated to from here.
-function openSearchResult(type, key) {
+// `picked`: false where a link opens the result itself, which nobody chose (spec-admin.md "search_pick").
+function openSearchResult(type, key, { picked = true } = {}) {
   document.getElementById("mapSearchInput")?.blur?.();
   if (type === "town" || type === "walk") {
-    if (typeof trackSearchPick === "function") trackSearchPick(state.searchQuery, type, { id: key });
+    if (picked && typeof trackSearchPick === "function") trackSearchPick(state.searchQuery, type, { id: key });
     const path = type === "town" ? townPagePathFor(key) : walkPagePathFor(key);
     navigateInApp(path);
     return;
@@ -1227,7 +1228,7 @@ function openSearchResult(type, key) {
     if (point) { item.point = point; Object.assign(item, unprojectPoint(point)); }
   }
   rememberSearchResultsView();
-  if (typeof trackSearchPick === "function") trackSearchPick(state.searchQuery, type, item);
+  if (picked && typeof trackSearchPick === "function") trackSearchPick(state.searchQuery, type, item);
   state.clusterZoomed = false;
   exitClusterExpansion();
   state.searchScreenOpen = false;

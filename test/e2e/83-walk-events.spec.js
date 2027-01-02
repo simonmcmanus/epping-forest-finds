@@ -63,3 +63,37 @@ test.describe("walk events", () => {
     expect(await walkEvents(page)).toEqual([]);
   });
 });
+
+const queued = (page, type) => page.evaluate((t) => JSON.parse(localStorage.getItem("ff-track-queue") || "[]").filter((e) => e.type === t), type);
+const views = async (page) => (await queued(page, "feature")).filter((e) => e.feature === "view").map((e) => e.value);
+
+test.describe("view and link recording", () => {
+  test.beforeEach(async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.route(/\/api\/track/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+    await page.addInitScript(() => localStorage.setItem("ff-track-v1", "1"));
+  });
+
+  test("Nearby, Walks, Back and Walks again are each recorded as a view", async ({ page }) => {
+    await gotoAndWaitForMap(page, "/nearby");
+    await page.waitForFunction(() => loadedWalks() && walksEnabled());
+    await expect.poll(() => views(page)).toEqual(["Nearby"]);
+    await page.evaluate(() => openWalksPage());
+    await expect.poll(() => views(page)).toEqual(["Nearby", "Walks"]);
+    await page.goBack();
+    await expect.poll(() => views(page)).toEqual(["Nearby", "Walks", "Nearby"]);
+    await page.goForward();
+    await expect.poll(() => views(page)).toEqual(["Nearby", "Walks", "Nearby", "Walks"]);
+  });
+
+  test("a walk link whose walks arrive after boot is still recorded as opened from a link", async ({ page }) => {
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route(/data\/walks\.json/, async (route) => { await held; await route.continue(); });
+    await page.goto(`/walks/${FOREST}`);
+    await page.waitForFunction(() => !routerBooting);
+    release();
+    await expect.poll(async () => (await queued(page, "walk_open")).map((e) => [e.walkId, e.source])).toEqual([[FOREST, "link"]]);
+  });
+});
