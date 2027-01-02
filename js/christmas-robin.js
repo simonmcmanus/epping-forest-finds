@@ -1,14 +1,20 @@
 // The Christmas robin: from 24 December to 5 January a small robin flies in to the top edge of the forest's own panel (Nearby,
 // and Places, also down at its one line on a phone) while light snow falls once over the map. It only perches where nothing
 // on screen is under or near it: it moves left along the same edge, or stays hidden until a spot is clear. Every now and then it hops from its perch to the panel title, pecks the lettering
-// and hops back (never with reduced motion). When its panel goes away it takes off, when the panel comes back it swoops
+// and hops back, and in between it fidgets at odd moments: a head tilt, a little skip, a side-eye, a flick of the tail
+// (neither with reduced motion). When its panel goes away it takes off, when the panel comes back it swoops
 // in, and it hops to another spot on the edge. All movement is CSS (css/map-ui.css); only when each plays, the visits'
 // timing and the measured positions are here. Outside those days nothing is added to the page. Loaded before app.js, which starts it.
 
 const CHRISTMAS_ROBIN_SEEN_KEY = "ff-christmas-robin-seen"; // sessionStorage: the flight and snow have played
 const CHRISTMAS_ROBIN_FLAKES = 28;
-const CHRISTMAS_ROBIN_FIRST_VISIT_MS = 8000; // after it has settled
-const CHRISTMAS_ROBIN_VISIT_GAPS_MS = [31000, 26000, 38000]; // then in turn, from the end of the last one
+// Each wait is picked at random between its two ends: [shortest, longest].
+const CHRISTMAS_ROBIN_FIRST_VISIT_MS = 8000; // after it has settled, at the latest
+const CHRISTMAS_ROBIN_FIRST_VISIT_RANGE_MS = [5000, CHRISTMAS_ROBIN_FIRST_VISIT_MS];
+const CHRISTMAS_ROBIN_VISIT_GAP_MS = [22000, 39000]; // then from the end of the last one
+const CHRISTMAS_ROBIN_FIDGET_GAP_MS = [3000, 11000];
+// The fidgets between visits, each a class css/map-ui.css animates.
+const CHRISTMAS_ROBIN_FIDGETS = ["is-tilting", "is-skipping", "is-side-eyeing", "is-flicking"];
 const CHRISTMAS_ROBIN_NOISE_MS = 250; // the least time between looks prompted by restyling away from the panel
 // The panel while it is one to perch on.
 const CHRISTMAS_ROBIN_HOME = ".nearby-overview.is-forest-wide:is(:not(.minimized), .places-sheet)";
@@ -39,13 +45,13 @@ const CHRISTMAS_ROBIN_SVG = `<svg viewBox="0 0 68 64" width="68" height="64" ari
 <g transform="matrix(-1 0 0 1 56 12)">
 <g stroke="#4a3422" stroke-width="1.6" stroke-linecap="round" fill="none"><path d="M19 33v6m-3 0h6M27 33v6m-3 0h6"/></g>
 <g class="christmas-robin-body">
-<path fill="#6b4a2f" d="M14 24 2 17c-1 4 2 10 11 13z"/>
+<path class="christmas-robin-tail" fill="#6b4a2f" d="M14 24 2 17c-1 4 2 10 11 13z"/>
 <path fill="#7d5636" d="M11 24c0-8 7-13 14-13 1-5 5-8 9-7 4 1 6 5 5 9 0 12-6 21-16 21-7 0-12-4-12-10z"/>
 <path fill="#d9482f" d="M39 12c0 12-5 20-14 21-4-3-4-10 1-14 3-2 6-3 6-7 1-3 7-3 7 0z"/>
 <path fill="#e9ddc8" d="M25 33c-6 1-11-2-12-6 5 0 9 1 12 6z"/>
 <path class="christmas-robin-wing" fill="#5c3f28" d="M14 21c6-4 13-2 14 3-4 5-12 4-14-3z"/>
 <path class="christmas-robin-beak" fill="#e0a526" d="m38 10 6 2-6 3z"/>
-<circle cx="33" cy="10" r="2" fill="#1d1712"/><circle cx="33.6" cy="9.4" r=".7" fill="#fff"/>
+<g class="christmas-robin-eye"><circle cx="33" cy="10" r="2" fill="#1d1712"/><circle cx="33.6" cy="9.4" r=".7" fill="#fff"/></g>
 </g></g></svg>`;
 
 // The robin itself: a button holding the artwork. Also drawn by the design-system guide.
@@ -59,7 +65,7 @@ function christmasRobinElement() {
 }
 
 function christmasRobinTap(button) {
-  button.classList.remove("is-arriving", "is-hopping");
+  button.classList.remove("is-arriving", "is-hopping", ...CHRISTMAS_ROBIN_FIDGETS);
   void button.offsetWidth; // a tap during a hop starts it again
   button.classList.toggle("is-turned");
   button.classList.add("is-hopping");
@@ -84,7 +90,7 @@ function christmasSnowFall(stage) {
 }
 
 // { button, panel, shift, perch, unwatch, hidden, timer, visits, visit: { frame } | null,
-//   out: on its perch at the last look, beenOut: ever has been, turn: counts performances }
+//   out: on its perch at the last look, beenOut: ever has been, turn: counts performances, fidgetTimer, fidget: the last one }
 let christmasRobin = null;
 
 // The part of an element's box that its scrolling or clipping ancestors leave showing.
@@ -190,7 +196,7 @@ function christmasRobinPerform(act, variants = []) {
   const robin = christmasRobin;
   const { button } = robin;
   const turn = ++robin.turn;
-  button.classList.remove(...CHRISTMAS_ROBIN_ACTS, "is-recalled", "is-rightward");
+  button.classList.remove(...CHRISTMAS_ROBIN_ACTS, ...CHRISTMAS_ROBIN_FIDGETS, "is-recalled", "is-rightward");
   button.inert = act === "is-leaving"; // on its way off it cannot be tapped or focused
   if (!act) return;
   void button.offsetWidth; // the same one again starts from the top
@@ -216,7 +222,7 @@ function christmasRobinReact(out, from, moved, shifted) {
     if (arriving && !christmasRobinSeen()) return; // never on screen: its arrival is still to come
     if (arriving) {
       button.classList.remove("is-arriving");
-      christmasRobinSchedule(CHRISTMAS_ROBIN_FIRST_VISIT_MS);
+      christmasRobinSchedule(christmasRobinBetween(CHRISTMAS_ROBIN_FIRST_VISIT_RANGE_MS));
     }
     if (document.activeElement === button) document.getElementById("mapCanvas")?.focus({ preventScroll: true });
     christmasRobinEndVisit();
@@ -413,8 +419,29 @@ function christmasRobinSchedule(ms) {
   christmasRobin.timer = setTimeout(christmasRobinVisit, ms);
 }
 
+function christmasRobinBetween([from, to]) {
+  return from + Math.random() * (to - from);
+}
+
 function christmasRobinScheduleNext() {
-  christmasRobinSchedule(CHRISTMAS_ROBIN_VISIT_GAPS_MS[christmasRobin.visits++ % CHRISTMAS_ROBIN_VISIT_GAPS_MS.length]);
+  christmasRobinSchedule(christmasRobinBetween(CHRISTMAS_ROBIN_VISIT_GAP_MS));
+}
+
+// One small fidget where it stands, never the same twice running, then the wait for the next. Skipped while it is busy
+// or out of sight (and so always with reduced motion).
+function christmasRobinScheduleFidget() {
+  clearTimeout(christmasRobin.fidgetTimer);
+  christmasRobin.fidgetTimer = setTimeout(() => {
+    const { button, visit, fidget } = christmasRobin;
+    button.classList.remove(...CHRISTMAS_ROBIN_FIDGETS);
+    if (!visit && christmasRobinMayVisit(christmasRobin)) {
+      const choices = CHRISTMAS_ROBIN_FIDGETS.filter((name) => name !== fidget);
+      christmasRobin.fidget = choices[Math.floor(Math.random() * choices.length)];
+      void button.offsetWidth;
+      button.classList.add(christmasRobin.fidget);
+    }
+    christmasRobinScheduleFidget();
+  }, christmasRobinBetween(CHRISTMAS_ROBIN_FIDGET_GAP_MS));
 }
 
 // One hop to the title and back. Skipped, not queued, when the robin or the title is not in plain view.
@@ -444,6 +471,7 @@ function christmasRobinVisit() {
     });
     return;
   }
+  button.classList.remove(...CHRISTMAS_ROBIN_FIDGETS);
   button.style.setProperty("--robin-visit-x", `${left - flight.left}px`);
   button.style.setProperty("--robin-visit-y", `${top - flight.top}px`);
   button.classList.add("is-visiting");
@@ -482,6 +510,7 @@ function removeChristmasRobin() {
   if (!christmasRobin) return;
   christmasRobinEndVisit();
   clearTimeout(christmasRobin.timer);
+  clearTimeout(christmasRobin.fidgetTimer);
   document.removeEventListener("visibilitychange", christmasRobin.hidden);
   christmasRobin.unwatch();
   christmasRobin.button.remove();
@@ -499,7 +528,7 @@ function syncChristmasRobin(panel, now = new Date()) {
   const stage = panel.parentElement;
   const button = christmasRobinElement();
   if (!christmasRobinSeen() && !prefersReducedMotion()) button.classList.add("is-arriving");
-  const settled = () => christmasRobinSchedule(CHRISTMAS_ROBIN_FIRST_VISIT_MS);
+  const settled = () => christmasRobinSchedule(christmasRobinBetween(CHRISTMAS_ROBIN_FIRST_VISIT_RANGE_MS));
   button.addEventListener("click", () => {
     const arriving = button.classList.contains("is-arriving");
     christmasRobinEndVisit();
@@ -534,8 +563,9 @@ function syncChristmasRobin(panel, now = new Date()) {
   stage.append(button);
   const hidden = () => { if (document.visibilityState !== "visible") christmasRobinEndVisit(); };
   document.addEventListener("visibilitychange", hidden);
-  christmasRobin = { button, panel, shift: 0, perch: null, unwatch: () => {}, hidden, timer: 0, visits: 0, visit: null, out: false, beenOut: false, turn: 0 };
+  christmasRobin = { button, panel, shift: 0, perch: null, unwatch: () => {}, hidden, timer: 0, visits: 0, visit: null, out: false, beenOut: false, turn: 0, fidgetTimer: 0, fidget: "" };
   christmasRobinPlace(); // before its first frame, so a flight never starts from a spot that is taken
   christmasRobin.unwatch = christmasRobinWatchLayout(panel);
   if (!button.classList.contains("is-arriving")) settled();
+  christmasRobinScheduleFidget();
 }

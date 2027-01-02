@@ -6,7 +6,7 @@
  * index.html) and the files its 3D forest reads once it starts, in assets/home/story/:
  *   grid.json   the places, veteran trees (also by type and by estimated age) and water in a compact grid, for the signs
  *   towns.json  each town's places by filter group, and its public and protected trees, for the filters' figures of a town
- *   walks.json  the lines that the forest draws, in the order of STORY_WALKS: { id, stops, line } for one whose route is shown (DRAWN; to within 3 m, and round the ponds as they are drawn), and { id, name, at, cell } for the others.
+ *   walks.json  the lines that the forest draws, in the order of STORY_WALKS (to within 3 m, and round the ponds as they are drawn): { id, stops, line } for one that is drawn stop by stop (DRAWN), and { id, name, at, cell, line } for the others.
  *               All else of the walks is in index.html
  *   stills.json where the town lies in each of the app's still pictures of one, copied from js/places-town-still.js, so that the
  *               page can end on the very picture that the app begins with
@@ -110,6 +110,12 @@ const WALK_TRAINS = {
 const LOOK_UP = { near: 1400, inside: 60, sure: 10 };
 /* The walk that is shown at Woodford, from its station to one landmark after the other, by their names in the forest (places-map/src/monuments.js, which has where they stand) */
 const SIGHT_WALK = { from: { name: "Woodford station", at: [0.03402, 51.60681] }, to: ["churchill", "church-all-saints"] };
+/* The parts of the forest by the line that the train's card names, each with the walk to it from its station: `to` is where the page's map has its sign (data-at in index.html).
+   The data has no shape for Knighton Wood, so its lake stands for it */
+const SPOTS = [
+  { id: "hollow-ponds", from: { name: "Leytonstone", at: [0.0086166, 51.5688027] }, to: [0.009747, 51.578492] },
+  { id: "knighton-wood", from: { name: "Buckhurst Hill", at: [0.0468161, 51.6259439] }, to: [0.03292, 51.621995] },
+];
 /* The cell of each walk's badge in assets/home/story/walk-badges.webp, where they are in a row, by id. The haunted forest's is in the sign-up's picture */
 const BADGE_CELLS = Object.fromEntries(["save-the-forest", "royal-hunting-forest", "turpins-trail", "haunted-forest", "loughton-pub-trail", ROUND].map((id, cell) => [id, cell]));
 
@@ -414,8 +420,8 @@ function shortNames({ id, stops }) {
   if (left.size) throw new Error(`The walk "${id}" has no stop "${[...left.keys()].join('", "')}" (SHORT, scripts/build-home-story.js)`);
   return names;
 }
-/** What the forest needs of them. One that it draws: its line, and the places of its stops, each with its short name. Of any other it shows only the name, with its badge, where it sets out. */
-const drawnWalks = (walks) => walks.map((w) => (!DRAWN.includes(w.id) ? { id: w.id, name: w.name, at: w.stops[0].slice(0, 2), cell: BADGE_CELLS[w.id] } : { id: w.id, stops: ownStops(w).map(([lon, lat], i) => [lon, lat, ...(shortNames(w)[i] ? [shortNames(w)[i]] : [])]), line: w.line }));
+/** What the forest needs of them. One that it draws stop by stop: its line, and the places of its stops, each with its short name. Of any other it draws the line as a whole, and shows the name, with its badge, where it sets out. */
+const drawnWalks = (walks) => walks.map((w) => (!DRAWN.includes(w.id) ? { id: w.id, name: w.name, at: w.stops[0].slice(0, 2), cell: BADGE_CELLS[w.id], line: w.line } : { id: w.id, stops: ownStops(w).map(([lon, lat], i) => [lon, lat, ...(shortNames(w)[i] ? [shortNames(w)[i]] : [])]), line: w.line }));
 
 /** The app's own walking routes to the pastures (js/routing.js over the local paths and roads). */
 function buildCowRoutes(root) {
@@ -466,6 +472,12 @@ function buildSights(root) {
 
 /** What each landmark's row says of the walk to it, in the words of the walks' own panels. */
 const sightWords = ({ legs }) => Object.fromEntries(legs.map(({ to, metres }, i) => [`walk-${to}`, `${onFoot(metres).takes} ${i ? "further on" : "walk from the station"}`]));
+
+/** How long each part of the forest by the line takes on foot from its station, by the app's own walking route. */
+function spotWords(root) {
+  const network = loadNetwork(root);
+  return Object.fromEntries(SPOTS.map(({ id, from, to }) => [`spot-${id}`, `${onFoot(wayFrom(from, to, network).metres).takes} walk from ${from.name}`]));
+}
 
 /* ---------- the figures in the page ---------- */
 const escapeHtml = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -651,7 +663,7 @@ function build(root = ROOT, year = new Date().getFullYear()) {
   const round = buildRound(root);
   const top = Math.max(...AGES.map(([k]) => data.counts[k]));
   const page = {
-    text: { ...figures(root, data, towns), ...tagRecord(data, year), ...sightWords(sights) },
+    text: { ...figures(root, data, towns), ...tagRecord(data, year), ...sightWords(sights), ...spotWords(root) },
     bars: Object.fromEntries(AGES.map(([k]) => [k, Math.max(6, Math.round((100 * data.counts[k]) / top))])),
     walks,
     veterans: data.veterans,

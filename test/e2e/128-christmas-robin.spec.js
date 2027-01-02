@@ -143,6 +143,7 @@ async function openSettled(page) {
 // A visit already in flight is ended first, so the robin is back on its perch.
 async function restartVisitSchedule(page) {
   await page.evaluate(() => {
+    clearTimeout(christmasRobin.fidgetTimer); // its little gestures come at random; tests of them do not settle this way
     if (!christmasRobin.timer) return; // never scheduled: leave that for the test to find
     christmasRobinEndVisit();
     christmasRobin.visits = 0;
@@ -311,6 +312,24 @@ test.describe("with motion", () => {
     await expect.poll(facing).toBe("none");
   });
 
+  test("the resting robin fidgets cheekily at odd moments, and a tap on it still lands", { tag: "@desktop" }, async ({ page }) => {
+    await open(page, { timers: true });
+    await expect(snow(page)).toHaveCount(0, { timeout: 15_000 });
+    await expect(robin(page)).not.toHaveClass(/is-arriving/);
+    await waitForUiToSettle(page);
+    await recordMoves(page);
+    const gestures = () => page.evaluate(() => [...new Set(window.__robinMoves.filter((name) => /-(tilt|skip|side-eye|flick)$/.test(name)))]);
+    // Never the same one twice running, so a few of them are sure to show more than one.
+    await expect(async () => {
+      await page.clock.fastForward(12_000);
+      expect((await gestures()).length).toBeGreaterThanOrEqual(2);
+    }).toPass({ timeout: 20_000 });
+    // Whatever he is doing, his button stays put and takes the tap.
+    await expectPerched(page);
+    await robin(page).click();
+    await expect(robin(page)).toHaveClass(/is-turned/);
+  });
+
   // Safari cuts a moving drawing off at the edge of its svg, whatever `overflow` says, and no other browser does. So
   // rather than the picture, the drawing's own room is looked at here: every shape, all through every move.
   test("no part of the robin ever reaches past the edge of its own drawing, where Safari would cut it off", { tag: "@desktop" }, async ({ page }) => {
@@ -333,7 +352,7 @@ test.describe("with motion", () => {
         button.classList.toggle("is-turned", turned);
         button.getAnimations({ subtree: true }).forEach((a) => a.finish());
         look(`standing${turned ? ", turned" : ""}`);
-        for (const move of ["is-arriving", "is-hopping", "is-visiting", "is-leaving", "is-returning", "is-returning is-recalled", "is-returning is-recalled is-rightward", "is-crossing"]) {
+        for (const move of ["is-arriving", "is-hopping", "is-visiting", "is-leaving", "is-returning", "is-returning is-recalled", "is-returning is-recalled is-rightward", "is-crossing", "is-tilting", "is-skipping", "is-side-eyeing", "is-flicking"]) {
           button.classList.add(...move.split(" "));
           const playing = button.getAnimations({ subtree: true });
           playing.forEach((a) => { a.pause(); found.moves.add(a.animationName); });
@@ -349,7 +368,7 @@ test.describe("with motion", () => {
       return { moves: [...found.moves], outside: [...found.outside] };
     });
     // The ones that bend the bird itself were all looked at.
-    expect(moves).toEqual(expect.arrayContaining(["peck", "flap", "crouch", "land"].map((name) => `christmas-robin-${name}`)));
+    expect(moves).toEqual(expect.arrayContaining(["peck", "flap", "crouch", "land", "tilt", "side-eye", "flick"].map((name) => `christmas-robin-${name}`)));
     expect(outside).toEqual([]);
   });
 
@@ -870,9 +889,11 @@ test("with reduced motion the robin never leaves its perch for the title", { tag
     new MutationObserver(() => { if (document.querySelector(".christmas-robin.is-visiting")) window.__robinVisited = true; })
       .observe(document.body, { subtree: true, attributes: true, attributeFilter: ["class"] });
   });
+  await recordMoves(page);
   await page.clock.fastForward(9_000);
   await page.clock.fastForward(40_000);
   expect(await page.evaluate(() => Boolean(window.__robinVisited))).toBe(false);
+  expect(await page.evaluate(() => window.__robinMoves.filter((name) => name.startsWith("christmas-robin")))).toEqual([]);
   await expectPerched(page);
 });
 

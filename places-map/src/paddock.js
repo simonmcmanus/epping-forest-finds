@@ -128,7 +128,7 @@ export function makePaddock() {
     box('shelterWood',x,eave/2,d/2+.095,.055,eave,.055);
   for (const [index, sheep] of SHEEP.entries()) {
     const [tx,tz]=local(sheep.at);
-    const put=(kind,g)=>add(kind,g.scale(1.65,1.65,1.65).rotateY(sheep.turn).translate(tx,0,tz));
+    const put=(kind,g)=>add(kind,g.scale(2.4,2.4,2.4).rotateY(sheep.turn).translate(tx,0,tz));
     const oval=(kind,x,y,z,a,b,c)=>put(kind,new T.SphereGeometry(1,12,8).scale(a,b,c).translate(x,y,z));
     put('fleece',fleece(index));
     // A narrow shaggy rump and four dark lower legs, with a light woolly top.

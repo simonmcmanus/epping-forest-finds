@@ -66,11 +66,11 @@
      sight. Where there is less room than that, its foot is behind the card or the cookie banner */
   const least = (h) => h * 0.33 + 16;
 
-  /* The walks go by one after another, in milliseconds. Only the first of them and that by the veteran trees have their route on the map, so that it can take its time. The first is drawn from stop to stop: it comes to the
+  /* The walks go by one after another, in milliseconds. Only the first of them and that by the veteran trees are taken stop by stop, so that it can take its time; each of the others has its line drawn whole, in `whole` of the usual time. The first is drawn from stop to stop: it comes to the
      first name `come` after the camera has set out, to another in every `each`, and the finished round is seen until the walk's `drawn` are over, which begin once the camera is nearly there. For the others the
      camera goes back once to the ground of all of them, for which the first of these has `back` and any after it `by`, and only the name of each comes up there: `named` after the camera has set out for them, and `soon` where it is there already. The line by the
      veteran trees sets out after `sets` and is all there after `ends`. Its card is picked after `picks`, and it is there for `last` */
-  const RAIL = { come: 1500, each: 2000, drawn: 5400, back: 2400, by: 1500, named: 1300, soon: 200, sets: 1400, ends: 3900, picks: 4200, last: 5000 };
+  const RAIL = { come: 1500, each: 2000, drawn: 5400, back: 2400, by: 1500, named: 1300, soon: 200, sets: 1400, ends: 3900, picks: 4200, last: 5000, whole: 0.35 };
   /* to a walk, and from one to the next, the camera takes so long, and goes closely (`follow`) */
   const TO_WALK = { ms: 1800 };
   /* The map keeps so much clear for a walk and its pins: at the top there is room for a name over the highest of them under the buttons in the corner. A name goes no nearer to the edge than `edge` */
@@ -100,10 +100,11 @@
     nature: { ms: NATURE_MS, short: true, light: "nature", sub: "wild", tour: AGES.of.map((key, i) => [(AGES.after + AGES.each * i) / NATURE_MS, key]) },
     food: { ms: 6000, light: "food" },
     history: { ms: 6000, light: "history" },
-    /* the train comes out from behind the painted London at the south end of the land, and the camera then goes on with it. `london`: how far through this it is half out */
-    train: { ms: 8000, even: true, look: { rail: "main", between: ["Leyton", "Leytonstone"], pitch: 0.5, dist: 46, london: 0.25 }, streets: ["leyton", "leytonstone", "wanstead", "woodford"] },
+    /* The train and the buses are how to get here and not what the page is about, so neither keeps the reader long (owner, 2 Jan 2027).
+       The train comes out from behind the painted London at the south end of the land, and the camera then goes on with it. `london`: how far through this it is half out */
+    train: { ms: 5500, short: true, even: true, look: { rail: "main", between: ["Leyton", "Leytonstone"], pitch: 0.5, dist: 46, london: 0.25 }, streets: ["leyton", "leytonstone", "wanstead", "woodford"] },
     /* The train waits at Leytonstone among the real buses, with the station's next departures on the card (`calls`) */
-    leytonstone: { ms: 9000, short: true, look: { box: [0.0055, 51.566, 0.0105, 51.5708], yaw: 0.5, pitch: 0.85, share: [0.27, 0.3], train: ["main", "Leytonstone"] }, streets: ["leytonstone", "wanstead", "leyton"] },
+    leytonstone: { ms: 5000, short: true, look: { box: [0.0055, 51.566, 0.0105, 51.5708], yaw: 0.5, pitch: 0.85, share: [0.27, 0.3], train: ["main", "Leytonstone"] }, streets: ["leytonstone", "wanstead", "leyton"] },
     /* the train waits here for as long as this plays, and `sights` says from where in it each landmark is shown, and between them all of the ground again. Before each the walk to it is
        drawn from the one before, the first from the station: `walks` says from where to where (sights.json) */
     woodford: { ms: 17000, walks: [[0.4 / 17, 2.6 / 17], [9 / 17, 11.4 / 17]], look: { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] }, sights: [[2.6 / 17, "churchill"], [8 / 17, null], [11.4 / 17, "church-all-saints"]], streets: ["woodford", "buckhurst-hill", "chingford"] },
@@ -114,8 +115,8 @@
     /* The tree beside the herd is looked up: its number is typed in, and its record comes (`LOOKS`). The coin is paid in the time that is left (`more`), and `rest` of that is for a look at the card */
     tag: { ms: 3300, more: 3100, rest: 1000, short: true, look: { tagged: true, yaw: -0.45, pitch: 0.26, tall: 0.6, train: ["main", "Loughton"] }, streets: ["loughton", "high-beach"] },
     /* The walks go by on their rail, and the last of them, by the veteran trees, is picked (`goBy`), each in its own time (`starts`). One whose route is shown is seen from above by itself (`near`), with all of its
-       stops, as that by the veteran trees is, and `look` is for the others, whose names come up over the ground of all of them (`walkLook`), and for as long as nothing of them has come */
-    walks: { ms: 0, short: true, even: true, look: { box: ALL_WALKS, yaw: -0.3, pitch: 0.95, share: [0.96, 0.94] }, near: { yaw: [-0.9, 0.3], pitch: 0.75, share: [0.94, 0.94] }, streets: ["loughton", "high-beach", "chingford"] },
+       stops, as that by the veteran trees is, and `look` is for the others, whose lines and names come up over the ground of all of them (`walkLook`), and for as long as nothing of them has come */
+    walks: { ms: 0, short: true, even: true, look: { box: ALL_WALKS, yaw: -0.3, pitch: 0.95, share: [0.96, 0.94], placed: true }, near: { yaw: [-0.9, 0.3], pitch: 0.75, share: [0.94, 0.94], placed: true }, streets: ["loughton", "high-beach", "chingford"] },
     /* All of the app's own walk by the veteran trees is seen from above, and stays: its line, which was picked at the walks, and its eight trees. One after another they are checked and pay their coins, the
        first after `first` ms and then one in each `each` (`checked`), while the card tells of three of them for three seconds or more (`telling`) */
     trees: { ms: 12000, even: true, first: 1900, each: 1050, look: { veterans: true, yaw: -0.9, pitch: 0.75, share: [0.9, 0.84] }, streets: ["high-beach", "loughton"] },
@@ -148,9 +149,15 @@
     return leg.ends;
   }
   const along = ([a, b]) => (rode - HALTS[a]) / (HALTS[b] - HALTS[a]);
+  /* the parts of the forest by the line, as the card names them, each under its own sign on the map as the train goes past it */
+  const BY_LINE = [...document.querySelectorAll("[data-stop=train] .by-line li")].map((li) => {
+    const [name, walk] = [...li.children].map((part) => part.textContent);
+    return [{ at: li.dataset.at.split(",").map(Number), text: `${name} \u00b7 ${walk.replace(/ from .*/, "")}` }];
+  });
+  STOPS.train.look.spots = STOPS.leytonstone.look.spots = BY_LINE[0];
   function onRails() {
     const ends = stretch();
-    return { ride: ends.map(haltLook), rail: "main", between: ends.map((n) => haltLook(n).train[1]), yaw: ends.map((n) => haltLook(n).yaw), pitch: 0.5, dist: 46, back: rode > HALTS[journey.on], aboard };
+    return { spots: BY_LINE[ends.includes(LAST) ? 1 : 0], ride: ends.map(haltLook), rail: "main", between: ends.map((n) => haltLook(n).train[1]), yaw: ends.map((n) => haltLook(n).yaw), pitch: 0.5, dist: 46, back: rode > HALTS[journey.on], aboard };
   }
   const SIGHT = { yaw: -0.35, pitch: 0.6, scale: 70, train: STOPS.woodford.look.train };
   const [PACE, PULL] = [0.127, 0.127];
@@ -380,7 +387,7 @@
   const turnMarks = piece("div", "walk-turns", ...walkBeat.tabs);
   turnMarks.setAttribute("aria-hidden", "true");
 
-  /* The rail: a card for each walk with its badge, its name and what there is to see on it, one in the middle and the next to be seen beside it. The map has the route of the one in the middle, or only its name over the ground of all of them (`RAIL`). There is nothing more of a walk to open here: they are what a list has to choose from, and the one in the middle is chosen. The last is the walk that the
+  /* The rail: a card for each walk with its badge, its name and what there is to see on it, one in the middle and the next to be seen beside it. The map has the route of the one in the middle, and for one not taken stop by stop its name too, over the ground of all of them (`RAIL`). There is nothing more of a walk to open here: they are what a list has to choose from, and the one in the middle is chosen. The last is the walk that the
      journey goes on with: it is picked in the end, and a press on it goes there at once */
   const railed = () => beats[step] === walkBeat;
   const LAST_WALK = lists.length - 1;
@@ -411,7 +418,7 @@
   /* the last is pressed, and the others go back (story.css) */
   const picks = (yes) => rail.classList.toggle("is-picked", yes);
   /* what the map has in view for card `n` */
-  const walkLook = (n) => (numbers[n] === "veterans" ? { ...STOPS.trees.look, lit: -1 } : handed && !onlyNamed(n) ? { ...STOPS.walks.near, walk: numbers[n] } : STOPS.walks.look);
+  const walkLook = (n) => (numbers[n] === "veterans" ? { ...STOPS.trees.look, lit: -1, placed: true } : handed && !onlyNamed(n) ? { ...STOPS.walks.near, walk: numbers[n] } : STOPS.walks.look);
   /* the camera is on its way from one of them to another */
   let hops = false;
   /* card `i` comes to the middle, and its walk onto the map */
@@ -549,7 +556,7 @@
     const room = [stacked ? NAMED.edge : left - 24 + NAMED.edge, back.clientWidth - NAMED.edge];
     if (onlyNamed(i)) {
       const names = numbers.slice(0, i + 1).filter((n, k) => onlyNamed(k));
-      return api.stroll(-1, { names, from: (onlyNamed(before) ? RAIL.soon : RAIL.named) / 1000, room });
+      return api.stroll(numbers[i], { names, from: (onlyNamed(before) ? RAIL.soon : RAIL.named) / 1000, room, quick: RAIL.whole });
     }
     const [from, each] = i < LAST_WALK ? [RAIL.come, RAIL.each] : [RAIL.sets, RAIL.ends - RAIL.sets];
     api.stroll(numbers[i], { bare, again, from: from / 1000, each: each / 1000, begins: RAIL.sets / 1000, room });
@@ -708,11 +715,14 @@
   }
 
   /* ---------- the camera ---------- */
+  let zoom = null;
   const ease = (u) => u * u * (3 - 2 * u);
   /* stacked, the land in the opening is a little smaller than its room, clear of the words above it and of the "Scroll to explore" cue below */
   function seen(i) {
     const s = now(beats[i]);
     if (beats[i] === journey && riding()) return onRails();
+    /* the town chosen from the filters' list has the camera to itself */
+    if (s === STOPS.filters && zoom && zoom === over) return { towns: [zoom], yaw: 0, pitch: 0.75, share: [0.92, 0.9] };
     if (i === step && sight()) return { mark: sight(), ...SIGHT, trace: walked() };
     if (i === step && alights()) return STOPS.cows.at;
     if (!s.look && !stacked && !i && calm.matches) return { share: [...WIDE.share.slice(0, 2), 0] };
@@ -776,7 +786,8 @@
      taller than the screen has been over the forest all along and is still read at its foot, so it goes as the next stop is reached, and the last card has no other after it */
   const GONE = { from: 12, by: 64 };
   function fadeUp() {
-    const ways = beats.slice(1, -1).map(({ el, card }) => (stacked && !el.matches(".is-tall") ? innerHeight - parseFloat(getComputedStyle(card).bottom) - card.getBoundingClientRect().bottom : 0));
+    /* a stop that is short of a screen (the filters, for the beta to peek in under them) rests its card that much higher, which is not a way up */
+    const ways = beats.slice(1, -1).map(({ el, card }) => (stacked && !el.matches(".is-tall") ? innerHeight - parseFloat(getComputedStyle(card).bottom) - card.getBoundingClientRect().bottom - Math.max(0, innerHeight - el.offsetHeight) : 0));
     ways.forEach((way, i) => {
       const { el } = beats[i + 1];
       const stays = Math.min(1, Math.max(0, (GONE.by - way) / (GONE.by - GONE.from))) ** 2;
@@ -938,12 +949,14 @@
         chosen.dispatchEvent(new Event("change"));
       });
     }
-    over = slug || null;
+    over = zoom = slug || null;
     if (over || lit) rest(beats[step]);
     else letOn(beats[step]);
     if (over) pictureAhead(over);
     api?.point(over);
     words();
+    /* the camera stands here, so it is asked for the view of the town at once */
+    if (live) steer();
     say(`${total.textContent} ${totalWords.textContent}`);
   });
   function words() {
@@ -1308,8 +1321,16 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   const herdSaid = put("span");
   $(".visually-hidden", cowCard).append(herdSaid);
   let result = null;
-  /* The nearest herd is one that only this page has, by the tagged tree. Its cows have no collar to be called by (`made-0`, places-map/src/story/story.js), so they go by their place in it */
-  const madeUp = ({ serial }) => { const n = /^made-(\d+)$/.exec(serial)?.[1]; return n && `Cow ${Number(n) + 1}`; };
+  /* The nearest herd is one that only this page has, by the tagged tree. Its cows have no collar to be called by (`made-0`, places-map/src/story/story.js), so they are named as the app names
+     a cow with none: by where she stands. No two of the cows that are listed have one name, so one that would is given the next in the app's list */
+  const madeUp = ({ serial }) => /^made-\d+$/.test(serial);
+  function madeName({ at }, taken) {
+    let i = HERD_NAMES.indexOf(herdName(undefined, at[1], at[0]));
+    while (taken.has(HERD_NAMES[i % HERD_NAMES.length])) i += 1;
+    const name = HERD_NAMES[i % HERD_NAMES.length];
+    taken.add(name);
+    return name;
+  }
   function finds() {
     const herds = api?.herds?.() || [];
     if (result && result.cows === cows && result.herds.length === herds.length && herds.every((herd, i) => herd === result.herds[i])) return result;
@@ -1324,11 +1345,12 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     const near = ({ metres }) => (Number.isFinite(metres) ? metres : Infinity);
     const rest = real.length ? real : herds.length ? others : [{}];
     rest.sort((a, b) => (near(a) === near(b) ? 0 : near(a) - near(b)));
+    const taken = new Set(real.map((cow) => called.get(cow.serial)));
     /* the last row that there is room for is the nearest that is really there */
     const rows = [...made.slice(0, ROWS.length - Math.min(1, rest.length)), ...rest].slice(0, ROWS.length).map(({ metres, ...cow }) => {
       const far = Number.isFinite(metres);
       const own = madeUp(cow);
-      const name = own || (real.length ? called.get(cow.serial) || "Cow" : herds.length ? "Cow pasture" : "English longhorns");
+      const name = own ? madeName(cow, taken) : (real.length ? called.get(cow.serial) || "Cow" : herds.length ? "Cow pasture" : "English longhorns");
       return { ...cow, far, name, says: far ? onFoot(metres) : real.length && !own ? "Last reported near here" : "Grazing in the forest" };
     });
     /* each of those counts, as in the app, though the card has room for only so many */
@@ -1675,7 +1697,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     off = true;
     /* what is picked in the filters is put away */
     if ((beat.picked || stopped) && now().free && (over || lit)) {
-      over = lit = null;
+      over = lit = zoom = null;
       api.point(null);
       words();
       signs();
@@ -1783,8 +1805,9 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     const stays = alike(3);
     flown = !grown || calm.matches || stays ? 1 : 0;
     /* the town pointed at is let go only as the camera leaves: from nature to food it stays, but for the room that a lower card gives it, and so does the name */
-    if (!alike(2)) {
-      over = null;
+    /* but for one chosen from the filters' list, whose view of it is what has changed */
+    if (!alike(2) && !(zoom && zoom === over && now().free)) {
+      over = zoom = null;
       api?.point(null);
     }
     stroll();
@@ -3066,6 +3089,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
         if (slug) pictureAhead(slug);
         if (slug === over || !now().free) return;
         over = slug;
+        zoom = null;
         handle(beats[step]);
         words();
       },

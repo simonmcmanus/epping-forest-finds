@@ -8,7 +8,7 @@ import { RED, ORANGE, BLUE, RAIL_BLUE, DEPTH } from './constants.js';
 import { S } from './settings.js';
 import { clamp, cnv, lerp, rnd, smooth, trace } from './util.js';
 import { toLondon } from './ends.js';
-import { HALF, HIGH, WIDTHS } from './london.js';
+import { HALF, HIGH, POKES, WIDTHS } from './london.js';
 
 /* how far London keeps from the land, in pixels: the land is looked at in squares of 4, so it is between this and 8 more */
 const CLEAR = 10;
@@ -219,21 +219,20 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
     };
 
     const fs = phone() ? 12 : area.w < 560 ? 13 : 15;
-    /* straight on from where the line leaves the land, the way it goes as seen: the first place that way that is just clear of the land */
+    /* at the bottom edge of the clear part, where the line would reach it going straight on as seen, with only its upper part showing. None
+       where the line does not go down the screen */
     let seat = null;
     if (width) {
       const e = pr(end[0], 0, end[1], probe);
       const q = pr(back[0], 0, back[1], probe);
       const long = Math.hypot(e[0] - q[0], e[1] - q[1]) || 1;
-      const [bw, bh] = [2 * HALF * width, HIGH * width];
-      for (let by = 0; by < h && !seat; by += 2) {
-        const [ux, uy] = [(e[0] - q[0]) / long, (e[1] - q[1]) / long];
-        const at = [e[0] + ux * by + uy * aside, e[1] + uy * by - ux * aside];
-        const b = [at[0] - bw / 2, at[1] - bh / 2, bw, bh];
-        if (bare([b[0] - CLEAR, b[1] - CLEAR, bw + CLEAR * 2, bh + CLEAR * 2])) continue;
-        if (b[0] < area.x || b[0] + bw > area.x + area.w || b[1] < area.y || b[1] + bh > area.y + area.h || boxes.some((o) => hit(b, o, 4))) break;
-        seat = { x: at[0], y: at[1] + bh / 2, width, box: b };
-      }
+      const [ux, uy] = [(e[0] - q[0]) / long, (e[1] - q[1]) / long];
+      const [bw, bh, foot] = [2 * HALF * width, POKES * HIGH * width, area.y + area.h + (1 - POKES) * HIGH * width];
+      const top = area.y + area.h - bh;
+      const x = e[0] + (ux / uy) * (top + bh / 2 - e[1]) + aside;
+      const b = [x - bw / 2, top, bw, bh];
+      const fits = uy > 0.3 && b[0] >= area.x && b[0] + bw <= area.x + area.w && top >= area.y && top >= e[1];
+      if (fits && !bare([b[0] - CLEAR, b[1] - CLEAR, bw + CLEAR * 2, bh + CLEAR]) && !boxes.some((o) => hit(b, o, 4))) seat = { x, y: foot, width, box: b };
       if (!seat) return {};
     }
     const fixed = [...boxes, ...(seat ? [seat.box] : [])];
@@ -755,7 +754,7 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
     flying(now);
   }
 
-  /* under the names, on its spot of the ground: it grows and shrinks with the land. Framed, it is whole on the screen or it is not there */
+  /* under the names, on its spot of the ground: it grows and shrinks with the land. Framed, what is to show of it is all on the screen or it is not there */
   function skyline(now, far, grown, framed) {
     if (!london) return;
     london.gone();
@@ -764,8 +763,8 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
     const [x, y] = pr(spot.base[0], 0, spot.base[1]);
     const width = spot.width * Math.min(2, spot.dist / view.dist);
     const a = free();
-    if (spot === stands && framed && grown === null && (x - HALF * width < a.x - 1 || x + HALF * width > a.x + a.w + 1 || y - HIGH * width < a.y - 1 || y > a.y + a.h + 1)) return;
-    london.paint(g, x, y, width, { dark: dark(), alpha: far, grown, now });
+    if (spot === stands && framed && grown === null && (x - HALF * width < a.x - 1 || x + HALF * width > a.x + a.w + 1 || y - HIGH * width < a.y - 1 || y - (1 - POKES) * HIGH * width > a.y + a.h + 1)) return;
+    london.paint(g, x, y, width, { dark: dark(), alpha: far, grown, now, shows: spot === stands ? POKES : 1 });
   }
 
   return {
@@ -774,7 +773,7 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
     get london() {
       if (!stands) return null;
       const [x, y] = pr(stands.base[0], 0, stands.base[1]);
-      return [x - HALF * stands.width, y - HIGH * stands.width, 2 * HALF * stands.width, HIGH * stands.width];
+      return [x - HALF * stands.width, y - HIGH * stands.width, 2 * HALF * stands.width, POKES * HIGH * stands.width];
     },
     burst,
     tag,

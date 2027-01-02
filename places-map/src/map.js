@@ -2107,7 +2107,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function forestView(pitch = S.tilt + (phone() ? 0.08 : 0)) {
     const { w, h } = area();
     const wide = w >= 560 || !phone();
-    const under = wide ? 16 + clamp(h * 0.13, 83, 125) : always() && w >= 330 && h >= 420 && h < 640 ? 20 : 0;
+    const under = wide ? 16 + clamp(h * 0.07, 36, 56) : always() && w >= 330 && h >= 420 && h < 640 ? 20 : 0;
     const end = under && toLondon(W)?.[0];
     const [across, down, aside] = share();
     /* on a tall phone that room is added to the forest's share of the height, not taken out of it, or London would make the forest smaller */

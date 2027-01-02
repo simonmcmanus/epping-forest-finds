@@ -2774,7 +2774,7 @@ function placesMapStillBox(of) {
     // Where it is wide, or a phone's clear part is short, the live forest rests higher: London has its room under the end of the
     // Central line, `end` on the picture (`forestView`, places-map/src/map.js).
     const wide = area.w >= 560 || !phone;
-    const under = !end ? 0 : wide ? 16 + Math.min(125, Math.max(83, area.h * 0.13)) : !mouse && area.w >= 330 && area.h >= 420 && area.h < 640 ? 20 : 0;
+    const under = !end ? 0 : wide ? 16 + Math.min(56, Math.max(36, area.h * 0.07)) : !mouse && area.w >= 330 && area.h >= 420 && area.h < 640 ? 20 : 0;
     const down = wide || area.h <= 464 ? share[1] : Math.min(0.94, share[1] + under / area.h);
     const foot = under ? end[1] * size[1] : y1;
     const k = Math.min((area.w * share[0]) / (x1 - x0), (area.h * down) / (y1 - y0), (area.h * down - under) / (foot - y0));

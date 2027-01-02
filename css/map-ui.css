@@ -1175,6 +1175,8 @@ a.nearest-item {
 .christmas-robin-face { transition: transform var(--motion-base) var(--ease-in-out); }
 .christmas-robin.is-turned .christmas-robin-face { transform: scaleX(-1); }
 .christmas-robin-body { transform-origin: 23px 33px; }
+.christmas-robin-tail { transform-origin: 14px 24px; }
+.christmas-robin-eye { transform-origin: 33px 10px; }
 .christmas-robin-wing { transform-origin: 26px 23px; }
 .map-stage > .christmas-robin {
   position: absolute;
@@ -1242,6 +1244,15 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
 /* Something is in its way: a hop along the edge to the next clear spot. */
 .christmas-robin.is-crossing .christmas-robin-flight { animation: christmas-robin-cross var(--motion-robin-hop) var(--ease-in-out) both; }
 .christmas-robin.is-crossing .christmas-robin-wing { animation: christmas-robin-flap calc(var(--motion-robin-hop) / 4) var(--ease-in-out) 4 alternate; }
+/* Fidgets between visits, picked at random by the JS: only the drawing moves, never the button, so taps are unaffected. */
+.christmas-robin.is-tilting .christmas-robin-body { animation: christmas-robin-tilt calc(var(--motion-robin-hop) * 2) var(--ease-in-out); }
+.christmas-robin.is-skipping .christmas-robin-hop { animation: christmas-robin-skip calc(var(--motion-robin-hop) / 2) var(--ease-in-out) 2; }
+.christmas-robin.is-side-eyeing .christmas-robin-eye { animation: christmas-robin-side-eye calc(var(--motion-robin-hop) * 2) var(--ease-in-out); }
+.christmas-robin.is-flicking .christmas-robin-tail { animation: christmas-robin-flick calc(var(--motion-robin-hop) / 4) var(--ease-out) 4 alternate; }
+@keyframes christmas-robin-tilt { 20%, 45% { transform: rotate(-12deg); } 65%, 85% { transform: rotate(7deg); } }
+@keyframes christmas-robin-skip { 50% { transform: translateY(calc(-1 * var(--space-2))); } }
+@keyframes christmas-robin-side-eye { 15%, 80% { transform: translate(-2.5px, .5px) scaleY(.45); } }
+@keyframes christmas-robin-flick { to { transform: rotate(28deg); } }
 @keyframes christmas-robin-leave {
   0%, 22% { transform: translate(var(--robin-from-x, 0px), var(--robin-from-y, 0px)); animation-timing-function: var(--ease-in-out); }
   50% { transform: translate(calc(var(--robin-from-x, 0px) + var(--space-4)), calc(var(--robin-from-y, 0px) - var(--space-5) * 3)); animation-timing-function: var(--ease-in-out); }

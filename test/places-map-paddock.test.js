@@ -18,6 +18,9 @@ test('the outlined Loughton paddock has two horned sheep, a complete timber pen 
     assert.ok(mesh.geometry.index.count>0);
     mesh.geometry.computeBoundingBox();
   }
+  const fleece=group.children.find(o=>o.name==='paddock-fleece').geometry;
+  fleece.computeBoundingBox();
+  assert.ok(fleece.boundingBox.max.y>2.5,'sheep large enough to be seen: backs well over two metres as drawn');
   // Roof footprint fits inside the fence and its ridge follows the long edge.
   assert.ok(inPoly(...SHELTER.at,PADDOCK));
   const [a,b]=[PADDOCK[0],PADDOCK[1]];

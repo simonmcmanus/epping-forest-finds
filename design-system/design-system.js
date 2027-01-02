@@ -222,7 +222,7 @@
   function christmasRobinDemo() {
     const figure = demo("christmas-robin", {
       title: "Perched robin (tap to hop and turn round)", html: "",
-      classes: [".christmas-robin", ".christmas-snow", "--motion-robin-flight", "--motion-robin-peck", "--motion-robin-hop", "--motion-robin-visit-peck", "--motion-robin-leave", "--motion-robin-return", "--motion-snow-fall", "--snow-flake"],
+      classes: [".christmas-robin", ".christmas-snow", ".is-tilting", ".is-skipping", ".is-side-eyeing", ".is-flicking", "--motion-robin-flight", "--motion-robin-peck", "--motion-robin-hop", "--motion-robin-visit-peck", "--motion-robin-leave", "--motion-robin-return", "--motion-snow-fall", "--snow-flake"],
       source: "js/christmas-robin.js; css/map-ui.css",
       note: "In the app it flies in once a session to the Nearby panel while snow falls for about four seconds. Every now and then it hops to the panel title, pecks it and hops back. With reduced motion it is already perched and there is no snow.",
     });

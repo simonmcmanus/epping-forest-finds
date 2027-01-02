@@ -36,7 +36,9 @@ const LAYERS = [
 export const HALF = 0.55;
 export const HIGH = 0.92;
 /* how wide it is, in pixels of the page, on a phone and on a wider screen: the first that has room, and none where the last has none */
-export const WIDTHS = { phone: [104, 90, 76, 64], wide: [160, 136, 112, 90, 76] };
+export const WIDTHS = { phone: [80, 72, 64], wide: [112, 96, 84, 76] };
+/* beside the whole forest only this share of its height shows, from its top: it pokes up from the bottom edge, to say which way it is */
+export const POKES = 0.5;
 /* in the opening each comes up this long after the one behind it, and the first at this, in seconds of the opening */
 const FIRST = 0.8;
 const APART = 0.07;
@@ -159,10 +161,10 @@ export function skyline(base, ready = () => {}, without = false) {
       return image && box;
     },
     /* `grown`: how far along the opening is, in seconds, or null once it is over and with no movement wanted */
-    paint(g, x, y, width, { dark, alpha = 1, grown = null, now = performance.now() }) {
+    paint(g, x, y, width, { dark, alpha = 1, grown = null, now = performance.now(), shows = 1 }) {
       const up = seat ? level(now) : 1;
       if (seat && !wanted && !up) seat = null;
-      box = !up || (without && !seat) ? null : [x - HALF * width, y - HIGH * width, 2 * HALF * width, HIGH * width];
+      box = !up || (without && !seat) ? null : [x - HALF * width, y - HIGH * width, 2 * HALF * width, shows * HIGH * width];
       if (!image) return load();
       if (!box) return;
       const sheet = sheetFor(dark);

@@ -9623,7 +9623,7 @@ test.describe("The 3D Places map's bushes", () => {
 test.describe("London on the 3D Places map", () => {
   const london = (page) => page.evaluate(() => placesMap3d.map.state.london);
 
-  test("it is beside the forest, clear of the land, and not on a town's own page; with reduced motion it is there at once", async ({ page }) => {
+  test("it pokes up below the forest, and not on a town's own page; with reduced motion it is there at once", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openReal(page, "/places/");
     await expect.poll(() => london(page)).not.toBeNull();
@@ -9795,27 +9795,28 @@ test.describe("The 3D Places map as the phone is tilted", () => {
 test.describe("London stands where the Central line goes to it", () => {
   test.use({ deviceScaleFactor: 1 });
 
-  // Its middle is straight on from where the line leaves the land, and it is just clear of the land.
+  // What shows of it is straight on from where the line leaves the land, at the bottom of the clear part, and clear of the land.
   const where = (page) => page.evaluate(() => {
     const { london, toLondon: [end, back], land, foot, names } = placesMap3d.map.state;
     const [x, y, w, h] = london;
     const [ux, uy, vx, vy] = [end[0] - back[0], end[1] - back[1], x + w / 2 - end[0], y + h / 2 - end[1]];
     const off = Math.abs(Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy)) * (180 / Math.PI);
     const gap = Math.min(...[...land, ...foot].flat().map(([px, py]) => Math.hypot(Math.max(x - px, 0, px - x - w), Math.max(y - py, 0, py - y - h))));
-    return { off, gap, inside: x >= 0 && y >= 0 && x + w <= innerWidth && y + h <= innerHeight };
+    return { off, gap, w, h, low: y / innerHeight, inside: x >= 0 && y >= 0 && x + w <= innerWidth && y + h <= innerHeight };
   });
 
   for (const [width, height, mouse] of [[390, 844], [375, 667], [768, 1024], [1280, 800, true], [1440, 900, true], [1920, 1080, true]]) {
     test.describe(`at ${width}x${height}`, () => {
       test.use({ viewport: { width, height }, ...(mouse ? { hasTouch: false, isMobile: false } : {}) });
-      test(`London is straight on from the line, just clear of the land, at ${width}x${height}`, async ({ page }) => {
+      test(`London only pokes up from the bottom, straight on from the line, at ${width}x${height}`, async ({ page }) => {
         await page.emulateMedia({ reducedMotion: "reduce" });
         await openReal(page, "/places/");
         await expect.poll(() => page.evaluate(() => placesMap3d.map.state.london)).not.toBeNull();
         const at = await where(page);
         expect(at.off, "degrees off the line").toBeLessThan(10);
         expect(at.gap, "pixels from the land").toBeGreaterThanOrEqual(8);
-        expect(at.gap, "pixels from the land").toBeLessThanOrEqual(24);
+        expect(at.h, "only its upper part shows").toBeLessThanOrEqual(55);
+        expect(at.low, "in the lower half of the screen").toBeGreaterThan(0.5);
         expect(at.inside).toBe(true);
       });
     });
@@ -10187,7 +10188,7 @@ test.describe("London is solid and pulses when it is touched", () => {
       }
       light.sort((a, b) => a - b);
       // A wash of the sky's colour lifts its darkest paint and turns its stone and clock tower grey (by night, not one warm dot).
-      expect(warm / light.length).toBeGreaterThan(scheme === "dark" ? 0.04 : 0.25);
+      expect(warm / light.length).toBeGreaterThan(scheme === "dark" ? 0.04 : 0.15);
       if (scheme === "light") expect(light[Math.floor(light.length * 0.02)]).toBeLessThan(100);
     });
   }
