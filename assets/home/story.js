@@ -100,10 +100,11 @@
     nature: { ms: NATURE_MS, short: true, light: "nature", sub: "wild", tour: AGES.of.map((key, i) => [(AGES.after + AGES.each * i) / NATURE_MS, key]) },
     food: { ms: 6000, light: "food" },
     history: { ms: 6000, light: "history" },
-    /* the train comes out from behind the painted London at the south end of the land, and the camera then goes on with it. `london`: how far through this it is half out */
-    train: { ms: 8000, even: true, look: { rail: "main", between: ["Leyton", "Leytonstone"], pitch: 0.5, dist: 46, london: 0.25 }, streets: ["leyton", "leytonstone", "wanstead", "woodford"] },
+    /* The train and the buses are how to get here and not what the page is about, so neither keeps the reader long (owner, 2 Jan 2027).
+       The train comes out from behind the painted London at the south end of the land, and the camera then goes on with it. `london`: how far through this it is half out */
+    train: { ms: 5500, short: true, even: true, look: { rail: "main", between: ["Leyton", "Leytonstone"], pitch: 0.5, dist: 46, london: 0.25 }, streets: ["leyton", "leytonstone", "wanstead", "woodford"] },
     /* The train waits at Leytonstone among the real buses, with the station's next departures on the card (`calls`) */
-    leytonstone: { ms: 9000, short: true, look: { box: [0.0055, 51.566, 0.0105, 51.5708], yaw: 0.5, pitch: 0.85, share: [0.27, 0.3], train: ["main", "Leytonstone"] }, streets: ["leytonstone", "wanstead", "leyton"] },
+    leytonstone: { ms: 5000, short: true, look: { box: [0.0055, 51.566, 0.0105, 51.5708], yaw: 0.5, pitch: 0.85, share: [0.27, 0.3], train: ["main", "Leytonstone"] }, streets: ["leytonstone", "wanstead", "leyton"] },
     /* the train waits here for as long as this plays, and `sights` says from where in it each landmark is shown, and between them all of the ground again. Before each the walk to it is
        drawn from the one before, the first from the station: `walks` says from where to where (sights.json) */
     woodford: { ms: 17000, walks: [[0.4 / 17, 2.6 / 17], [9 / 17, 11.4 / 17]], look: { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] }, sights: [[2.6 / 17, "churchill"], [8 / 17, null], [11.4 / 17, "church-all-saints"]], streets: ["woodford", "buckhurst-hill", "chingford"] },

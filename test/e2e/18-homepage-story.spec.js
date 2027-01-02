@@ -7566,3 +7566,32 @@ test.describe("where the cards come up under the forest", () => {
     await expect.poll(() => seenOf(cardOf(page, "tag"))).toBe(1);
   });
 });
+
+test.describe("the homepage story: the journey and the ending", () => {
+  const stageOn = (page) => page.evaluate(() => {
+    const beat = document.querySelector(".story-stops > .here");
+    return (beat.matches(".stop") ? beat : beat.querySelector(".stop.here")).dataset.stop;
+  });
+  /* how long the clock is wound until the journey has gone on from `name` */
+  async function stays(page, name) {
+    let ms = 0;
+    for (; ms < 30000 && await stageOn(page) === name; ms += 250) await page.clock.runFor(250);
+    return ms;
+  }
+
+  for (const [name, next, most] of [["train", "leytonstone", 7500], ["leytonstone", "woodford", 7500]]) {
+    test(`the journey does not linger on the ${name} stop: it goes on within ${most / 1000} seconds`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.clock.install();
+      await withForest(page);
+      await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/);
+      await pause(page);
+      /* come to by the journey's own button, so that it goes on by itself */
+      await page.locator(".play").click();
+      for (let i = 0; i < 600 && await stageOn(page) !== name; i++) await page.clock.runFor(250);
+      await page.mouse.move(1, 1);
+      expect(await stays(page, name)).toBeLessThanOrEqual(most);
+      expect(await stageOn(page)).toBe(next);
+    });
+  }
+});

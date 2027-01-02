@@ -795,7 +795,7 @@ async function carsOf(W) {
     return [[-1, -1], [-1, 1], [1, -1], [1, 1], [0, -1], [0, 1]].flatMap(([i, j]) => [0.12, 0.12 + CAR.H * size].map((y) => [(a[0] + b[0]) / 2 + u * long * i - v * wide * j, y, (a[1] + b[1]) / 2 + v * long * i + u * wide * j]));
   });
 }
-test("the train is hidden behind London at the south end of the land, comes out over it carriage after carriage for about 3 seconds, and only then London goes and the camera rides on with the train to Woodford in one move", async () => {
+test("the train is hidden behind London at the south end of the land, comes out over it carriage after carriage in a second or two, and only then London goes and the camera rides on with the train to Woodford in one move", async () => {
   for (const screen of [...SCREENS, [390, 664, { left: 0, right: 0, top: 60, bottom: 400 }], [390, 844, { left: 0, right: 0, top: 60, bottom: 400 }], [360, 640, { left: 0, right: 0, top: 60, bottom: 385 }]]) {
     const [w, h, insets] = screen;
     const what = `${w}x${h}, ${h - insets.top - insets.bottom} clear`;
@@ -839,9 +839,11 @@ test("the train is hidden behind London at the south end of the land, comes out 
       assert.ok(pace[0] - pace[1] < 0.9, `${what}: the train leaps at ${k.toFixed(3)}`);
       [last, move] = [now, step];
     }
-    const seconds = (gone - out) * 13;
-    assert.ok(out * 13 > 1.2 && out * 13 < 2 && seconds > 2.5 && seconds < 4, `${what}: it comes out at ${(out * 13).toFixed(1)}s, for ${seconds.toFixed(1)}s`);
-    assert.ok((sets - gone) * 13 >= 0.45, `${what}: the camera sets off ${((sets - gone) * 13).toFixed(2)}s after London begins to go`);
+    /* as long as the page plays it */
+    const lasts = Number(/train: \{ ms: (\d+)/.exec(fs.readFileSync(path.join(ROOT, "assets/home/story.js"), "utf8"))[1]) / 1000;
+    const seconds = (gone - out) * lasts;
+    assert.ok(out * lasts > 0.5 && out * lasts < 1.2 && seconds > 1 && seconds < 2.5, `${what}: it comes out at ${(out * lasts).toFixed(1)}s, for ${seconds.toFixed(1)}s`);
+    assert.ok((sets - gone) * lasts >= 0.18, `${what}: the camera sets off ${((sets - gone) * lasts).toFixed(2)}s after London begins to go`);
     assert.equal(first.riding.next, "Leytonstone");
     assert.equal(last.riding.next, "Woodford");
     /* with no movement wanted it is half out, wherever the page is, and so it is for one who has stopped it */
