@@ -544,6 +544,8 @@ can be compared. The rows have their places, still empty, while the word is type
 
 **The tagged tree's card is in two parts** (owner: “split the tree tags into two parts”): 1, look up a tag number to find its age and the monarch, above the record; 2, verify it to earn a coin, above the check.
 
+**The filters are not the end** (owner: “maybe the beta section should be peeking in slightly so you can see there is something more to come”). The filters stop is 4.5rem short of a screen, so the top of the beta's waiting list is in view under its card.
+
 **A town chosen from the filters' list** (“Figures for”) is zoomed to on the map, as well as changing the figures and the button to go into it (owner: “the figures for drop down doesnt do anything that I can tell - should it zoom into the area?”). Choosing the whole forest goes back. Pointing at a town with a mouse does not zoom, and the way into the app stays on the button, so that choosing from a list never leaves the page.
 
 The nearest is then picked: its tile is marked, its sign turns to the colours of the other time of

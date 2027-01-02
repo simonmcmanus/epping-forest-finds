@@ -1318,3 +1318,7 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   .story-3d [data-stop="tag"] .check { margin-top: 0; }
   .story-3d [data-stop="tag"] .check :is(.slot, .slot img) { width: 28px; height: 28px; }
 }
+
+/* ---------- the filters are not the end: the top of the beta's waiting list peeks in under their card ---------- */
+.story-3d .story-stops > [data-stop="filters"]:not(.is-tall) { min-height: calc(100vh - 4.5rem); }
+.story-3d .story .join-stop { padding-top: var(--space-5); }

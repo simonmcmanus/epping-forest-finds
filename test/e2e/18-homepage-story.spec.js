@@ -1015,6 +1015,21 @@ test.describe("the homepage story", () => {
     });
   }
 
+  for (const [width, height] of [[390, 664], [1404, 749]]) {
+    test(`at the filters the beta's waiting list peeks in under the card, so that there is visibly more to come, at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await withForest(page);
+      await scrollToBeat(page, "filters");
+      await expect.poll(() => page.evaluate(() => {
+        const top = Math.min(...[...document.querySelectorAll(".join-art > *, .join")].map((el) => el.getBoundingClientRect().top));
+        const card = document.querySelector('.stop[data-stop="filters"] .stop-card').getBoundingClientRect();
+        /* beside the card on a wide screen, or under it */
+        const join = document.querySelector(".join").getBoundingClientRect();
+        return [join.left >= card.right || join.right <= card.left || top >= card.bottom, innerHeight - top >= 32];
+      }), "clear of the card, and enough of it to be seen").toEqual([true, true]);
+    });
+  }
+
   test("with a town chosen the button on the filters stop goes into that town, whatever kind of place is pressed, and the camera goes there first", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await emptyApp(page);
