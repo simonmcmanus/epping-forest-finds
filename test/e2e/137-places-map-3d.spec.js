@@ -8674,6 +8674,71 @@ test.describe("Small repairs to the 3D Places map", () => {
     await expect.poll(top).not.toBe(before);
   });
 
+  for (const reduced of [true, false]) {
+    test(`a town's held picture follows a panel measured by another caller, ${reduced ? "reduced motion" : "animated"}`, async ({ page, isMobile }) => {
+      test.skip(!isMobile, "the sheet");
+      await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
+      // Reached from another screen: one that the page had up from its first paint follows already.
+      await open(page, "/nearby", { hold: true });
+      await page.evaluate(() => navigateInApp("/places/loughton/"));
+      const picture = page.locator(".places-map-still-picture");
+      await expect(still(page)).toHaveClass(/is-up/);
+      // Independently project the still into the current panel's visible area, without calling
+      // placesMapMeasure (which would itself consume the update this test is about).
+      const geometry = () => picture.evaluate((el) => {
+        const stage = placesMapStage().getBoundingClientRect(), dpr = pixelRatio();
+        const collapsed = els.inspector.classList.contains("minimized");
+        const free = bestVisibleCanvasRect({ assumeInspectorOpen: !collapsed });
+        const top = Math.max(free.y / dpr, aheadSafeTopPx());
+        const bottom = Math.max(0, stage.height - (free.y + free.height) / dpr);
+        const area = { x: free.x / dpr + 8, y: top + 8, w: Math.max(80, free.width / dpr - 16),
+          h: Math.max(80, stage.height - top - bottom - 16) };
+        const expected = placesTownStillBox("loughton", stage, area);
+        const box = ["left", "top", "width", "height"].map((side) => parseFloat(el.style[side]));
+        const error = Math.max(...[expected.x, expected.y, expected.w, expected.h].map((value, i) => Math.abs(box[i] - value)));
+        return { collapsed, panelHeight: els.inspector.getBoundingClientRect().height, box, error };
+      });
+      await waitForUiToSettle(page);
+      const before = await geometry();
+      expect(before.collapsed).toBe(false);
+      expect(before.error).toBeLessThan(0.5); // CSS/device pixel rounding.
+      await page.evaluate(() => {
+        const follow = placesMapStillFollow, place = placesMapStillPlace;
+        window.__stillPlacements = 0;
+        window.__stillFollowAnimated = false;
+        placesMapStillPlace = () => {
+          window.__stillPlacements += 1;
+          place();
+        };
+        // The 2D drawing path or layout observer can already have measured an updated panel.
+        // Reproduce that ordering without changing the inset values, timing or actual resize.
+        placesMapStillFollow = () => {
+          if (placesMapMeasure()) window.__stillMeasuredFirst = true;
+          const previous = window.__stillPlacements;
+          follow();
+          if (window.__stillPlacements !== previous && placesMap3d.still.el.firstElementChild.getAnimations()
+            .some((animation) => animation.playState === "running")) window.__stillFollowAnimated = true;
+        };
+        setInspectorMinimized(true);
+      });
+      await expect.poll(async () => {
+        const at = await geometry();
+        return { collapsed: at.collapsed, panelShrank: at.panelHeight < before.panelHeight - 50,
+          pictureMoved: Math.abs(at.box[1] - before.box[1]) > 1, pictureFits: at.error < 0.5 };
+      }).toEqual({ collapsed: true, panelShrank: true, pictureMoved: true, pictureFits: true });
+      expect(await page.evaluate(() => window.__stillMeasuredFirst)).toBe(true);
+      expect(await page.evaluate(() => window.__stillFollowAnimated)).toBe(!reduced);
+      await waitForUiToSettle(page);
+      expect((await geometry()).error).toBeLessThan(0.5);
+      // When all consumers see the same size no additional image placement or animation is needed.
+      expect(await page.evaluate(() => {
+        const previous = window.__stillPlacements;
+        for (let n = 0; n < 5; n += 1) placesMapStillFollow();
+        return window.__stillPlacements - previous;
+      })).toBe(0);
+    });
+  }
+
   test("the list of places is as high as it was left after Settings and Back", async ({ page, isMobile }) => {
     test.skip(!isMobile, "the sheet");
     await open(page, "/places/");
