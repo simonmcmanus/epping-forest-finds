@@ -1441,6 +1441,52 @@ test.describe("Raised-phone camera continuity", () => {
   }
 });
 
+// Leaving a 3D view for a screen with the flat map: the flat map is where it is going before it shows, and the 3D camera
+// goes to the same view as it fades (spec-data-rendering.md "Into the 2D map and out of it").
+test.describe("leaving 3D", () => {
+  const routes = [
+    { to: "Nearby", from: "/places/loughton/", leave: (page) => goTo(page, "/nearby") },
+    { to: "Search", from: "/places/loughton/", leave: (page) => goTo(page, "/nearby/search") },
+    { to: "Nearby from a place looked at", from: PUB.page, leave: (page) => goTo(page, "/nearby") },
+  ];
+  for (const { to, from, leave } of routes) {
+    test(`for ${to}, the flat map stands still under the fading 3D one, which goes to meet it`, async ({ page }) => {
+      await open(page, from, { on: false });
+      await expect(stage(page)).toHaveAttribute("data-mode", from === PUB.page ? "place" : "town", { timeout: 30_000 });
+      await page.waitForFunction(() => canGuideToPlaces() && state.viewportAnimationFrame == null && placesMapCovering() && !placesMapStanding());
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.evaluate(() => {
+        window.__under = [];
+        const stage = document.getElementById("placesMapStage");
+        const was = stage.dataset.mode;
+        const sample = () => {
+          if (stage.dataset.mode !== was) window.__under.push([state.viewport.scale, state.viewport.tx, state.viewport.ty]);
+          window.__underFrame = requestAnimationFrame(sample);
+        };
+        sample();
+      });
+      await leave(page);
+      await isFlat(page);
+      await waitForUiToSettle(page);
+      await page.waitForFunction(() => state.viewportAnimationFrame == null);
+      const { under, hides, flat } = await page.evaluate(() => {
+        cancelAnimationFrame(window.__underFrame);
+        return { under: window.__under, hides: window.__fake3d.hides, flat: placesMapHandoffViewport() };
+      });
+      expect(under.length).toBeGreaterThan(0);
+      const last = under.at(-1);
+      for (const [scale, tx, ty] of under) {
+        expect(scale / last[0], "the flat map does not zoom once it can be seen").toBeCloseTo(1, 2);
+        expect(Math.hypot(tx - last[1], ty - last[2]), "or slide").toBeLessThan(3);
+      }
+      const { toFlat } = hides.at(-1);
+      expect(toFlat, "the 3D camera is sent to the view that is landed on").toBeTruthy();
+      expect(toFlat.scale / flat.scale).toBeCloseTo(1, 2);
+      expect(Math.hypot(toFlat.tx - flat.tx, toFlat.ty - flat.ty)).toBeLessThan(3);
+    });
+  }
+});
+
 // The gold town boundary of the flat map is on the 3D one too (spec-data-rendering.md "3D Places map").
 test.describe("the gold boundary on the 3D map", () => {
   // How much of the stage is in the theme's gold, as the flat map draws its town boundary.
