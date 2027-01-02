@@ -1,4 +1,4 @@
-// POST /api/track  — store a batch of location, click, navigation, walk, search, feature & app error events.
+// POST /api/track  — store a batch of location, click, navigation, walk, search, tag, feature & app error events.
 // GET  /api/admin/tracks?days=N — the events in the last N days, packed (admin only).
 //
 // Storage strategy:
@@ -184,7 +184,7 @@ function checkAuth(event) {
 
 // The admin response packs locations and clicks (lib/tracking-store.js packEvents); js/admin.js
 // unpacks them back into the event objects the dashboard draws.
-function adminBody({ locations, clicks, navigation, walks, errors, searches, features }, meta) {
+function adminBody({ locations, clicks, navigation, walks, errors, searches, tags, features }, meta) {
   return {
     format: 2,
     locations: tracking.packEvents("location", locations),
@@ -193,6 +193,7 @@ function adminBody({ locations, clicks, navigation, walks, errors, searches, fea
     walks: tracking.packEvents("walk", walks),
     errors: tracking.packEvents("error", errors),
     searches: tracking.packEvents("search", searches),
+    tags: tracking.packEvents("tag", tags),
     features: tracking.packEvents("feature", features),
     meta,
   };
@@ -269,7 +270,7 @@ exports.handler = async (event) => {
 
     try {
       const result = await tracking.readWindow(openAdapter(), { windowDays: days, calendar: windowDays == null });
-      logTrack("read-ok", { windowDays, locations: result.locations.length, clicks: result.clicks.length, navigation: result.navigation.length, walks: result.walks.length, errors: result.errors.length, searches: result.searches.length, features: result.features.length, partial: result.partial, oldestDay: result.oldestDay });
+      logTrack("read-ok", { windowDays, locations: result.locations.length, clicks: result.clicks.length, navigation: result.navigation.length, walks: result.walks.length, errors: result.errors.length, searches: result.searches.length, tags: result.tags.length, features: result.features.length, partial: result.partial, oldestDay: result.oldestDay });
       return response(200, adminBody(result, {
         ...baseMeta,
         ...(result.partial ? { partial: true, oldestDay: result.oldestDay, oldestDayIncomplete: result.oldestDayIncomplete } : {}),
@@ -289,8 +290,9 @@ exports.handler = async (event) => {
         const walks = fileRead("walk.ndjson").filter((e) => eventWithinWindow(e, sinceMs));
         const errors = fileRead("error.ndjson").filter((e) => eventWithinWindow(e, sinceMs));
         const searches = fileRead("search.ndjson").filter((e) => eventWithinWindow(e, sinceMs));
+        const tags = fileRead("tag.ndjson").filter((e) => eventWithinWindow(e, sinceMs));
         const features = fileRead("feature.ndjson").filter((e) => eventWithinWindow(e, sinceMs));
-        return response(200, adminBody({ locations, clicks, navigation, walks, errors, searches, features }, baseMeta));
+        return response(200, adminBody({ locations, clicks, navigation, walks, errors, searches, tags, features }, baseMeta));
       } catch (fileErr) {
         return response(500, { error: String(fileErr.message) });
       }
@@ -350,7 +352,7 @@ exports.handler = async (event) => {
         if (walkEvents.length) fileAppend("walk.ndjson", walkEvents);
         const errorEvents = events.filter((e) => tracking.storageType(e) === "error");
         if (errorEvents.length) fileAppend("error.ndjson", errorEvents);
-        for (const type of ["search", "feature"]) {
+        for (const type of ["search", "tag", "feature"]) {
           const list = events.filter((e) => tracking.storageType(e) === type);
           if (list.length) fileAppend(`${type}.ndjson`, list);
         }

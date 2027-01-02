@@ -229,7 +229,7 @@ function shortUid(uid) {
 // ---- State ----
 
 // rawData is what the server returned; allData is what the dashboard shows (rawData, or only beta members' events when the beta filter is on).
-let rawData = { locations: [], clicks: [], navigation: [], walks: [], errors: [], searches: [], features: [] };
+let rawData = { locations: [], clicks: [], navigation: [], walks: [], errors: [], searches: [], tags: [], features: [] };
 let allData = rawData;
 let lastMeta = null;
 let selectedUid = null; // null = show all users
@@ -3172,6 +3172,7 @@ const PACKED_FIELDS = {
   walk: ["walkId", "stageIndex", "stageCount"],
   error: ["message", "source", "line", "column", "screen", "appVersion", "device"],
   search: ["query", "resultCount", "itemType", "itemId", "itemName"],
+  tag: ["tagNumber", "matched"],
   feature: ["feature", "value"],
 };
 
@@ -3248,6 +3249,7 @@ async function loadData(requested = requestedWindow) {
   data.walks = unpackTrackingEvents(data.walks); // absent from an older server: no walks
   data.errors = unpackTrackingEvents(data.errors); // likewise
   data.searches = unpackTrackingEvents(data.searches);
+  data.tags = unpackTrackingEvents(data.tags);
   data.features = unpackTrackingEvents(data.features);
   data.loadedWindow = loaded;
   return data;
@@ -3268,7 +3270,7 @@ function userHasData(uid) {
 
 function applyDataFilter() {
   allData = betaOnly
-    ? { ...rawData, locations: AdminTools.onlyBeta(rawData.locations), clicks: AdminTools.onlyBeta(rawData.clicks), navigation: AdminTools.onlyBeta(rawData.navigation), walks: AdminTools.onlyBeta(rawData.walks || []), errors: AdminTools.onlyBeta(rawData.errors || []), searches: AdminTools.onlyBeta(rawData.searches || []), features: AdminTools.onlyBeta(rawData.features || []) }
+    ? { ...rawData, locations: AdminTools.onlyBeta(rawData.locations), clicks: AdminTools.onlyBeta(rawData.clicks), navigation: AdminTools.onlyBeta(rawData.navigation), walks: AdminTools.onlyBeta(rawData.walks || []), errors: AdminTools.onlyBeta(rawData.errors || []), searches: AdminTools.onlyBeta(rawData.searches || []), tags: AdminTools.onlyBeta(rawData.tags || []), features: AdminTools.onlyBeta(rawData.features || []) }
     : rawData;
   // A selected user the filter or the new window hides would leave an empty map with no way to see why: clear the selection.
   if (selectedUid && !userHasData(selectedUid)) selectedUid = null;
@@ -3656,6 +3658,20 @@ function searchPanelsHtml() {
     : `<p class="nav-empty">Every search had a result picked.</p>`;
   return usagePanel("nav-panel-wide admin-searches", "Searches", USAGE_COVERAGE_TEXT, top)
     + usagePanel("nav-panel-wide admin-searches-missed", "Searched, nothing picked", "", miss);
+}
+
+function tagPanelsHtml() {
+  const rows = AdminInsights.summariseTags(allData.tags || []);
+  if (!rows.length) return usagePanel("nav-panel-wide admin-tags-missed", "Tag lookups that matched nothing", USAGE_COVERAGE_TEXT, `<p class="nav-empty">No tree tags searched in this time frame.</p>`);
+  const missed = rows.filter((r) => !r.matched);
+  const miss = missed.length
+    ? navTable("Tree tag numbers searched that matched no tree", "Tag lookups that matched nothing, scrollable", ["Tag", "Lookups", "People"],
+      missed.slice(0, SEARCH_ROWS).map((r) => [r.tagNumber, String(r.lookups), String(r.people)]))
+    : `<p class="nav-empty">Every tag searched matched a tree.</p>`;
+  const all = navTable("Tree tag numbers searched", "Tags searched, scrollable", ["Tag", "Lookups", "Matched a tree", "People"],
+    rows.slice(0, SEARCH_ROWS).map((r) => [r.tagNumber, String(r.lookups), r.matched ? "Yes" : "No", String(r.people)]));
+  return usagePanel("nav-panel-wide admin-tags-missed", "Tag lookups that matched nothing", USAGE_COVERAGE_TEXT, miss)
+    + usagePanel("nav-panel-wide admin-tags", "Tags searched", "", all);
 }
 
 function featurePanelHtml() {
@@ -4304,7 +4320,7 @@ function placesListHtml(now) {
   const st = ppState.places;
   st.rows = rows;
   st.now = now;
-  if (!rows.length) return `<div class="ov-empty"><p>No places tapped in this time frame yet. Try a longer time frame.</p></div>${searchPanelsHtml()}`;
+  if (!rows.length) return `<div class="ov-empty"><p>No places tapped in this time frame yet. Try a longer time frame.</p></div>${tagPanelsHtml()}${searchPanelsHtml()}`;
   const types = [...new Set(rows.map((r) => r.type).filter(Boolean))].sort();
   if (st.type && !types.includes(st.type)) st.type = "";
   const taps = rows.reduce((a, r) => a + r.taps, 0);
@@ -4314,6 +4330,7 @@ function placesListHtml(now) {
     + `<label class="pp-search" for="adminPlacesType"><span>Type</span><select id="adminPlacesType" class="admin-select"><option value="">All types</option>`
     + `${types.map((t) => `<option value="${escapeHtml(t)}"${st.type === t ? " selected" : ""}>${escapeHtml(upFirst(t))}</option>`).join("")}</select></label></div>`
     + `<div id="adminPlacesTable" class="ov-card pp-card">${placesTableHtml()}</div>`
+    + tagPanelsHtml()
     + searchPanelsHtml();
 }
 

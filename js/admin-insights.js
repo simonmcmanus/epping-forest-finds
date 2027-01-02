@@ -465,6 +465,22 @@
       .sort((a, b) => b.searches - a.searches || b.people - a.people || a.query.localeCompare(b.query));
   }
 
+  // One row per tree tag number searched: lookups, people, and whether the newest lookup matched a tree. Most looked up first.
+  function summariseTags(events) {
+    const rows = new Map();
+    for (const { e, t, uid } of timed(events)) {
+      if (e.type !== "tag" || typeof e.tagNumber !== "string" || !e.tagNumber) continue;
+      let row = rows.get(e.tagNumber);
+      if (!row) { row = { tagNumber: e.tagNumber, lookups: 0, matched: false, at: -Infinity, uids: new Set() }; rows.set(e.tagNumber, row); }
+      row.lookups += 1;
+      row.uids.add(uid);
+      if (t >= row.at) { row.at = t; row.matched = e.matched === true; }
+    }
+    return [...rows.values()]
+      .map(({ uids, at, ...row }) => ({ ...row, people: uids.size }))
+      .sort((a, b) => b.lookups - a.lookups || b.people - a.people || Number(a.tagNumber) - Number(b.tagNumber));
+  }
+
   // One row per feature and value: how often, and by how many devices. Grouped by feature, most used first.
   function summariseFeatures(events) {
     const rows = new Map();
@@ -525,7 +541,7 @@
 
   const api = {
     comparisonPeriods, periodLabel, overviewKpis, dailyPeople, activityPunchcard, peopleSegments, engagementFunnel, placeKey, topPlaces,
-    peopleTable, personProfile, placeProfile, headlineInsights, hourLabel, summariseErrors, summariseWalks, summariseSearches, summariseFeatures,
+    peopleTable, personProfile, placeProfile, headlineInsights, hourLabel, summariseErrors, summariseWalks, summariseSearches, summariseTags, summariseFeatures,
   };
   if (hasModule) module.exports = api;
   root.AdminInsights = api;

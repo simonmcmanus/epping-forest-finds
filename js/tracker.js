@@ -256,6 +256,15 @@ function trackerScrubQuery(value) {
   return /^[abm]\d{1,4}$/.test(text) || (letters && digits <= letters) ? text : "";
 }
 
+// A number that can be a tree tag, as typed ("1234", "#0042", "EF 1234"): the tag without leading zeros, else null.
+// Tags run to five digits; anything longer may be a phone number and is not a tag.
+function trackerTagQuery(value) {
+  const digits = typeof value === "string" ? /^\s*(?:ef[\s-]*)?#?\s*(\d{1,6})\s*$/i.exec(value)?.[1] : null;
+  if (!digits) return null;
+  const tag = digits.replace(/^0+(?=\d)/, "");
+  return tag.length <= 5 ? tag : null;
+}
+
 let _trackerSearchPending = null;
 let _trackerSearchTimer = null;
 let _trackerSearchSent = "";
@@ -266,18 +275,28 @@ function trackerSearchFlush() {
   const pending = _trackerSearchPending;
   _trackerSearchPending = null;
   if (!pending) return;
-  _trackerSearchSent = pending.query;
-  trackerSendEvent({ type: "search", ts: new Date().toISOString(), query: pending.query, resultCount: pending.resultCount });
+  _trackerSearchSent = pending.key;
+  trackerSendEvent({ ts: new Date().toISOString(), ...pending.event });
+}
+
+// The newest typed query replaces whatever was waiting; `key` is null when it is not to be recorded.
+function trackerSearchSettle(key, event) {
+  if (!hasTrackingConsent()) return;
+  clearTimeout(_trackerSearchTimer);
+  _trackerSearchTimer = null;
+  _trackerSearchPending = key && key !== _trackerSearchSent ? { key, event } : null;
+  if (_trackerSearchPending) _trackerSearchTimer = setTimeout(trackerSearchFlush, TRACKER_SEARCH_SETTLE_MS);
 }
 
 // Called each time results are drawn for a typed query; one event goes once they stop changing.
 function trackSearchResults(query, resultCount) {
   const text = trackerScrubQuery(query);
-  if (!text || !hasTrackingConsent()) return;
-  clearTimeout(_trackerSearchTimer);
-  _trackerSearchTimer = null;
-  _trackerSearchPending = text === _trackerSearchSent ? null : { query: text, resultCount };
-  if (_trackerSearchPending) _trackerSearchTimer = setTimeout(trackerSearchFlush, TRACKER_SEARCH_SETTLE_MS);
+  trackerSearchSettle(text || null, { type: "search", query: text, resultCount });
+}
+
+// A tree tag looked up: `matched` says whether a tree on the map carries that number.
+function trackTagLookup(tagNumber, matched) {
+  trackerSearchSettle(`tag:${tagNumber}`, { type: "tag", tagNumber, matched });
 }
 
 // The field was emptied: the same words typed again are a new search.
@@ -286,9 +305,9 @@ function trackSearchCleared() {
 }
 
 function trackSearchPick(query, itemType, item) {
+  trackerSearchFlush();
   const text = trackerScrubQuery(query);
   if (!text) return;
-  trackerSearchFlush();
   trackerSendEvent({
     type: "search_pick",
     ts: new Date().toISOString(),
@@ -921,5 +940,5 @@ function initTracker() {
 
 // The server shares the message scrub and the allow-lists.
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { trackerScrubMessage, trackerScrubQuery, trackerFeatureFields, TRACKER_FEATURES, TRACKER_WALK_SOURCES, TRACKER_SCREENS, TRACKER_DEVICES, TRACKER_SCRIPT_NAME };
+  module.exports = { trackerScrubMessage, trackerScrubQuery, trackerTagQuery, trackerFeatureFields, TRACKER_FEATURES, TRACKER_WALK_SOURCES, TRACKER_SCREENS, TRACKER_DEVICES, TRACKER_SCRIPT_NAME };
 }

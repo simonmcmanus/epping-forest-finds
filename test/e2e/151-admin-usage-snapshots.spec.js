@@ -23,6 +23,11 @@ const USAGE = {
     ev("search", "bbbbbbbb-2", { query: "oak", resultCount: 30 }),
     ev("search", "bbbbbbbb-2", { query: "hollow beech", resultCount: 0 }),
   ],
+  tags: [
+    ev("tag", "aaaaaaaa-1", { tagNumber: "99999", matched: false }),
+    ev("tag", "bbbbbbbb-2", { tagNumber: "99999", matched: false }),
+    ev("tag", "aaaaaaaa-1", { tagNumber: "1234", matched: true }),
+  ],
   features: [
     ev("feature", "aaaaaaaa-1", { feature: "view", value: "Walks" }),
     ev("feature", "bbbbbbbb-2", { feature: "view", value: "Walks" }),
@@ -52,6 +57,8 @@ test.describe("Admin searches and feature use", () => {
     const missed = page.locator("#adminPlaces .admin-searches-missed tbody tr");
     await expect(missed).toHaveCount(1);
     await expect(missed).toHaveText("hollow beech1None1");
+    await expect(page.locator("#adminPlaces .admin-tags-missed tbody tr")).toHaveText(["9999922"]);
+    await expect(page.locator("#adminPlaces .admin-tags tbody tr")).toHaveText(["999992No2", "12341Yes1"]);
     await settle(page);
     await expect(page).toHaveScreenshot("admin-searches-populated.png");
   });
@@ -59,6 +66,7 @@ test.describe("Admin searches and feature use", () => {
   test("snapshot: admin searches, none recorded", async ({ page }, testInfo) => {
     await open(page, testInfo, "places", ACTIVITY);
     await expect(page.locator("#adminPlaces .admin-searches .nav-empty")).toHaveText("No searches recorded in this time frame.");
+    await expect(page.locator("#adminPlaces .admin-tags-missed .nav-empty")).toHaveText("No tree tags searched in this time frame.");
     await settle(page);
     await expect(page).toHaveScreenshot("admin-searches-empty.png");
   });

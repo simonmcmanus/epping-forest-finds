@@ -1339,3 +1339,22 @@ test("a \"nearest\" link that opens the first result by itself records no pick",
   const types = await page.evaluate(() => JSON.parse(localStorage.getItem("ff-track-queue") || "[]").map((e) => e.type));
   expect(types).not.toContain("search_pick");
 });
+
+test("a tree tag search is recorded as its number, and whether a tree has it; a phone number records nothing", async ({ page }) => {
+  await page.route(/\/api\/track/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+  await page.addInitScript(() => localStorage.setItem("ff-track-v1", "1"));
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await gotoAndWaitForMap(page);
+  await page.waitForFunction(() => !treesOrPlacesLoading() && !treesLoading() && !pathsOrRoadsLoading());
+  await page.locator("#searchToggle").click();
+  const events = () => page.evaluate(() => JSON.parse(localStorage.getItem("ff-track-queue") || "[]")
+    .filter((e) => ["search", "tag"].includes(e.type)).map(({ uid, ts, ...rest }) => rest));
+
+  const onMap = await page.evaluate(() => state.trees.some((tree) => Number(tree.tagNumber) === 42));
+  await page.locator("#mapSearchInput").fill("#0042");
+  await expect.poll(events).toEqual([{ type: "tag", tagNumber: "42", matched: onMap }]);
+  await page.locator("#mapSearchInput").fill("07700900123");
+  await page.waitForTimeout(2500);
+  expect(await events()).toHaveLength(1);
+});

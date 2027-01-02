@@ -50,7 +50,7 @@ function loadTracker({ consent = true, respond = () => ({ ok: true, status: 200 
   };
   context.globalThis = context;
   vm.createContext(context);
-  vm.runInContext(`${SOURCE}\nglobalThis.api = { trackSearchResults, trackSearchPick, trackSearchCleared, trackWalkOpen, trackFeature, trackViewSoon, trackClick, trackLocation, initTracker, trackerFlushQueue, setTrackingConsent, startLocationTracking, stopLocationTracking };`, context);
+  vm.runInContext(`${SOURCE}\nglobalThis.api = { trackSearchResults, trackSearchPick, trackSearchCleared, trackTagLookup, trackWalkOpen, trackFeature, trackViewSoon, trackClick, trackLocation, initTracker, trackerFlushQueue, setTrackingConsent, startLocationTracking, stopLocationTracking };`, context);
   const queued = () => JSON.parse(storage.get("ff-track-queue") || "[]");
   const fire = (target, type) => Promise.all((listeners[target].get(type) || []).map((fn) => fn({ type })));
   return { api: context.api, sent, queued, timers, context, fire, clock };
@@ -567,4 +567,35 @@ test("an ordinary search is kept, and stays capped at 80 characters", () => {
   assert.equal(scrubQuery("Oak near Chingford"), "oak near chingford");
   for (const query of ["st. mary's church", "a104", "m11", "high beach", "tree 12"]) assert.equal(scrubQuery(query), query);
   assert.equal(scrubQuery("oak ".repeat(60)).length <= 80, true);
+});
+
+const tagQuery = require("../js/tracker.js").trackerTagQuery;
+
+test("a tree tag is read from what was typed, and longer or phone-like numbers are not tags", () => {
+  assert.deepEqual(["#0042", "42", "EF 1234", "ef-21500", "0", "9"].map(tagQuery), ["42", "42", "1234", "21500", "0", "9"]);
+  for (const query of ["07700900123", "07700 900123", "123456", "0123456", "a104", "m11", "oak 42"]) assert.equal(tagQuery(query), null, query);
+});
+
+test("a tag lookup is recorded with no position, and a number that grows into a phone number records nothing", () => {
+  const app = loadTracker({ state: { userLocation: { latitude: 51.65, longitude: 0.04 } } });
+  app.api.trackTagLookup("42", true);
+  const [event] = app.queued();
+  assert.deepEqual(Object.keys(event).sort(), ["matched", "tagNumber", "ts", "type", "uid"]);
+  const typing = loadTracker();
+  const timers = [];
+  typing.context.setTimeout = (fn) => timers.push(fn);
+  typing.context.clearTimeout = (id) => { if (id) timers[id - 1] = null; };
+  typing.api.trackTagLookup("77009", false);
+  typing.api.trackSearchResults("07700900123", 0);
+  for (const fn of timers) fn?.();
+  assert.deepEqual(typing.queued(), []);
+});
+
+test("tag lookups are kept by the server, survive packing and are summarised for the admin", () => {
+  const event = clean({ type: "tag", tagNumber: "42", matched: false });
+  assert.deepEqual(event, { type: "tag", uid: "u1", ts: NOW_ISO, tagNumber: "42", matched: false });
+  for (const bad of [{ tagNumber: "7700900123", matched: true }, { tagNumber: "0042", matched: true }, { tagNumber: "42" }]) assert.equal(clean({ type: "tag", ...bad }), null);
+  assert.deepEqual(tracking.unpackEvents(tracking.packEvents("tag", [event])), [event]);
+  const rows = insights.summariseTags([event, { ...event, uid: "u2" }, clean({ type: "tag", tagNumber: "7", matched: true })]);
+  assert.deepEqual(rows.map((r) => [r.tagNumber, r.lookups, r.matched, r.people]), [["42", 2, false, 2], ["7", 1, true, 1]]);
 });

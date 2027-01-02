@@ -896,11 +896,19 @@ function searchResultsHtml(query, found, { refit = true } = {}) {
     return `${noticeHtml}${loadingHtml}<p class="empty">Keep typing — search needs at least ${SEARCH_MIN_QUERY_LENGTH} characters.</p>`;
   }
 
+  // A tag number is recorded as a tag lookup, not as search text. A miss while trees are still arriving, or have failed, is
+  // not a miss yet.
+  const tagLookup = typeof trackerTagQuery === "function" ? trackerTagQuery(query) : null;
+  if (tagLookup !== null) {
+    const matched = (state.trees || []).some((tree) => trackerTagQuery(String(tree.tagNumber ?? "")) === tagLookup);
+    if (matched || !(treesLoading() || treesOrPlacesLoading() || mapDataMissingFor(["trees"]))) trackTagLookup(tagLookup, matched);
+  }
+
   // Walks have their own tab, so the places and trees list is not pushed down by walk cards (which are costly to draw).
   const walks = searchWalkHits(needle);
   const tabsHtml = searchTabsHtml(walks.length);
   if (searchResultsTab === "walks") {
-    if (walks.length && typeof trackSearchResults === "function") trackSearchResults(query, walks.length);
+    if (tagLookup === null && walks.length && typeof trackSearchResults === "function") trackSearchResults(query, walks.length);
     updateSearchHighlight(walks.map(item => ({ type: "walk", item, key: item.id })));
     const list = walks.length ? `<ul class="walk-list search-walks">${walks.map((walk) => walkCardTileHtml(walk)).join("")}</ul>` : `<p class="empty">No walks match “${escapeHtml(query.trim())}”.</p>`;
     return `${noticeHtml}${loadingHtml}${tabsHtml}${list}`;
@@ -918,7 +926,7 @@ function searchResultsHtml(query, found, { refit = true } = {}) {
   const townsHtml = searchTownsHtml(towns);
   // A miss while data is still arriving, or has failed, is not a miss yet.
   const matchCount = results.length + towns.length + walks.length;
-  if ((matchCount || !(loading || failed)) && typeof trackSearchResults === "function") trackSearchResults(query, matchCount);
+  if (tagLookup === null && (matchCount || !(loading || failed)) && typeof trackSearchResults === "function") trackSearchResults(query, matchCount);
   if (!results.length && townsHtml) return `${noticeHtml}${loadingHtml}${tabsHtml}<div class="nearby-heading"><strong>Places</strong></div>${townsHtml}`;
   if (!results.length && walks.length) return `${noticeHtml}${loadingHtml}${tabsHtml}<p class="empty">No places or trees match “${escapeHtml(query.trim())}”. Walks do.</p>`;
   if (!results.length) {

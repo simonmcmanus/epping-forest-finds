@@ -13,7 +13,7 @@ const { mapLimit } = require("./map-limit");
 // The browser file that records app errors also owns the message scrub and allow-lists.
 const errorRules = require("../../../js/tracker.js");
 
-const TYPES = ["location", "click", "navigation", "walk", "error", "search", "feature"];
+const TYPES = ["location", "click", "navigation", "walk", "error", "search", "tag", "feature"];
 // Explicit navigation events (navigation_start, navigation_arrive, navigation_end) share one storage type.
 const NAV_KINDS = ["start", "arrive", "end"];
 // Walk events (walk_open, walk_start, walk_stage, walk_complete) share one "walk" storage type the same way.
@@ -166,6 +166,12 @@ function sanitizeEvent(event, { now = Date.now(), maxAgeMs = MAX_EVENT_AGE_MS } 
     return { ...base, query, itemType: text(event.itemType, 30), itemId: text(event.itemId, 80), itemName: text(event.itemName, 120) };
   }
 
+  if (event.type === "tag") {
+    const { tagNumber, matched } = event;
+    if (typeof matched !== "boolean" || errorRules.trackerTagQuery(tagNumber) !== tagNumber) return null;
+    return { ...base, tagNumber, matched };
+  }
+
   if (event.type === "feature") return { ...base, ...errorRules.trackerFeatureFields(event.feature, event.value) };
 
   if (event.type === "app_error") {
@@ -202,8 +208,9 @@ const ERROR_FIELDS = ["message", "source", "line", "column", "screen", "appVersi
 
 const SEARCH_FIELDS = ["query", "resultCount", "itemType", "itemId", "itemName"];
 const FEATURE_FIELDS = ["feature", "value"];
+const TAG_FIELDS = ["tagNumber", "matched"];
 
-const FIELDS = { location: LOCATION_FIELDS, navigation: NAVIGATION_FIELDS, walk: WALK_FIELDS, error: ERROR_FIELDS, search: SEARCH_FIELDS, feature: FEATURE_FIELDS };
+const FIELDS = { location: LOCATION_FIELDS, navigation: NAVIGATION_FIELDS, walk: WALK_FIELDS, error: ERROR_FIELDS, search: SEARCH_FIELDS, tag: TAG_FIELDS, feature: FEATURE_FIELDS };
 
 function fieldsFor(type) {
   return FIELDS[type] || CLICK_FIELDS;
@@ -270,7 +277,7 @@ function unpackEvents(packed) {
 // A crash between writing a daily file and deleting the batches it absorbed would merge those
 // batches twice on the next run; an event's own fields identify it well enough to drop the copy.
 function eventIdentity(event) {
-  return [event.type, event.uid, event.ts, event.lat ?? event.userLat, event.lng ?? event.userLng, event.itemId ?? event.navId ?? event.walkId ?? "", event.stageIndex ?? "", event.query ?? "", event.feature ?? "", event.value ?? "", event.message ?? "", event.source ?? "", event.line ?? "", event.column ?? ""].join("|");
+  return [event.type, event.uid, event.ts, event.lat ?? event.userLat, event.lng ?? event.userLng, event.itemId ?? event.navId ?? event.walkId ?? "", event.stageIndex ?? "", event.query ?? "", event.tagNumber ?? "", event.feature ?? "", event.value ?? "", event.message ?? "", event.source ?? "", event.line ?? "", event.column ?? ""].join("|");
 }
 
 function mergeEvents(...lists) {
@@ -377,7 +384,7 @@ function packedSize(event) {
   if (storageType(event) === "navigation") return 120 + JSON.stringify([event.navId, event.navName, event.navType, event.reason]).length;
   if (storageType(event) === "walk") return 80 + String(event.walkId).length;
   if (storageType(event) === "search") return 80 + JSON.stringify([event.query, event.itemType, event.itemId, event.itemName]).length;
-  if (storageType(event) === "feature") return 80;
+  if (storageType(event) === "feature" || storageType(event) === "tag") return 80;
   return 64 + JSON.stringify([event.itemType, event.itemId, event.itemName, event.source]).length;
 }
 
@@ -430,7 +437,7 @@ async function readWindow(adapter, { windowDays, now = Date.now(), budgetMs = 70
     }
   }
 
-  return { locations: kept.location.reverse(), clicks: kept.click.reverse(), navigation: kept.navigation.reverse(), walks: kept.walk.reverse(), errors: kept.error.reverse(), searches: kept.search.reverse(), features: kept.feature.reverse(), partial, oldestDay, oldestDayIncomplete };
+  return { locations: kept.location.reverse(), clicks: kept.click.reverse(), navigation: kept.navigation.reverse(), walks: kept.walk.reverse(), errors: kept.error.reverse(), searches: kept.search.reverse(), tags: kept.tag.reverse(), features: kept.feature.reverse(), partial, oldestDay, oldestDayIncomplete };
 }
 
 // ---- Compaction (track-compact-scheduled.js) ----
