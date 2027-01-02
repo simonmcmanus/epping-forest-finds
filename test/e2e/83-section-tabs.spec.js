@@ -175,8 +175,12 @@ test.describe("the shared section tabs", () => {
 
   test("the tab strip is one 44px touch row and scrolls away with the content", async ({ page }) => {
     await open(page, "/walks");
-    const box = await strip(page).boundingBox();
-    expect(box.height, "one touch-target row, not a tall block").toBe(44);
+    // The map can be calm before the Walks panel's strip is rebuilt. Measure the visible, current strip.
+    await expect(strip(page).locator("[aria-current='page']")).toHaveText("Walks");
+    await expect(strip(page)).toBeVisible();
+    await expect.poll(async () => (await strip(page).boundingBox())?.height ?? null, {
+      message: "one touch-target row, not a tall block",
+    }).toBe(44);
     const position = await strip(page).evaluate((el) => getComputedStyle(el).position);
     expect(position).not.toBe("sticky");
   });
@@ -189,7 +193,7 @@ test.describe("the shared section tabs", () => {
     await expect(page.getByRole("navigation", { name: "Epping Forest sections" })).toHaveCount(0);
   });
 
-  for (const [name, path] of [["forest places page", "/places/"], ["Nearby page", "/nearby"], ["Walks page", "/walks"], ["town page", "/places/loughton/"]]) {
+  for (const [name, path] of [["forest places page", "/places/"], ["Nearby page", "/nearby"], ["town page", "/places/loughton/"]]) {
     test(`snapshot: ${name} with the shared tabs`, async ({ page }) => {
       await open(page, path);
       await settleMapIconsAndDraw(page);

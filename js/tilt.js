@@ -234,6 +234,9 @@ function tiltBetaSpringStep(position, velocity, target, dt, omega) {
 
 // The pitch the filter heads for: the phone's (state.tiltBetaTarget), or flat on a screen whose map is always flat (tiltFlatScreenActive, js/app.js).
 function tiltBetaTargetNow() {
+  // Covered flat frames do not get drawn during a route's 3D descent. Do not
+  // spend the phone-tilt animation invisibly and then jump on its first frame.
+  if (typeof placesMap3d === "object" && placesMap3d.routePitchHeld && placesMap3d.mode === "falling") return 0;
   return typeof tiltFlatScreenActive === "function" && tiltFlatScreenActive() ? 0 : state.tiltBetaTarget;
 }
 
