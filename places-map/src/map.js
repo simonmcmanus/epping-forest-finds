@@ -30,6 +30,7 @@ import { railway } from './rails.js';
 import { HOLD, LEAD as WARNING, barriers, barriersDown, cuttings, decksOn, goUnder } from './bridges.js';
 import { banksOn } from './cutting.js';
 import { seams } from './seams.js';
+import { gold } from './gold.js';
 import { GONE } from './pace.js';
 import { trains } from './trains.js';
 import { busAt, shownAs } from './buses.js';
@@ -663,7 +664,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     }
     const between = seams(W, size);
     scene.add(between.mesh);
-    kit = { lamp, beyond, between, blocks, rails, fleet, buses, you, label };
+    /* the app's gold boundary round the towns: the homepage gives no colours for it */
+    const colours = host.border?.();
+    const bounds = colours ? gold(W, size, colours, night) : null;
+    if (bounds) scene.add(bounds.mesh);
+    kit = { lamp, beyond, between, bounds, blocks, rails, fleet, buses, you, label };
     nextOn ||= nextMarkers({
       stage: host.stage,
       towns: W.towns,
@@ -3667,7 +3672,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     }
     if (!kit) return;
     /* a seam is there as much as the land on both its sides is */
-    kit.between.lie(W.towns.map(heightOf), W.towns.map((t) => (groups[t.i].visible && t.mesh?.visible ? shows(anim[t.i]) : 0)), lip.value.y);
+    const [heights, shownOf] = [W.towns.map(heightOf), W.towns.map((t) => (groups[t.i].visible && t.mesh?.visible ? shows(anim[t.i]) : 0))];
+    kit.between.lie(heights, shownOf, lip.value.y);
+    kit.bounds?.lie(heights, shownOf);
     kit.rails.show(!clear && (there > 0.01 || dive.out !== null));
     kit.beyond.show(!clear);
   }

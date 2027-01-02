@@ -1415,3 +1415,30 @@ test.describe("Raised-phone camera continuity", () => {
     });
   }
 });
+
+// The gold town boundary of the flat map is on the 3D one too (spec-data-rendering.md "3D Places map").
+test.describe("the gold boundary on the 3D map", () => {
+  // How much of the stage is in the theme's gold, as the flat map draws its town boundary.
+  const goldPixels = async (page, [r, g, b], tolerance) => {
+    const picture = (await page.locator("#placesMapStage").screenshot()).toString("base64");
+    return page.evaluate(async ({ picture, want, tolerance }) => {
+      const image = await createImageBitmap(await (await fetch("data:image/png;base64," + picture)).blob());
+      const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      context.drawImage(image, 0, 0);
+      const { data } = context.getImageData(0, 0, image.width, image.height);
+      let found = 0;
+      for (let i = 0; i < data.length; i += 4) if (want.every((channel, k) => Math.abs(data[i + k] - channel) <= tolerance)) found += 1;
+      return found;
+    }, { picture, want: [r, g, b], tolerance });
+  };
+  for (const { theme, gold } of [{ theme: "light", gold: [134, 102, 12] }, { theme: "dark", gold: [226, 188, 84] }]) {
+    test(`a raised town is edged in the flat map's gold in the ${theme} theme`, async ({ page }) => {
+      test.setTimeout(240_000);
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      await open(page, "/places/loughton/", { engine: "real", drawn: true });
+      await page.waitForFunction(() => placesMap3d.map?.state.fade === 1 && placesMap3d.map.state.detailed && !placesMap3d.map.state.moving, null, { timeout: 120_000, polling: 200 });
+      await waitForFrames(page, 3);
+      await expect.poll(() => goldPixels(page, gold, 16), { timeout: 60_000 }).toBeGreaterThan(500);
+    });
+  }
+});
