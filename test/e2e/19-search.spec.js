@@ -906,13 +906,20 @@ test.describe("Search's Walks tab", () => {
     await expect(places).toBeFocused();
   });
 
-  test("walks sit under their own tab with a count, and the places and trees stay on the default tab", async ({ page }) => {
+  test("walks sit under their own tab with a count, and the places and trees stay on the default tab", { tag: "@desktop" }, async ({ page }) => {
     await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", "Turpin");
     const places = page.locator('#mapSearchResults [data-search-tab="places"]');
     const walks = page.locator('#mapSearchResults [data-search-tab="walks"]');
     await expect(walks).toContainText("Walks");
+    // The count stands apart from its label ("Walks 1", never "Walks1").
+    const gap = await walks.evaluate((tab) => {
+      const label = document.createRange();
+      label.selectNodeContents(tab.firstChild);
+      return tab.querySelector(".search-tab-count").getBoundingClientRect().left - label.getBoundingClientRect().right;
+    });
+    expect(gap).toBeGreaterThanOrEqual(3);
     await expect(places).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("#mapSearchResults .walk-card")).toHaveCount(0);
     await walks.click();
