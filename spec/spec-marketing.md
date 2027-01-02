@@ -801,6 +801,9 @@ the opening, and only where there is room for them: all twelve from a tablet up,
 They may stand beside the headline as well, from the header down to the cue, but never over its words (`roomForNames()`, `story.js`). A town that has no clean place near enough goes without its name (`few`),
 except Epping, which has one whatever it takes (`first`, `places-map/src/story/story.js`; owner, 31 Dec 2026: “Epping is missing a label at the start”). Where the camera is near
 there are no names, and the map does not answer to pointing.
+Names that are up by themselves come out once, as the forest wakes, and stay where they came: they are given their places for the view that the
+forest opens with (with nothing to point with, in a stacked opening, that of the still picture), asked of the page again as they are given them (`settled`),
+since its words and fonts may have moved the picture's room since the forest was first told of it.
 
 **Leaving for the map.** An ordinary left click on a link to another page starts
 a short move in: the cards fade and the page changes after 450ms (600 into a town, below), timed by the
