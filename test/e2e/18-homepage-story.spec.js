@@ -1027,6 +1027,8 @@ test.describe("the homepage story", () => {
         const join = document.querySelector(".join").getBoundingClientRect();
         return [join.left >= card.right || join.right <= card.left || top >= card.bottom, innerHeight - top >= 32];
       }), "clear of the card, and enough of it to be seen").toEqual([true, true]);
+      await expect(page.locator('.stop[data-stop="filters"] .stop-card'), "and the card itself is not taken for one that has been read").toHaveCSS("opacity", "1");
+      await expect(page.locator('.stop[data-stop="filters"]')).not.toHaveClass(/is-gone/);
     });
   }
 
@@ -7488,9 +7490,9 @@ test.describe("where the cards come up under the forest", () => {
 
   /* the card that `name` is on, and how far down the page it is where the next one begins to come up */
   const cardOf = (page, name) => page.locator(`.story-stops > *`).filter({ has: page.locator(`xpath=self::*[@data-stop="${name}"] | .//*[@data-stop="${name}"]`) }).locator("xpath=./*[contains(concat(' ', @class, ' '), ' stop-card ') or contains(concat(' ', @class, ' '), ' turns-card ')]").first();
-  /* `way` px past the last place at which the card is still held in view */
+  /* `way` px past the card's place of rest: the last place at which it is still held in view, or for a stop that is short of a screen, where that stop is at the screen's top */
   const pastRest = async (page, card, way) => {
-    const held = await card.evaluate((el) => Math.round(el.parentElement.getBoundingClientRect().bottom + scrollY - innerHeight));
+    const held = await card.evaluate((el) => Math.round(el.parentElement.getBoundingClientRect().bottom + scrollY - Math.min(innerHeight, el.parentElement.offsetHeight)));
     await scrollPage(page, held + way);
     await waitForFrames(page, 3);
   };

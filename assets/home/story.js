@@ -786,7 +786,8 @@
      taller than the screen has been over the forest all along and is still read at its foot, so it goes as the next stop is reached, and the last card has no other after it */
   const GONE = { from: 12, by: 64 };
   function fadeUp() {
-    const ways = beats.slice(1, -1).map(({ el, card }) => (stacked && !el.matches(".is-tall") ? innerHeight - parseFloat(getComputedStyle(card).bottom) - card.getBoundingClientRect().bottom : 0));
+    /* a stop that is short of a screen (the filters, for the beta to peek in under them) rests its card that much higher, which is not a way up */
+    const ways = beats.slice(1, -1).map(({ el, card }) => (stacked && !el.matches(".is-tall") ? innerHeight - parseFloat(getComputedStyle(card).bottom) - card.getBoundingClientRect().bottom - Math.max(0, innerHeight - el.offsetHeight) : 0));
     ways.forEach((way, i) => {
       const { el } = beats[i + 1];
       const stays = Math.min(1, Math.max(0, (GONE.by - way) / (GONE.by - GONE.from))) ** 2;
