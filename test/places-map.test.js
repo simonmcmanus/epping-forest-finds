@@ -556,7 +556,7 @@ test("the 2D map is not painted while the forest hides it, and its camera lands 
   assert.equal(app.run("placesMapCovering()"), false);
 });
 
-test("leaving the forest for a screen that is not a view of the map paints the 2D map before the forest fades, and its camera makes its own move", async () => {
+test("leaving the forest for a screen that is not a view of the map lands the 2D camera at once and paints it before the forest fades to meet it", async () => {
   for (const url of ["/nearby", "/nearby/search"]) {
     const app = harness();
     await app.show("/places/");
@@ -565,10 +565,11 @@ test("leaving the forest for a screen that is not a view of the map paints the 2
     app.calls.length = 0;
     app.context.goTo(url);
     // What moveCamera asks as the app sets off, before anything is drawn.
-    assert.equal(app.run("placesMapSnap()"), false, url);
+    assert.equal(app.run("placesMapSnap()"), true, url);
     await app.settle();
     const order = app.calls.map(([name]) => name).filter((name) => ["paint", "mapDrawn", "hide"].includes(name));
     assert.deepEqual(order, ["paint", "mapDrawn", "hide"], url);
+    assert.deepEqual(app.moved().at(-1), ["hide", { toFlat: { scale: 100, tx: 10, ty: 20 } }], url);
     assert.equal(app.run("placesMapCovering()"), false, url);
     assert.equal(app.stage.dataset.mode, "leaving", url);
     await app.land();
@@ -618,9 +619,9 @@ test("a place opened from the forest some other way has no building to go in on:
   await app.land();
   app.calls.length = 0;
   app.context.goTo("/find/hall/");
-  assert.equal(app.run("placesMapSnap()"), false);
+  assert.equal(app.run("placesMapSnap()"), true);
   await app.settle();
-  assert.deepEqual(app.moved(), [["hide", {}]]);
+  assert.deepEqual(app.moved(), [["hide", { toFlat: { scale: 100, tx: 10, ty: 20 } }]]);
 });
 
 test("a 2D map that is tilted or turned cannot be fallen into: the 3D map fades off over it", async () => {
@@ -629,8 +630,10 @@ test("a 2D map that is tilted or turned cannot be fallen into: the 3D map fades 
     await app.show("/places/loughton/");
     await app.land();
     app.context[tilt] = () => 30;
+    app.context.tiltRotateXDeg = () => 0;
     await app.show("/find/hall/");
-    assert.deepEqual(app.moved().at(-1), ["hide", {}], tilt);
+    assert.deepEqual(app.moved().at(-1)[0], "hide", tilt);
+    assert.ok(app.moved().at(-1)[1].toFlat, tilt);
     assert.equal(app.stage.dataset.mode, "leaving", tilt);
   }
 });

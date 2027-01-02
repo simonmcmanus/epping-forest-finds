@@ -184,14 +184,14 @@ test.describe("the native app shell", () => {
     expect((await cowRequest).url().startsWith(`${PRODUCTION_ORIGIN}/api/cows`)).toBe(true);
   });
 
-  test("the non-blocking first-run card asks for location through the plugin", async ({ page }) => {
+  test("a Nearby tap offers location in the app's words, and asks through the plugin", async ({ page }) => {
     await mockCowApi(page);
     await runAsNativeApp(page, { permission: "prompt" });
     await page.goto("/nearby");
-    const banner = page.locator("#consentBanner");
-    await expect(banner).toBeVisible();
-    await expect(banner.locator("#consentBannerAccept")).toHaveText("Enable location");
-    await banner.locator("#consentBannerAccept").click();
+    await expect(page.locator("#consentBanner")).toContainText("Usage data is on");
+    expect((await calls(page)).getCurrentPosition).toBe(0);
+    await page.locator("#nearbyToggle").click();
+    await page.locator("#locationInviteButton").click();
     await expect.poll(async () => (await calls(page)).getCurrentPosition).toBe(1);
     expect((await calls(page)).browserGeolocation).toBe(0);
   });
@@ -530,7 +530,7 @@ test.describe("the native app shell", () => {
     await page.addInitScript(() => localStorage.setItem("ff-track-v1", "0"));
     await gotoAndWaitForMap(page, "/settings");
     const settingsUrl = page.url();
-    await page.locator(".settings-section", { hasText: "Usage analytics" }).getByRole("link", { name: "Privacy Policy" }).click();
+    await page.locator(".settings-section", { hasText: "Usage data" }).getByRole("link", { name: "Privacy Policy" }).click();
     await expect.poll(async () => (await calls(page)).opened.length).toBe(1);
     expect((await calls(page)).opened[0].url).toBe(`${PRODUCTION_ORIGIN}/terms.html`);
     expect(page.url()).toBe(settingsUrl);

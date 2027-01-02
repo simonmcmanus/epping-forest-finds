@@ -795,7 +795,7 @@ async function carsOf(W) {
     return [[-1, -1], [-1, 1], [1, -1], [1, 1], [0, -1], [0, 1]].flatMap(([i, j]) => [0.12, 0.12 + CAR.H * size].map((y) => [(a[0] + b[0]) / 2 + u * long * i - v * wide * j, y, (a[1] + b[1]) / 2 + v * long * i + u * wide * j]));
   });
 }
-test("the train is hidden behind London at the south end of the land, comes out over it carriage after carriage for about 3 seconds, and only then London goes and the camera rides on with the train to Woodford in one move", async () => {
+test("the train is hidden behind London at the south end of the land, comes out over it carriage after carriage in a second or two, and only then London goes and the camera rides on with the train to Woodford in one move", async () => {
   for (const screen of [...SCREENS, [390, 664, { left: 0, right: 0, top: 60, bottom: 400 }], [390, 844, { left: 0, right: 0, top: 60, bottom: 400 }], [360, 640, { left: 0, right: 0, top: 60, bottom: 385 }]]) {
     const [w, h, insets] = screen;
     const what = `${w}x${h}, ${h - insets.top - insets.bottom} clear`;
@@ -839,9 +839,11 @@ test("the train is hidden behind London at the south end of the land, comes out 
       assert.ok(pace[0] - pace[1] < 0.9, `${what}: the train leaps at ${k.toFixed(3)}`);
       [last, move] = [now, step];
     }
-    const seconds = (gone - out) * 13;
-    assert.ok(out * 13 > 1.2 && out * 13 < 2 && seconds > 2.5 && seconds < 4, `${what}: it comes out at ${(out * 13).toFixed(1)}s, for ${seconds.toFixed(1)}s`);
-    assert.ok((sets - gone) * 13 >= 0.45, `${what}: the camera sets off ${((sets - gone) * 13).toFixed(2)}s after London begins to go`);
+    /* as long as the page plays it */
+    const lasts = Number(/train: \{ ms: (\d+)/.exec(fs.readFileSync(path.join(ROOT, "assets/home/story.js"), "utf8"))[1]) / 1000;
+    const seconds = (gone - out) * lasts;
+    assert.ok(out * lasts > 0.5 && out * lasts < 1.2 && seconds > 1 && seconds < 2.5, `${what}: it comes out at ${(out * lasts).toFixed(1)}s, for ${seconds.toFixed(1)}s`);
+    assert.ok((sets - gone) * lasts >= 0.18, `${what}: the camera sets off ${((sets - gone) * lasts).toFixed(2)}s after London begins to go`);
     assert.equal(first.riding.next, "Leytonstone");
     assert.equal(last.riding.next, "Woodford");
     /* with no movement wanted it is half out, wherever the page is, and so it is for one who has stopped it */
@@ -3087,4 +3089,40 @@ test("once the word You has faded nothing that stood it up is left over the blue
 test("where the word You is not to fade, for a reader who wants no movement, it stays on its stem", async () => {
   const frames = await standingBehindAHouse({ calm: true });
   assert.deepEqual(frames.at(-1), [{ sprite: false, opacity: 1 }, { sprite: false, opacity: 1 }, { sprite: true, opacity: 1 }]);
+});
+
+test("as the train goes past a part of the forest by the line, a sign stands over it with its walk, and goes when the camera goes on", async (t) => {
+  const { xy } = await engine("util.js");
+  const land = await forest();
+  const screen = FRONTS[0];
+  const { tale, scene, seen } = await telling(t, land, screen, false);
+  tale.ready({ fleet: [] });
+  const at = [0.009747, 51.578492];
+  const go = async (look) => {
+    const to = {};
+    tale.look({ mix: [[look, 0, screen[2]], [look, 0, screen[2]], 0], names: 0 });
+    tale.aim(to);
+    seen.aim(to);
+    for (let s = 0; s < 1.5; s += 0.1) { tale.step(0.1, 1, to.dist); await new Promise((done) => setTimeout(done, 1)); }
+    const cards = [];
+    scene.traverse((o) => { if (o.isSprite && o.visible) cards.push(o); });
+    return cards.filter(({ position: { x, z } }) => Math.hypot(x - xy(...at)[0], z - xy(...at)[1]) < 1e-6).length;
+  };
+  const passing = { rail: "main", between: ["Leyton", "Leytonstone"], pitch: 0.5, dist: 46, spots: [{ at, text: "Hollow Ponds · 23 min walk" }] };
+  assert.ok(await go(passing) > 0, "no sign stands over it");
+  assert.equal(await go(LOOKS.woodford), 0, "the sign is still there further on");
+});
+
+test('at the walks "You" is simply there: it does not fall onto the map', async (t) => {
+  inPage(t);
+  const [W, { story }] = await Promise.all([forest(), engine("story/story.js")]);
+  const { cam } = lens(SCREENS[0]);
+  const tale = story({
+    W, london: noLondon(), host: { within: (_, work) => work(), onError() {}, insets: () => ({}), stopped: () => false }, canvas: { style: {} }, groups: W.towns.map(() => new T.Group()),
+    scene: new T.Scene(), night: { value: 0 }, changed() {}, reframe: () => false, cam, size: () => ({ w: 390, h: 664 }), phone: () => true, calm: () => false, dive: { on: false }, covers: () => true,
+  });
+  tale.drop.turn("reader");
+  const walks = [{ box: [0, 51.6, 0.1, 51.7], placed: true }, 0, {}];
+  tale.look({ mix: [walks, walks, 0] });
+  assert.equal(tale.drop.step(0.02, new T.Vector3(), 8, 0.5, "0, 0, 0"), null);
 });

@@ -35,6 +35,7 @@ function map3dPreferenceAlways() { return map3dPreferenceMode() === "always"; }
 
 function setMap3dPreferenceMode(mode) {
   if (!["auto", "always", "off"].includes(mode)) return;
+  if (map3dPreferenceOn() !== (mode !== "off") && typeof trackFeature === "function") trackFeature("3d", mode !== "off" ? "on" : "off");
   _map3dPreference = mode;
   try {
     if (mode === "auto") localStorage.removeItem(MAP_3D_OFF_KEY);
@@ -270,6 +271,12 @@ function tiltBetaRest() {
   state.tiltBetaSmoothed = tiltBetaTargetNow();
   state.tiltBetaVelocity = 0;
   return moved;
+}
+
+// The pitch is where it is heading at once, for a map that is about to be uncovered with it (js/places-map.js).
+function tiltBetaLand() {
+  tiltBetaRest();
+  _tiltProjectionCache = undefined;
 }
 
 // The 0-1 share of the tilt the nearby fit's zoom-in follows. It tracks the phone pitch without the

@@ -755,6 +755,49 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     return busy;
   }
 
+  /* ---------- the parts of the forest by the line (`spots` of a look, [{ at: [lon, lat], text }]), each under a sign while the train goes past ---------- */
+  let passed = [];
+  function spotting(dt, there) {
+    const [a, b, t] = looking?.mix || [];
+    const wanted = fleet && a ? (t < 0.5 ? a : b)[0].spots : null;
+    const dark = night.value > 0.5 ? 1 : 0;
+    for (const p of passed) if (p.spots !== wanted || p.dark !== dark) p.going = true;
+    if (wanted && !passed.some((p) => !p.going)) {
+      const mine = { spots: wanted, dark, age: 0, on: 1, going: false, cards: null };
+      passed.push(mine);
+      const list = wanted.map(({ at, text }) => {
+        const [x, y] = xy(...at);
+        return { x, y, text };
+      });
+      const on = (s) => groups[W.townOf([s.x, s.y])?.i] || scene;
+      [mine.first] = list;
+      mine.stands = on(mine.first);
+      signs(list, on, OVER_TREES, dark).then((cards) => {
+        if (dead || !passed.includes(mine)) return cards.drop();
+        mine.cards = cards;
+        changed();
+      }).catch(host.onError);
+    }
+    let busy = false;
+    const scale = tall() / 108;
+    const px = (scale / size().h) * 2 * Math.tan((cam.fov * Math.PI) / 360);
+    for (const p of passed) {
+      if (p.going) p.on = calm() ? 0 : Math.max(0, p.on - dt / 0.22);
+      if (p.cards) {
+        p.age += calm() ? 9 : dt;
+        busy = p.cards.step(p.age, p.on * there, px) || busy;
+        p.stands.localToWorld(foot.set(p.first.x, OVER_TREES, p.first.y)).project(cam);
+        const x = ((foot.x + 1) / 2) * size().w;
+        /* mostly to the left of what it points at, which leaves the page's arrows in the top corner clear */
+        p.cards.over(OVER_TREES, scale, [x - 8, size().w - x - 8], 0, 0.85);
+      }
+      busy ||= p.going && p.on > 0;
+      if (!p.on) p.cards?.drop();
+    }
+    passed = passed.filter((p) => p.on);
+    return busy;
+  }
+
   /* Every tree that has come into the scene since the last frame, and those along a walk that has just been picked: one lot of them a frame, as
      there is time enough before its line begins. Where its line is there `at once` no other frame may follow, so all of them are done */
   function trees(atOnce) {
@@ -777,7 +820,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     }
   }
 
-  const objects = () => [oak, beat?.ring, beat?.tag, ...others.objects(), ...strolls.objects(), ...signed.objects(), ...[...flags, ...[...marks, ...lots].flatMap((m) => m.cards || [])].flatMap((f) => f.objects())].filter(Boolean);
+  const objects = () => [oak, beat?.ring, beat?.tag, ...others.objects(), ...strolls.objects(), ...signed.objects(), ...[...flags, ...[...marks, ...lots, ...passed].flatMap((m) => m.cards || [])].flatMap((f) => f.objects())].filter(Boolean);
 
   return {
     get on() {
@@ -846,7 +889,11 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
         falls.turn('reader');
         lead?.hold(null);
         shapes.leave();
-      } else shapes.turn(o.mix, o.next);
+      } else {
+        shapes.turn(o.mix, o.next);
+        /* a look where "You" is `placed` has no fall onto the map: it is simply there */
+        if (o.mix.slice(0, 2).some(([v]) => v?.placed)) falls.turn('reader', true);
+      }
       if (!reframe()) return null;
       return riding?.next || null;
     },
@@ -1061,7 +1108,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       if (lead) lead.far = dist > FAR;
       const tagged = pulse(dt);
       const told = others.step(dt, round, (town) => woods(town)?.giant.value.y || 0, part.met?.on, part.met?.share || 0, dive.on ? 0 : 1, halted);
-      const flagged = [flagging(dt, there), marking(dt, there), finding(dt, there)].some(Boolean);
+      const flagged = [flagging(dt, there), marking(dt, there), finding(dt, there), spotting(dt, there)].some(Boolean);
       const walked = strolls.step(dt, there, dist, calm(), halted, trail);
       const called = signed.step(dt, there, halted || calm());
       trees(halted || calm());

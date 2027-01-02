@@ -193,11 +193,11 @@
     { id: "update-banner", name: "Update available", group: glyph, size: "24 x 24", source: "js/ui.js", marker: '<path d="M21 4v5h-5"/>',
       where: "The circular arrow in the update banner shown when a new version of the app is ready (ui.js, shown by nav.js).",
       svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>' },
-    { id: "saved-offline-banner", name: "Saved for offline (tick)", group: glyph, size: "24 x 24", source: "js/ui.js", marker: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', svgLiterals: 0,
-      where: "The tick in the one-time Saved for offline banner shown the first time the app has everything cached for offline use (ui.js, shown by nav.js).",
+    { id: "saved-offline-banner", name: "Saved for offline (tick)", group: glyph, size: "24 x 24", source: "js/ui.js", marker: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+      where: "The small corner tick shown briefly, once, the first time the app has everything cached for offline use (ui.js, shown by nav.js).",
       svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>' },
-    { id: "saved-offline-banner-close", name: "Saved for offline (close)", group: glyph, size: "24 x 24", source: "js/ui.js", marker: 'class="update-banner-close"',
-      where: "The X that closes the Saved for offline banner sooner (ui.js, shown by nav.js).",
+    { id: "sign-welcome-close", name: "Trail sign welcome (close)", group: glyph, size: "24 x 24", source: "js/ui.js", marker: 'class="update-banner-close"',
+      where: "The X that closes the welcome card shown after scanning a trail sign (ui.js, shown by walk-screen.js).",
       svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>' },
     { id: "map-setup-layers", name: "Map setup (layers)", group: glyph, size: "24 x 24", source: "js/onboarding.js", marker: 'class="onboarding-step-icon onboarding-map-setup-icon"',
       where: "The stacked layers beside the Map setup heading, which asks what to show on the map.",
@@ -247,7 +247,7 @@
     // The bird alone, 44 by 40: js/christmas-robin.js draws it with clear room round it, which would only make it smaller here.
     { id: "christmas-robin", name: "Christmas robin", group: glyph, size: "44 x 40", source: "js/christmas-robin.js", marker: "const CHRISTMAS_ROBIN_SVG =",
       where: "The robin button that flies about the screen in the Christmas season (js/christmas-robin.js). Shown facing left, as on screen; the artwork keeps its own fixed colours.",
-      svg: '<svg viewBox="0 0 44 40" width="44" height="40" aria-hidden="true" focusable="false"><g transform="matrix(-1 0 0 1 44 0)"><g stroke="#4a3422" stroke-width="1.6" stroke-linecap="round" fill="none"><path d="M19 33v6m-3 0h6M27 33v6m-3 0h6"/></g><g class="christmas-robin-body"><path fill="#6b4a2f" d="M14 24 2 17c-1 4 2 10 11 13z"/><path fill="#7d5636" d="M11 24c0-8 7-13 14-13 1-5 5-8 9-7 4 1 6 5 5 9 0 12-6 21-16 21-7 0-12-4-12-10z"/><path fill="#d9482f" d="M39 12c0 12-5 20-14 21-4-3-4-10 1-14 3-2 6-3 6-7 1-3 7-3 7 0z"/><path fill="#e9ddc8" d="M25 33c-6 1-11-2-12-6 5 0 9 1 12 6z"/><path class="christmas-robin-wing" fill="#5c3f28" d="M14 21c6-4 13-2 14 3-4 5-12 4-14-3z"/><path class="christmas-robin-beak" fill="#e0a526" d="m38 10 6 2-6 3z"/><circle cx="33" cy="10" r="2" fill="#1d1712"/><circle cx="33.6" cy="9.4" r=".7" fill="#fff"/></g></g></svg>' },
+      svg: '<svg viewBox="0 0 44 40" width="44" height="40" aria-hidden="true" focusable="false"><g transform="matrix(-1 0 0 1 44 0)"><g stroke="#4a3422" stroke-width="1.6" stroke-linecap="round" fill="none"><path d="M19 33v6m-3 0h6M27 33v6m-3 0h6"/></g><g class="christmas-robin-body"><path class="christmas-robin-tail" fill="#6b4a2f" d="M14 24 2 17c-1 4 2 10 11 13z"/><path fill="#7d5636" d="M11 24c0-8 7-13 14-13 1-5 5-8 9-7 4 1 6 5 5 9 0 12-6 21-16 21-7 0-12-4-12-10z"/><path fill="#d9482f" d="M39 12c0 12-5 20-14 21-4-3-4-10 1-14 3-2 6-3 6-7 1-3 7-3 7 0z"/><path fill="#e9ddc8" d="M25 33c-6 1-11-2-12-6 5 0 9 1 12 6z"/><path class="christmas-robin-wing" fill="#5c3f28" d="M14 21c6-4 13-2 14 3-4 5-12 4-14-3z"/><path class="christmas-robin-beak" fill="#e0a526" d="m38 10 6 2-6 3z"/><g class="christmas-robin-eye"><circle cx="33" cy="10" r="2" fill="#1d1712"/><circle cx="33.6" cy="9.4" r=".7" fill="#fff"/></g></g></g></svg>' },
   ];
 
   // The community glyph set (js/community.js COMMUNITY_ICONS): 24px grid, 2px round stroke, currentColor. One entry per key.

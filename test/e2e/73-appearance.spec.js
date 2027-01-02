@@ -349,7 +349,7 @@ test.describe("Dark appearance snapshots", () => {
     await mockCowApi(page);
     await denyGeolocationUnlessGranted(page);
     await page.goto("/nearby");
-    await expect(page.locator("#consentBanner")).toContainText("Allow location & cookies");
+    await expect(page.locator("#consentBanner")).toContainText("Usage data is on");
     for (const step of ["trees", "places", "paths", "roads", "environment", "forest"]) {
       await expect(page.locator(`[data-load-step="${step}"]`)).toHaveClass(/\b(done|error)\b/);
     }

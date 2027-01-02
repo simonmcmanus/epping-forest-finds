@@ -78,6 +78,7 @@ const placesMap3d = {
   routeHandoffTarget: null,
   routePitchHeld: false,
   lastRouteFlatPose: null,
+  leanPose: null,
   // Places' own sheet on a phone: `before` is what it was when Places opened, `sheet` how Places had it when a town was opened.
   // `covered`: that was kept because Settings or the like only went over Places.
   before: null, sheet: null, covered: false,
@@ -529,7 +530,7 @@ function placesMapSync({ rising = false } = {}) {
   s.tap = null;
   if (typeof nav3dSync === "function") nav3dSync();
   placesMapWantsLayers();
-  if (!map3dPreferenceOn()) { placesMapAwake(); placesMapStillOff("forest"); placesMapRemove(); return; }
+  if (!map3dPreferenceOn()) { placesMapAwake(); placesMapStillOff("forest"); placesMapRemove({ fade: true }); return; }
   const screen = placesMapScreen();
   // A town raised on Community is kept behind what is opened over it and through a place's page, and dropped on any other screen.
   if (!placesMapMine() && screen !== `town:${s.ownTown}`) s.ownTrees = false;
@@ -564,8 +565,10 @@ function placesMapSync({ rising = false } = {}) {
       return;
     }
     // From the forest only what was tapped on it is something to go in on.
-    if (!sameRoute && placesMapRaised(s.mode) && placesMapDetail() && (placesMapFlat() || placesMapRouteLanding()) && (s.mode !== "forest" || (tap && tap.slug))) placesMapDrop(tap);
-    else placesMapHide(tap);
+    const into = !sameRoute && placesMapRaised(s.mode) && placesMapDetail() && (placesMapFlat() || placesMapRouteLanding()) && (s.mode !== "forest" || Boolean(tap && tap.slug));
+    const lean = into && placesMapRaisedPhone();
+    if (into && !lean) placesMapDrop(tap);
+    else placesMapHide(tap, { lean });
     return;
   }
   // Community's town comes up, and goes down again, under the camera (placesMapNear).
@@ -619,7 +622,8 @@ function placesMapSync({ rising = false } = {}) {
       if (sink) sink();
     } else {
       placesMapPaint();
-      placesMapMove(!opens && placesMapRises() ? s.map.leave(placesMapAgain()) : s.map.open({ animate: opens }));
+      const lean = !opens && s.map.over ? placesMapFromLean().fromFlat : null;
+      placesMapMove(lean || (!opens && placesMapRises()) ? s.map.leave({ ...placesMapAgain(), ...(lean ? { fromFlat: lean } : {}) }) : s.map.open({ animate: opens }));
     }
     if (opens) placesMapPrepare("forest");
     return;
@@ -684,7 +688,7 @@ function placesMapSync({ rising = false } = {}) {
   const gentle = !covered && s.routeHandoffTown === slug;
   // A town's fit can temporarily evaluate the destination (level) pitch before it
   // calls moveCamera. The last visible route paint is what the reader actually saw.
-  const fromFlat = gentle && !prefersReducedMotion() ? s.lastRouteFlatPose : null;
+  const fromFlat = covered || prefersReducedMotion() ? null : gentle ? s.lastRouteFlatPose : s.leanPose;
   placesMapShow(screen);
   // The picture it comes up out of. From 3D the 2D map stays hidden, and is painted when the town falls into it. A town with
   // pins on it comes up out of a picture without any.
@@ -842,6 +846,7 @@ function placesMapShow(mode, { measured = false } = {}) {
   const going = s.landing && s.dropAt && !prefersReducedMotion() ? { markers: s.landing.markers, at: performance.now() } : null;
   placesMapLanded();
   s.mode = mode;
+  s.leanPose = null;
   if (mode !== "falling") s.routePitchHeld = false;
   if (!mode.startsWith("place:")) s.outside = null;
   s.move += 1;
@@ -857,23 +862,32 @@ function placesMapShow(mode, { measured = false } = {}) {
   placesMapMeasure();
 }
 
+// The phone is held up far enough that the flat map it is going to leans back. A town cannot fall into that: it would
+// come down to a view from overhead that then leans back, two moves where the camera can make one.
+function placesMapRaisedPhone() {
+  return !prefersReducedMotion() && hasRealLocation() && typeof tiltBetaTargetNow === "function" && tiltBetaTargetNow() > TILT_BETA_THRESHOLD;
+}
+
+// After a deliberate destination tap, what the camera-matched return to `slug` needs (placesMapSync). `gentle`: this was one.
+function placesMapHandOn(slug) {
+  const s = placesMap3d;
+  const target = typeof history === "object" && history.state?.ffTapDirections && selectedCompassTarget();
+  if (!target || prefersReducedMotion()) return { gentle: false };
+  const at = target.point ? unprojectPoint(target.point) : null;
+  const routeAnchor = at && Number.isFinite(at.longitude) && Number.isFinite(at.latitude) ? [at.longitude, at.latitude] : null;
+  Object.assign(s, { routeHandoffTown: slug, routeHandoffTarget: routeAnchor, lastRouteFlatPose: null });
+  return { gentle: true, routeAnchor };
+}
+
 // From 3D into the 2D map of what has just been opened. The town falls into it and is gone when it lands.
 function placesMapDrop(tap) {
   const s = placesMap3d;
   const from = s.mode === "forest" ? { slug: tap.slug } : {};
   s.aside = from.slug ? window.location.href : "";
-  const target = typeof history === "object" && history.state?.ffTapDirections && selectedCompassTarget();
-  const gentle = Boolean(target && !prefersReducedMotion());
-  const at = gentle && target.point ? unprojectPoint(target.point) : null;
-  const routeAnchor = at && Number.isFinite(at.longitude) && Number.isFinite(at.latitude) ? [at.longitude, at.latitude] : null;
-  if (gentle) {
-    s.routeHandoffTown = from.slug || placesMapSlug(s.mode);
-    s.routeHandoffTarget = routeAnchor;
-    s.lastRouteFlatPose = null;
-    // While the town falls to the 2D ground, the flat pitch stays where that
-    // plane actually is. The phone's pitch can ease in from it once visible.
-    s.routePitchHeld = true;
-  }
+  const { gentle, routeAnchor } = placesMapHandOn(from.slug || placesMapSlug(s.mode));
+  // While the town falls to the 2D ground, the flat pitch stays where that
+  // plane actually is. The phone's pitch can ease in from it once visible.
+  if (gentle) s.routePitchHeld = true;
   placesMapShow("falling");
   // Heading entry normally advances on flat draws. The 3D map covers those until the
   // landing, so settle the hidden heading/route before painting the sheet: the visible
@@ -1411,15 +1425,24 @@ function placesMapPinAt(point) {
   return top ? { x: top[0] * dpr, y: top[1] * dpr } : placesMapToScreen(point);
 }
 
-// Fades it off over the 2D map, which carries on with the app's own camera move underneath.
-function placesMapHide(tap) {
+// Fades it off over the 2D map, which is already where it is going (placesMapSnap): the 3D camera goes to that view as it
+// fades. `lean`: in place of a fall into a map that leans back with the phone.
+function placesMapHide(tap, { lean = false } = {}) {
   const s = placesMap3d;
   if (!s.map) return;
   const wasCovered = placesMapCovering();
-  // A close route has no whole-town fall. Match its camera during the normal fade,
-  // after the same-route flat framing has been settled by nav3dSettleFlat.
-  const matchRoute = wasCovered && s.mode.startsWith("place:") && s.navKey && s.navKey === nav3dKeyOf() && !prefersReducedMotion();
+  const matched = wasCovered && !prefersReducedMotion();
   if (wasCovered) { forgetFilterPins(); settleRingFades(); }
+  if (lean) {
+    const forest = s.mode === "forest";
+    s.aside = forest ? window.location.href : "";
+    placesMapHandOn(forest ? tap.slug : placesMapSlug(s.mode));
+  }
+  // The 2D map has its pitch and heading before it shows.
+  if (matched) {
+    if (typeof tiltBetaLand === "function") tiltBetaLand();
+    if (typeof selectedNavigationHeadingUpActive === "function" && selectedNavigationHeadingUpActive()) nav3dSettleFlat();
+  }
   placesMapLanded();
   s.mode = "hidden";
   s.leaving = false;
@@ -1434,19 +1457,23 @@ function placesMapHide(tap) {
     placesMapMark("hidden");
     if (placesMapNavigationOn()) placesMapSchedule();
   };
-  const toFlat = matchRoute ? placesMapHandoffViewport({ tilted: tiltActive() }) : null;
-  Promise.resolve(s.map.hide({ link: tap ? tap.link : undefined, ...(toFlat ? { toFlat } : {}) })).then(gone, gone);
+  const toFlat = matched && !placesMapStanding() ? placesMapHandoffViewport({ tilted: tiltActive() }) : null;
+  const faded = Promise.resolve(s.map.hide({ link: tap ? tap.link : undefined, ...(toFlat ? { toFlat } : {}) })).then(gone, gone);
+  if (lean) startCompassSmoothing();
   requestDraw();
+  return faded;
 }
 
 // Falling into the 2D map, or fading off it.
 function placesMapGoingOff() { return placesMap3d.mode === "falling" || (placesMap3d.mode === "hidden" && placesMapStage().dataset.mode === "leaving"); }
 
-function placesMapRemove() {
+// `fade`: the reader turned it off in front of it, so it is let go of only once it has faded from sight.
+function placesMapRemove({ fade = false } = {}) {
   const s = placesMap3d;
   if (!s.map) return;
   const map = s.map;
-  if (s.mode !== "hidden") placesMapHide();
+  const faded = s.mode !== "hidden" ? placesMapHide() : null;
+  const going = fade && Boolean(faded);
   placesMapPinsGone();
   s.map = null;
   s.aside = "";
@@ -1455,16 +1482,23 @@ function placesMapRemove() {
   s.routeHandoffTarget = null;
   s.routePitchHeld = false;
   s.lastRouteFlatPose = null;
+  s.leanPose = null;
   // The next map is made ready afresh.
   s.ready = "";
   placesMapKeep(false);
   s.move += 1;
-  map.destroy();
+  const destroy = () => {
+    map.destroy();
+    // Unless another one has been made since.
+    if (going && !s.map) placesMapMark("hidden");
+  };
+  if (going) faded.then(destroy);
+  else destroy();
   forgetCrowd();
   // The next map is at rest where it begins: there is no way back to offer from it.
   Object.assign(s, { whole: null, painted: [], away: null, pill: null });
   syncWalkBackButton();
-  placesMapMark("hidden");
+  placesMapMark(going ? "leaving" : "hidden");
 }
 
 // A move in flight: the 2D map is drawn again when it lands.
@@ -1507,17 +1541,23 @@ function placesMapLeave({ stay = false } = {}) {
   if (!s.map || !s.map.has("forest") || s.still) { placesMapStillUp(); return; }
   // Up out of whatever the 2D map is showing. With reduced motion there is no such rise: the still picture comes over it at
   // once, so the 2D map is never seen moved out to all the towns.
-  if (s.mode === "hidden" && !(s.opened && placesMapRises())) {
+  if (s.mode === "hidden" && !(s.opened && (placesMapRises() || (placesMapFromLean().fromFlat && s.map.over)))) {
     if (s.came && prefersReducedMotion()) placesMapStillUp();
     return;
   }
   s.size = "";
   placesMapMeasure();
   placesMapOwn();
-  const moved = s.map.leave({ ...placesMapAgain(), stay });
+  const moved = s.map.leave({ ...placesMapAgain(), stay, ...placesMapFromLean() });
   placesMapShow("forest", { measured: true });
   s.leaving = true;
   placesMapMove(moved);
+}
+
+// The 2D map was last seen turned or leaning back (placesMapDrew): the 3D camera begins just as it did, in one move.
+function placesMapFromLean() {
+  const { mode, leanPose } = placesMap3d;
+  return mode === "hidden" && leanPose && !prefersReducedMotion() ? { fromFlat: leanPose } : {};
 }
 
 // Back from what was opened on the forest itself is to the forest as it was seen then. From a town that the reader went on to
@@ -1553,13 +1593,17 @@ function placesMapSnap() {
   if (!s.map) return false;
   // Back to a town from a view of its map: it comes up out of the picture that is there now, before the camera leaves it.
   const routeReturn = screen.startsWith("town:") && s.routeHandoffTown === placesMapSlug(screen);
-  if (!placesMapRaised(s.mode) && screen.startsWith("town:") && screen !== s.screen && s.map.has(screen) && !prefersReducedMotion() && (placesMapFlat() || routeReturn)) {
+  const leanReturn = Boolean(s.leanPose);
+  if (!placesMapRaised(s.mode) && screen.startsWith("town:") && screen !== s.screen && s.map.has(screen) && !prefersReducedMotion() && (placesMapFlat() || routeReturn || leanReturn)) {
     placesMapSync({ rising: true });
-    if (routeReturn && s.mode === screen) return true;
+    if ((routeReturn || leanReturn) && s.mode === screen) return true;
   }
   // And so does the forest, back from a place that was opened straight from it.
   if (!placesMapRaised(s.mode) && screen === "forest" && s.map.has(screen)) placesMapLeave();
   if (s.mode === "falling") return true;
+  // Leaving for a screen with the 2D map: it is put there at once, out of sight, and the 3D camera makes the move to it
+  // as it goes (placesMapHide), so that nothing is seen moving twice.
+  if (screen === "none" && placesMapCovering()) return true;
   // A place that is looked at: the 3D map makes the move.
   if (screen.startsWith("place:") && !placesMapNavigationOn()) return true;
   if (s.mode === "forest") {
@@ -1575,6 +1619,8 @@ function placesMapDrew() {
     placesMapLandingMarkers();
     s.under = placesMapCamera();
     s.map.mapDrawn();
+    // Where a move back into 3D begins from a map that is turned or leans back (placesMapFromLean).
+    if (s.mode === "hidden") s.leanPose = placesMapFlat() ? null : placesMapHandoffViewport({ tilted: tiltActive() });
     if (s.mode === "hidden" && s.routeHandoffTown && state.selected && typeof history === "object" && history.state?.ffTapDirections) {
       s.lastRouteFlatPose = placesMapHandoffViewport({ tilted: tiltActive() });
       const target = selectedCompassTarget();
@@ -1940,6 +1986,8 @@ function placesMapHost() {
     },
     viewport: () => placesMapHandoffViewport(),
     dark: () => Boolean(window.ForestFindsTheme) && window.ForestFindsTheme.resolved() === "dark",
+    // The flat map's gold town boundary and its casing (js/renderer.js), by day and by night.
+    border: () => ["light", "dark"].map((theme) => { const palette = mapPaletteFor(theme); return [palette.townBorder, palette.townBorderCasing]; }),
     blue: () => youBlueRgb(),
     calm: prefersReducedMotion,
     you: () => (hasRealLocation() ? { lon: state.userLocation.longitude, lat: state.userLocation.latitude } : null),
@@ -2690,7 +2738,7 @@ function placesMapStill(screen) {
   // A town that is made rises by itself, if it can come up out of what is there now.
   // A picture of something else gives way to this town's, which hands over to the live one.
   if (placesMapStanding() && s.still.slug === is) placesMapStillFollow();
-  else if (placesMapStanding() || !(s.map && s.map.has(`town:${is}`) && (prefersReducedMotion() || placesMapFlat()))) placesMapStillUp({ town: is });
+  else if (placesMapStanding() || !(s.map && s.map.has(`town:${is}`) && (prefersReducedMotion() || placesMapFlat() || s.leanPose))) placesMapStillUp({ town: is });
 }
 
 // The share of the clear part of the map that the forest takes across and down, and how far to the right of its middle that is,
@@ -2726,7 +2774,7 @@ function placesMapStillBox(of) {
     // Where it is wide, or a phone's clear part is short, the live forest rests higher: London has its room under the end of the
     // Central line, `end` on the picture (`forestView`, places-map/src/map.js).
     const wide = area.w >= 560 || !phone;
-    const under = !end ? 0 : wide ? 16 + Math.min(125, Math.max(83, area.h * 0.13)) : !mouse && area.w >= 330 && area.h >= 420 && area.h < 640 ? 20 : 0;
+    const under = !end ? 0 : wide ? 16 + Math.min(56, Math.max(36, area.h * 0.07)) : !mouse && area.w >= 330 && area.h >= 420 && area.h < 640 ? 20 : 0;
     const down = wide || area.h <= 464 ? share[1] : Math.min(0.94, share[1] + under / area.h);
     const foot = under ? end[1] * size[1] : y1;
     const k = Math.min((area.w * share[0]) / (x1 - x0), (area.h * down) / (y1 - y0), (area.h * down - under) / (foot - y0));
@@ -2992,42 +3040,42 @@ function placesMapStillTownAt(event) {
 const PLACES_MAP_STILLS = {
   forest: {
     phone: {
-      size: [780,1040], boxes: [[0.2721,0.1827,0.7635,0.7373],[0.2721,0.1499,0.7635,0.7373]], end: [0.5374,0.7367],
-      towns: {"loughton":[0.5878,0.3654],"epping":[0.6705,0.2226],"buckhurst-hill":[0.5633,0.4555],"theydon-bois":[0.6639,0.3036],"chingford":[0.452,0.4992],"woodford":[0.5537,0.5297],"wanstead":[0.6468,0.6387],"leytonstone":[0.5457,0.673],"walthamstow":[0.423,0.6177],"leyton":[0.4638,0.7009],"waltham-abbey":[0.3966,0.2629],"high-beach":[0.476,0.3283]},
-      light: {"tone":"#dfe8d5","seed":"data:image/webp;base64,UklGRsoAAABXRUJQVlA4IL4AAABwBgCdASokADAAPtFWpEyoJKOiNVK4AQAaCWMAw3A1EOskm+NKJ4FhDxjURoQejwoUFy0b3lAt0p4PM4AA/vTKk3m4zrm1cmQtmBE1n+2TObWsSxOaev6twfMvdk9O0a3moOCBhUt+t9WTVSUm8DLeZ5Cx2SJfEwijZDTH9XsDyI3LFAJOBQM8Sn0iqVFt2fe5Y1S9wTov+d/aV/WtnWSnQ3KSprngwX/e8iXYURAs9CMmumPHW1yM3VGUAAAA"},
-      dark: {"tone":"#2c3741","seed":"data:image/webp;base64,UklGRowAAABXRUJQVlA4IIAAAADwBACdASokADAAPtFepk6oJSMiJytpABoJZQDRCBNGYYaFbxffqlttFqrn8LrbsgAA/u4fhTwYy3uH05iVHe2HpKvMjb0oKWY6Em2NlHL2nrys0/RqHK3rPe0zhzzGl5nfBPL/LoxJG7mf6SIu/MDd6ezWHAuJkhet4BRKFmQAAA=="},
+      size: [780,1040], boxes: [[0.2728,0.1836,0.7628,0.7364],[0.2728,0.1509,0.7628,0.7364]], end: [0.5373,0.7358],
+      towns: {"loughton":[0.5875,0.3657],"epping":[0.67,0.2233],"buckhurst-hill":[0.5632,0.4556],"theydon-bois":[0.6634,0.3042],"chingford":[0.4522,0.4991],"woodford":[0.5536,0.5296],"wanstead":[0.6463,0.6382],"leytonstone":[0.5456,0.6724],"walthamstow":[0.4233,0.6173],"leyton":[0.4639,0.7002],"waltham-abbey":[0.3969,0.2635],"high-beach":[0.4761,0.3287]},
+      light: {"tone":"#dfe8d5","seed":"data:image/webp;base64,UklGRsAAAABXRUJQVlA4ILQAAAAwBgCdASokADAAPtFWo0woJKMiNVK4AQAaCWMAwCg1EOskxi/9Q2lNhUsVzHvdSS5ujWbf8G3uhZJYAP70ypN5uM65tXJkK6YrJIZmgib6jr5BZUBmZFx9+UF9dzGhl+lmMv+H/GEhIDfRvTEZGeo6410HpIiYeEQ0PupUyRYQQbipKxuSWkScTcIvJncFBUkGqlIvXIo3Ms5JU9cnTuq7y8XH2SkXANv20k5tI356QhE0AAA="},
+      dark: {"tone":"#2c3741","seed":"data:image/webp;base64,UklGRooAAABXRUJQVlA4IH4AAAAwBACdASokADAAPtFapk4oJSOiJytpABoJZQDKeBNZdj+8S8ZkqzAhxsAA/u4fhTwYy3sxSjpCXr1/oswza8VTYUQfSH3c8BGTSPOYpUHYNkCOdnFZC20SCGv+aOpUvF1GBkwesETL9/DWJeXOGi47U/KAiQ5a+VCwbjkQAAA="},
     },
     wide: {
       size: [1240,860], boxes: [[0.3286,0.0944,0.6714,0.8149],[0.3286,0.0402,0.6714,0.8149]], end: [0.5112,0.814],
       towns: {"loughton":[0.5479,0.3248],"epping":[0.6048,0.1509],"buckhurst-hill":[0.5306,0.4385],"theydon-bois":[0.6011,0.2487],"chingford":[0.4501,0.4947],"woodford":[0.5236,0.5344],"wanstead":[0.5923,0.6794],"leytonstone":[0.5176,0.7261],"walthamstow":[0.4273,0.6511],"leyton":[0.4564,0.7645],"waltham-abbey":[0.4142,0.1992],"high-beach":[0.469,0.2789]},
-      light: {"tone":"#dee7d4","seed":"data:image/webp;base64,UklGRooAAABXRUJQVlA4IH4AAADQBACdASokABkAPslUokunpSMhtVgIAPAZCWMAvzgWbSnScwjRKbPFW/J4JuSXgAD+7785EkTdAziNW7rQsPEtwtC0FkELxd2hggwQkvgW4biErwb3UypK9FYb0AzdnOKDSk1EsYBpwQd4LvOcfPumzt0JLm+V7+7XCALqAAA="},
-      dark: {"tone":"#2a363f","seed":"data:image/webp;base64,UklGRmYAAABXRUJQVlA4IFoAAAAwBACdASokABkAPsVSn0unpSKhtVv4APAYiWUAwggpN2vfpITsKeXuWCAA/u4f5FvOnamlARlfVX4dZ3/YEBOPRg/ITg0kdQA0oX+4ba0f4+/S7xi5nr9+kAA="},
+      light: {"tone":"#dee7d4","seed":"data:image/webp;base64,UklGRogAAABXRUJQVlA4IHwAAADQBACdASokABkAPs1Wo0unpKMhtVQIAPAZiWMAw6w5X73oTpE9bCj0hmJ77x2jcAD+9NE2FV5OsIzvHX4cV2plV5pBIBrucRUmXtVcZYJX/b81JnlOjjSmU51Eiw1RoPNsmXHJcI8Ao76OcSKF16WpmnOfZWDlkOIeTaAA"},
+      dark: {"tone":"#2a363f","seed":"data:image/webp;base64,UklGRmQAAABXRUJQVlA4IFgAAAAwBQCdASokABkAPsVSn0unpSKhtVv4APAYiWUAy+AhYYJYG22g/cVndxVPBMAAQpsFhAD+7o9w5aU635FBQ4TczrARJPU1cFz2fKuPN1sU0kOyIbKhQAAA"},
     },
     tall: {
       size: [768,897], boxes: [[0.2437,0.1305,0.7563,0.7501],[0.2437,0.0854,0.7563,0.7501]], end: [0.5178,0.7494],
       towns: {"loughton":[0.5725,0.3371],"epping":[0.6596,0.1788],"buckhurst-hill":[0.5465,0.4371],"theydon-bois":[0.6523,0.2686],"chingford":[0.4299,0.4856],"woodford":[0.536,0.5195],"wanstead":[0.6328,0.6405],"leytonstone":[0.5269,0.6787],"walthamstow":[0.3989,0.6172],"leyton":[0.4411,0.7097],"waltham-abbey":[0.3734,0.2235],"high-beach":[0.4559,0.2959]},
-      light: {"tone":"#dfe7d3","seed":"data:image/webp;base64,UklGRr4AAABXRUJQVlA4ILIAAABQBgCdASokACoAPtFYpkuoJSghrjgLMQAaCWMAygGMOzEhTBi6JjsCQAduNzXPG1RGQ53WrFyvXNMeAAD+82sAT8bqLfNq8WOnTPND/inmGUmw2HtH36KpoNN2JK2Ky42lr+ZQsJ/yc1BdRpxHuW1DL37HgTIzFKU1xCYFzhY8pbBGa7/GmOeuRp6GcvEGi9ub+knKWv20v3vIBJr74F065qi5c1bkf6Z2BacPo2jsAAAA"},
-      dark: {"tone":"#2f3b46","seed":"data:image/webp;base64,UklGRogAAABXRUJQVlA4IHwAAADwBACdASokACoAPtFeqVAoJKOmqrVYAQAaCWUAz9wJRpRck7Mk9zbo06naQTkBRcAA/u1naF8i+9mJw3n+5w/lm8yAnSZDjdBKU/Igt7PpbrS1iYb7Go+LqwGtGF7XRqTJnNHdxC79CIkZzrvPoOZ2Jh2rPhkGhh+SgAAA"},
+      light: {"tone":"#dfe7d3","seed":"data:image/webp;base64,UklGRrwAAABXRUJQVlA4ILAAAAAQBgCdASokACoAPtFapUwoJSeiLjgLMQAaCWMAxcgupBO2UyyoUNaK2wdtNI2JFJm/lAOXsTHhJAAA/vNrGhn0HhT0HbVTN9R+x8QNdC81ImqYMLHdfUX4UJIyI1vBz02dIhb35aAj4j4y9evyM2PArD+Dnn1rikVoqQcb1ne4XbVjBKgCTQrua0hzv3E8Ta81u9KhSqOSVqkiz1JjrTgoK6f4yAHyFvVhCnzBgsAAAA=="},
+      dark: {"tone":"#2f3b46","seed":"data:image/webp;base64,UklGRn4AAABXRUJQVlA4IHIAAADQBACdASokACoAPtFeqVAoJKOmqrVYAQAaCWUAz9wJRpYz4mwVtpUkqJabhsBvQAD+7WdoXyMpKgpNYbz/c55goBp6DAs5c5Uh8QZViDpT6Jk7JGGiNQiINOwQqy9zqA7GHHzkz4dlQhRm7seNkUFAAAA="},
     },
   },
   land: {
     phone: {
-      size: [780,1040], boxes: [[0.2594,0.191,0.7762,0.729],[0.2594,0.191,0.7762,0.729]],
-      towns: {"loughton":[0.581,0.4076],"epping":[0.7139,0.2773],"buckhurst-hill":[0.5243,0.4895],"theydon-bois":[0.67,0.3602],"chingford":[0.421,0.5099],"woodford":[0.4878,0.5558],"wanstead":[0.5165,0.6668],"leytonstone":[0.4291,0.6782],"walthamstow":[0.3571,0.6102],"leyton":[0.3594,0.6873],"waltham-abbey":[0.4681,0.2671],"high-beach":[0.5063,0.3497]},
-      light: {"tone":"#dfe8d6","seed":"data:image/webp;base64,UklGRqIAAABXRUJQVlA4IJYAAAAQBgCdASokADAAPtFWo0woJKMiNVK4AQAaCWMAyyw1ESgJxyAz97MMndk9XlfX5DOW/TezTpwR4IAA/vTI28Eb/aoQiK+GxCajN0VmWrs4lRKZcBEo2sz7JfbtiW1u6cMt9BDZYN06IhU1wm3+X4Opc7RYA2JbLtaNUnkcw/5Oh5cBaH3Go14CD4KAZoTo0nKtVzqgAAA="},
-      dark: {"tone":"#29333c","seed":"data:image/webp;base64,UklGRoQAAABXRUJQVlA4IHgAAABwBACdASokADAAPtFSpky1sSOiLjv5mrAaCWcAzjgc6iNcqGzXVjFt9bXwgAD+7leKbMt0ZFS5yuRSftD6evjdg/HBQoat3RMslzfbOiyg4jG0fPBTvUQexvSyT/xQde+PAxcjV4FnkiXNW5GgcXd+ESeYckIAAAA="},
+      size: [780,1040], boxes: [[0.26,0.1917,0.7755,0.7283],[0.26,0.1917,0.7755,0.7283]],
+      towns: {"loughton":[0.5808,0.4077],"epping":[0.7134,0.2777],"buckhurst-hill":[0.5242,0.4894],"theydon-bois":[0.6696,0.3605],"chingford":[0.4212,0.5098],"woodford":[0.4878,0.5555],"wanstead":[0.5165,0.6663],"leytonstone":[0.4293,0.6776],"walthamstow":[0.3575,0.6099],"leyton":[0.3597,0.6867],"waltham-abbey":[0.4682,0.2676],"high-beach":[0.5063,0.35]},
+      light: {"tone":"#dfe8d6","seed":"data:image/webp;base64,UklGRpwAAABXRUJQVlA4IJAAAADQBQCdASokADAAPtFYo0uoJSMhtVK4AQAaCWMAyng1EBne9ZaJHdEJ0NgSaU514AOUpdpDaf0IAP7zbLOaPX5pCVSAwn5xnEvPsy5BvQu90WOh9WdJEsHkXrCQBj07FSNaFBAXvL+TMS0JIlBgZtGiVRra6Mx/m8EYBpmV1zXgE4BzBBxm2CsAvBdnpiUwAAA="},
+      dark: {"tone":"#29333c","seed":"data:image/webp;base64,UklGRngAAABXRUJQVlA4IGwAAACQBACdASokADAAPtFUn0yoMaKiMdZqAjAaCWcAADO3d/4JkUZADK+H9MBz6UAA/u5XimzLdGWFFJuemMXxTySpkloPV6xnRYnAspVOksqUaKTcdYewz20BIERPo9+tPz/d8wrqBt/BMZQcAAA="},
     },
     wide: {
       size: [1240,860], boxes: [[0.2712,0.0421,0.7288,0.9579],[0.2712,0.0421,0.7288,0.9579]],
       towns: {"loughton":[0.5559,0.4108],"epping":[0.6736,0.1889],"buckhurst-hill":[0.5057,0.5502],"theydon-bois":[0.6348,0.3301],"chingford":[0.4142,0.585],"woodford":[0.4734,0.6631],"wanstead":[0.4989,0.8521],"leytonstone":[0.4214,0.8714],"walthamstow":[0.3577,0.7557],"leyton":[0.3597,0.887],"waltham-abbey":[0.4559,0.1716],"high-beach":[0.4898,0.3122]},
-      light: {"tone":"#dee7d2","seed":"data:image/webp;base64,UklGRo4AAABXRUJQVlA4IIIAAADwBACdASokABkAPtFUpEwoJKOiNVQIAQAaCWMAy2g5X2q+isZF6ppQIYxqMU5SwlAA/vTXojnTNIMrC+qPfRtJazbnDz5IOkZ7QD/UDubXmMwc5xsct51tME7fzlDO3auu81c3taBwnEIP+khdGLnbzhwlNi8RHlkCRDcPYd30gAAA"},
-      dark: {"tone":"#2f3b46","seed":"data:image/webp;base64,UklGRmYAAABXRUJQVlA4IFoAAAAQBACdASokABkAPtFco0yoJaMiKqwBABoJZQDCgBtHGpQQCJDwrTsBAAD+7SG8ATBWaq6cKGkwxdGDqb0fHgeXLepGfTVOn7v4Hy5AMpHVrE0OKM9iBjNAAAA="},
+      light: {"tone":"#dee7d2","seed":"data:image/webp;base64,UklGRo4AAABXRUJQVlA4IIIAAABQBQCdASokABkAPtFUpEwoJKOiNVQIAQAaCWMAzncsAt4WSDdejY6PIC38VL6bY5o5vAAA/vTXoeXTNIGAIWMQaIlEhXOHnyQdbPfAX9P6SjWTJfG/2FejobSCRIpGgU8hZq5vcx0qUFImoinqvY9Luilp61gt/50ffIY3O5SvgAAA"},
+      dark: {"tone":"#2f3b46","seed":"data:image/webp;base64,UklGRmgAAABXRUJQVlA4IFwAAADwAwCdASokABkAPtFco0woJSMiKqwBABoJZQDKtBvk5h9KY8TvXbkgAP7tIbwBMFZsTe04TeIk8QNxonzCRB5mjJUUxtQVWYI4vHZG1h9Wli2su7sfydDQ+AgAAA=="},
     },
     tall: {
       size: [768,897], boxes: [[0.1891,0.1305,0.8109,0.8695],[0.1891,0.1305,0.8109,0.8695]],
       towns: {"loughton":[0.576,0.428],"epping":[0.7359,0.249],"buckhurst-hill":[0.5078,0.5405],"theydon-bois":[0.6831,0.3629],"chingford":[0.3835,0.5686],"woodford":[0.4638,0.6316],"wanstead":[0.4985,0.7841],"leytonstone":[0.3933,0.7997],"walthamstow":[0.3067,0.7064],"leyton":[0.3094,0.8123],"waltham-abbey":[0.4401,0.235],"high-beach":[0.4862,0.3485]},
-      light: {"tone":"#dfe7d1","seed":"data:image/webp;base64,UklGRrAAAABXRUJQVlA4IKQAAAAwBgCdASokACoAPs1YokunpaMhtVVYAPAZiWMAzJQ9iAdPRx4Jr4eJbx4LEY1UX4UwnL5bZC/XS8AAAP7zanoaHTGZyfb5NV5hioclrQ4x0FS+uB66QE3pEZj2+3oOQI/hJLNZXmFHV5gJu9Ayb4kwzgSwD4/pdskBcU6vfPjhfJa9YUiJgXA42VaS8WZm+jNuixxlelyHYcDRn04fTuEgYgAAAA=="},
-      dark: {"tone":"#323e4a","seed":"data:image/webp;base64,UklGRnwAAABXRUJQVlA4IHAAAACwBACdASokACoAPtFeo04oJSKiKrVcAQAaCWUAzfwiPRi1+kdtDkpq4nzIGDwAAP7t5XlvMG6gqY8HOReDfDziQB0deiR2Mk94fqwvIHjRBWaLGA0RnLu0s90FoQiEZmzPP0XR9bcOvwfyEGNUAAAA"},
+      light: {"tone":"#dfe7d1","seed":"data:image/webp;base64,UklGRrgAAABXRUJQVlA4IKwAAABwBgCdASokACoAPslYokunpaMhtVVYAPAZCWMAyFw9iAdPRx4J2C1aBhflqw9z0nUkZDKAznBlFlHVQAAA/vNqesSe4WBFyLwMQJvTtFtfsLulFv/aHUaJcKCWno3YIkPuo7uuosOvdFkyrb9oRL4B6INThnx8kErOwJjiCrsC59jW/XhzRGcrxYmAwQU2TGI2V6DZOoCiJe3ir0tnrTfXGVCg3hWZNN4ZIwAA"},
+      dark: {"tone":"#323e4a","seed":"data:image/webp;base64,UklGRn4AAABXRUJQVlA4IHIAAACQBACdASokACoAPtFapk2oJKOiKrqqqQAaCWUAADLC9f0n/IGbFQMDYwDFpoAA/u0gYA1OYXqP8mJvPWmD4Jxu7/oshM9xt3XEf0AICjrFW85wWYNvf5qUvFrJU06QChaAeUJyM6f1jkPuOBDedqa7gAA="},
     },
   },
   // The towns' are in js/places-town-still.js, which has one of them up before the rest of the app is there.

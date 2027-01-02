@@ -162,42 +162,52 @@ test.describe("Saved for offline: following the save", () => {
 });
 
 test.describe("Saved for offline: first-time toast", () => {
-  test("the first completed save says so once, politely and without blocking", async ({ page }) => {
+  // The clock is held still so the tick's short life is stepped through, whatever the speed of the runner.
+  async function completeSave(page) {
+    await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
+    await saveStatus(page, { cached: 100, total: 100, complete: true });
+    await page.clock.runFor(500);
+  }
+
+  test("the first completed save shows a small tick, politely and with nothing to press", async ({ page }) => {
     await openSettings(page);
     await saveStatus(page, { cached: 50, total: 100, complete: false });
     await expect(page.locator("#offlineSavedBanner")).toHaveCount(0);
-    await saveStatus(page, { cached: 100, total: 100, complete: true });
-    const toast = page.locator("#offlineSavedBanner");
-    await expect(toast).toBeVisible();
-    await expect(toast).toContainText("Saved for offline");
-    await expect(toast).toContainText("The map now works without signal.");
-    await expect(toast).toHaveAttribute("aria-live", "polite");
-    // Non-blocking: the screen underneath still answers taps.
+    await completeSave(page);
+    const tick = page.getByRole("status").filter({ hasText: "Saved for offline" }).and(page.locator("#offlineSavedBanner"));
+    await expect(tick).toBeVisible();
+    await expect(tick).toHaveText("Saved for offline");
+    await expect(tick).toHaveAttribute("aria-live", "polite");
+    await expect(tick.getByRole("button")).toHaveCount(0);
+    // The words are for screen readers: what is on screen is an icon-sized disc, which a tap goes straight through.
+    const box = await tick.boundingBox();
+    expect(Math.max(box.width, box.height)).toBeLessThanOrEqual(44);
+    expect(await tick.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    })).toBe(false);
     await expect(page.locator("#settingsWalkMins")).toBeEnabled();
-    await expect(toast.getByRole("button", { name: "Got it" })).toHaveCount(0);
-    await toast.getByRole("button", { name: "Close" }).click();
-    await expect(toast).toHaveCount(0);
   });
 
-  test("the notice fades out on its own without any tap", async ({ page }) => {
+  test("the tick goes by itself after about two and a half seconds", async ({ page }) => {
     await openSettings(page);
-    await saveStatus(page, { cached: 100, total: 100, complete: true });
-    const toast = page.locator("#offlineSavedBanner");
-    await expect(toast).toBeVisible();
-    await page.clock.runFor(7000);
-    await expect(toast).toBeVisible();
-    await page.clock.runFor(2000);
-    await expect(toast).toHaveCount(0);
+    await completeSave(page);
+    const tick = page.locator("#offlineSavedBanner");
+    await page.clock.runFor(1500);
+    await expect(tick).toBeVisible();
+    await page.clock.runFor(1500);
+    await expect(tick).toHaveCount(0);
   });
 
   test("it is not shown again when the save completes again, or on a later visit", async ({ page }) => {
     await openSettings(page);
-    await saveStatus(page, { cached: 100, total: 100, complete: true });
+    await completeSave(page);
     await expect(page.locator("#offlineSavedBanner")).toBeVisible();
-    await page.locator("#offlineSavedBanner").getByRole("button", { name: "Close" }).click();
+    await page.clock.runFor(3000);
     await expect(page.locator("#offlineSavedBanner")).toHaveCount(0);
     await saveStatus(page, { cached: 100, total: 100, complete: true });
     await expect(page.locator("#offlineSavedBanner")).toHaveCount(0);
+    await page.clock.resume();
     await page.reload();
     await expect(page.locator("#settingsToggle")).toBeVisible();
     await saveStatus(page, { cached: 100, total: 100, complete: true });
@@ -206,11 +216,11 @@ test.describe("Saved for offline: first-time toast", () => {
 
   test("snapshot: saved for offline toast", async ({ page }) => {
     await openSettings(page);
-    await saveStatus(page, { cached: 100, total: 100, complete: true });
-    await expect(page.locator("#offlineSavedBanner")).toBeVisible();
-    await expect(page.locator("#offlineSavedBanner")).toContainText("The map now works without signal.");
-    // Freeze the fake clock so the 8 s auto-close cannot fire mid-capture on a slow runner.
+    // Freeze the fake clock, once the tick is up, so its 2.5 s cannot run out mid-capture on a slow runner.
     await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
+    await saveStatus(page, { cached: 100, total: 100, complete: true });
+    await page.clock.runFor(500);
+    await expect(page.locator("#offlineSavedBanner")).toBeVisible();
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("saved-for-offline-toast.png", {

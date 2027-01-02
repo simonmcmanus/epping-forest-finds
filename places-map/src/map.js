@@ -30,6 +30,7 @@ import { railway } from './rails.js';
 import { HOLD, LEAD as WARNING, barriers, barriersDown, cuttings, decksOn, goUnder } from './bridges.js';
 import { banksOn } from './cutting.js';
 import { seams } from './seams.js';
+import { gold } from './gold.js';
 import { GONE } from './pace.js';
 import { trains } from './trains.js';
 import { busAt, shownAs } from './buses.js';
@@ -663,7 +664,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     }
     const between = seams(W, size);
     scene.add(between.mesh);
-    kit = { lamp, beyond, between, blocks, rails, fleet, buses, you, label };
+    /* the app's gold boundary round the towns: the homepage gives no colours for it */
+    const colours = host.border?.();
+    const bounds = colours ? gold(W, size, colours, night) : null;
+    if (bounds) scene.add(bounds.mesh);
+    kit = { lamp, beyond, between, bounds, blocks, rails, fleet, buses, you, label };
     nextOn ||= nextMarkers({
       stage: host.stage,
       towns: W.towns,
@@ -942,6 +947,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     await Promise.all(W.towns.map(raise));
     if (land.wanted) await sharpen();
     if (!up && (!shown || growth)) {
+      /* the names get their places for the view that is there now: the homepage's page has settled since it last said where that is */
+      await host.settled?.();
       frame();
       await kit.label.prepare(turn);
     }
@@ -2100,7 +2107,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function forestView(pitch = S.tilt + (phone() ? 0.08 : 0)) {
     const { w, h } = area();
     const wide = w >= 560 || !phone();
-    const under = wide ? 16 + clamp(h * 0.13, 83, 125) : always() && w >= 330 && h >= 420 && h < 640 ? 20 : 0;
+    const under = wide ? 16 + clamp(h * 0.07, 36, 56) : always() && w >= 330 && h >= 420 && h < 640 ? 20 : 0;
     const end = under && toLondon(W)?.[0];
     const [across, down, aside] = share();
     /* on a tall phone that room is added to the forest's share of the height, not taken out of it, or London would make the forest smaller */
@@ -3667,7 +3674,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     }
     if (!kit) return;
     /* a seam is there as much as the land on both its sides is */
-    kit.between.lie(W.towns.map(heightOf), W.towns.map((t) => (groups[t.i].visible && t.mesh?.visible ? shows(anim[t.i]) : 0)), lip.value.y);
+    const [heights, shownOf] = [W.towns.map(heightOf), W.towns.map((t) => (groups[t.i].visible && t.mesh?.visible ? shows(anim[t.i]) : 0))];
+    kit.between.lie(heights, shownOf, lip.value.y);
+    kit.bounds?.lie(heights, shownOf);
     kit.rails.show(!clear && (there > 0.01 || dive.out !== null));
     kit.beyond.show(!clear);
   }
@@ -4922,9 +4931,31 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       return all && x > PAD[0] && x < PAD[2] && z > PAD[1] && z < PAD[3];
     },
     /* back to the whole forest: from a town, or up out of the app's map whatever that is showing. `again`: to the forest as
-       it was seen when what is showing was opened from it */
-    leave({ again = false, stay = false } = {}) {
+       it was seen when what is showing was opened from it. `fromFlat`: the app's map is turned or leans back: no sheet of it can
+       lie on the land, so the forest is there at once, seen just as that map was, and the camera goes back from there */
+    leave({ again = false, stay = false, fromFlat = null } = {}) {
       if (!all || (!shown && (calm() || !api.over))) return Promise.resolve(false);
+      if (fromFlat && !shown && !calm()) {
+        const flat = dive.above(fromFlat);
+        reset();
+        grip.clear();
+        dive.stop();
+        glass(false);
+        standHere();
+        checkHerds();
+        land.wanted = true;
+        stage(null, true);
+        if (!again) resume = null;
+        homeward();
+        Object.assign(off, middle());
+        Object.assign(view, over0({ x: flat.x, z: flat.z, far: flat.dist }, flat.yaw, fromFlat.pitch || flat.pitch, 0), { free: 0 });
+        handoffLens = flat.optical;
+        shown = fade = 1;
+        eye = '';
+        fly(BACK);
+        if (flight) Object.assign(flight, { low: true, high: [0, 0], firstFrame: true, kept: resumed });
+        return landing();
+      }
       /* drawn back from a town raised among the app's own places: it goes down under the camera, which stays */
       if (stay && up && !visit && shown && !dive.on) {
         const high = high0();

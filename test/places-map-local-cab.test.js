@@ -22,7 +22,7 @@ test('the cab stays on the closed three-road loop and repeatedly pulls over to c
     last=p;
   }
   assert.equal(stops.size,3);
-  assert.ok(clean>60 && driving>300);
+  assert.ok(clean*.15>=3*11 && driving>300, 'each stop is long enough for a really good clean');
   assert.deepEqual(cabPose(0),cabPose(CAB_CYCLE));
   assert.equal(cabPose(CAB_START).cleaning,false);
   assert.equal(cabPose(CAB_START+5).cleaning,true);
@@ -36,7 +36,12 @@ test('the miniature cleaner only appears parked, and the cab hides for distant o
   assert.equal(cab.person.visible,false);
   cab.pose(cabPose(CAB_START+5));
   assert.equal(cab.person.visible,true);
-  cab.pose(cabPose(CAB_START+13));
+  cab.pose(cabPose(CAB_START+15));
+  assert.equal(cab.person.visible,true,'still cleaning');
+  assert.ok(cab.person.getObjectByName('bucket'),'the cleaner has a bucket');
+  const {METRE}=await engine('plan.js');
+  assert.ok(cab.group.scale.x>=1.5*METRE,'big enough to be seen');
+  cab.pose(cabPose(CAB_START+20));
   assert.equal(cab.person.visible,false);
   assert.ok(cab.group.children.length<12, "material-batched cab body");
   const outside=cab.group.children.filter(o=>o.isMesh).map(o=>{o.geometry.computeBoundingBox();return o.geometry.boundingBox;});

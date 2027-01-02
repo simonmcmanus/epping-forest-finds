@@ -107,7 +107,6 @@ test("the 3D view offer comes back when a card changes as the place is closed", 
 async function placeWithNoLocation(page) {
   await phone(page, { path: `/find/${PUB}/` });
   await page.waitForFunction(() => state.selected?.item);
-  await page.locator("#consentBannerDecline").click();
   await page.evaluate(() => { state.userLocation = null; showLandmarkDetails(state.selected.item, NaN); });
   return {
     ask: page.locator(".inspector [data-action='walk-from-my-location']"),
@@ -129,7 +128,6 @@ for (const [what, code, says] of [["refused", 1, "Location is off"], ["not found
 
 test("a place picked before location is answered offers directions, and one tap draws them", async ({ page }) => {
   await phone(page);
-  await page.locator("#consentBannerDecline").click();
   await openPlace(page);
   const ask = page.locator(".inspector [data-action='walk-from-my-location']");
   await expect(ask).toBeVisible();

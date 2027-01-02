@@ -312,7 +312,7 @@ test.describe("generated find/nearby pages", () => {
       await context.close();
     });
 
-    test("a category page's category heading, its type line, and the consent banner's lead phrase are server-rendered and match what JS shows once it boots -- no generic placeholder title, no separate generic lead sentence or \"Showing things near High Beach\" paragraph", async ({ page, request }) => {
+    test("a category page's category heading and its type line are server-rendered and match what JS shows once it boots -- no generic placeholder title, no separate generic lead sentence or \"Showing things near High Beach\" paragraph", async ({ page, request }) => {
       const staticHtml = await (await request.get("/nearby/pubs/")).text();
       expect(staticHtml).not.toContain(">Epping Forest Finds</h2>");
       // The generic lead sentence survives only in the SEO <meta name="description">, not as a
@@ -325,9 +325,7 @@ test.describe("generated find/nearby pages", () => {
       const staticTypeMatch = staticHtml.match(/<p id="inspectorType" class="type">([^<]*)<\/p>/);
       expect(staticTypeMatch).not.toBeNull();
       expect(staticTypeMatch[1]).toBe("Nearest Pubs and bars around High Beach");
-      expect(staticHtml).toContain(
-        "Enable location to get walking directions and see what's near pubs and bars. <a href=\"/terms.html\""
-      );
+      expect(staticHtml).not.toContain("Enable location to get walking directions");
 
       await gotoAndWaitForMap(page, "/nearby/pubs/");
       await expect.poll(() => page.evaluate(() => state.dataLoaded === true)).toBe(true);
@@ -351,20 +349,14 @@ test.describe("generated find/nearby pages", () => {
       expect(html).toContain('href="/nearby/food/"');
     });
 
-    test("a business page's consent banner names that place in its lead phrase, server-rendered and still on screen once JS boots -- not the generic app-wide copy", async ({ page, request }) => {
+    test("a business page asks for nothing on arrival: no location card, server-rendered or live", async ({ page, request }) => {
       const staticHtml = await (await request.get(`/find/${EXAMPLE_PUB.slug}/`)).text();
-      expect(staticHtml).toContain(
-        `<p id="consentBannerText">Enable location to get walking directions and see how far you are from ${escapeHtml(EXAMPLE_PUB.name)}. <a href="/terms.html"`
-      );
-      expect(staticHtml).not.toContain("Shows nearby finds and their distance from you");
+      expect(staticHtml).not.toContain("Enable location to get walking directions");
 
-      // Unlike /find/events/, a business page is a landing-page arrival (isLandingPageArrival,
-      // js/app.js), so the combined consent card shows live with this same server-rendered copy.
       await skipOnboarding(page);
       await gotoAndWaitForMap(page, `/find/${EXAMPLE_PUB.slug}/`);
-      await expect(page.locator("#consentBanner .consent-banner-copy")).toContainText(
-        `Enable location to get walking directions and see how far you are from ${EXAMPLE_PUB.name}`
-      );
+      await expect(page.locator("#consentBanner")).toBeHidden();
+      await expect(page.locator("#locationInviteBanner")).toBeHidden();
     });
 
     test("a business page's optional fields render server-side when the source data has them: opening hours and a tel: phone link", async ({ request }) => {

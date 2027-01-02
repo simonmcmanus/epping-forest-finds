@@ -9,7 +9,7 @@ module.exports = `window.PlacesMap3d = { create: async (host) => {
   let made;
   const making = new Promise((done) => { made = done; });
   let ready = !window.__fake3dHold;
-  const fake = window.__fake3d = { calls: [], trains: [], buses: [], host, monuments: [], hit: null, tapped: null, finish() { ready = true; made(true); } };
+  const fake = window.__fake3d = { calls: [], hides: [], trains: [], buses: [], host, monuments: [], hit: null, tapped: null, finish() { ready = true; made(true); } };
   let town = null;
   // With fake.coming the picture is on its way in and does not cover yet. With window.__fake3dOnly only screens that begin so are made.
   const show = (on) => { canvas.style.pointerEvents = on ? "auto" : "none"; canvas.style.opacity = on ? "1" : "0"; map.covering = on && !fake.coming; };
@@ -25,8 +25,9 @@ module.exports = `window.PlacesMap3d = { create: async (host) => {
     async drop({ link }) { fake.calls.push("drop:" + (link || "")); town = null; show(false); return true; },
     async visit({ links, cow }) { fake.calls.push("visit:" + (cow || links[0])); show(true); return true; },
     async leave() { fake.calls.push("leave"); town = null; show(true); return true; },
-    async hide() { fake.calls.push("hide"); town = null; show(false); return true; },
+    async hide(options) { fake.calls.push("hide"); fake.hides.push(options); town = null; show(false); return true; },
     home() { fake.calls.push("home"); return true; },
+    choose() {},
     place: () => [180, 160], cow: () => null, nearer: () => false, hop() {},
     flat: (places) => Float64Array.from(places.flat()), spread: (at, out) => out.fill(160), ahead: null,
     lens: { key: "here", scale: 8, lean: 0.7, nearer: 10, at: [0, 0], moving: false, spread: (at, out) => out.fill(160) },

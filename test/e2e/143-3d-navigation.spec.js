@@ -296,8 +296,8 @@ test("the Saved for offline notice leaves accessible map controls tappable", asy
     });
   });
   expect(overlaps).toEqual([]);
-  await banner.locator("button").click();
-  await expect(banner).toBeHidden();
+  // It goes by itself.
+  await expect(banner).toHaveCount(0);
 });
 
 test.describe("Location tap directions", () => {
@@ -375,6 +375,31 @@ test.describe("Location tap directions", () => {
     await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
     await expect.poll(() => page.evaluate(() => [...state.overviewFilters])).toEqual(["pubs"]);
     await expect(page.locator("#inspectorTitle")).toContainText("Pubs & bars");
+  });
+  test("with the phone raised, a 3D town gives way to the flat map already leaning back, not to one seen from overhead", async ({ page }) => {
+    await open(page, "/places/loughton/pubs/", { view: "auto", on: null });
+    await page.waitForFunction(() => canGuideToPlaces());
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.evaluate(() => {
+      const raise = () => window.dispatchEvent(Object.assign(new Event("deviceorientation"), { alpha: null, beta: 55, gamma: 0 }));
+      raise();
+      window.__raised = setInterval(raise, 200);
+      window.__tilts = [];
+      const sample = () => {
+        if (stage.dataset.mode !== "town") window.__tilts.push(tiltRotateXDeg());
+        window.__tiltFrame = requestAnimationFrame(sample);
+      };
+      const stage = document.getElementById("placesMapStage");
+      sample();
+    });
+    await page.locator('#inspectorBody [data-overview-type="landmark"]').filter({ hasText: PUB.name }).first().click();
+    await isFlat(page);
+    await expect.poll(() => page.evaluate(() => state.renderedTiltRotateXDeg)).toBeGreaterThan(45);
+    await waitForFrames(page, 10);
+    const tilts = await page.evaluate(() => { cancelAnimationFrame(window.__tiltFrame); clearInterval(window.__raised); return window.__tilts; });
+    expect(tilts.length).toBeGreaterThan(0);
+    expect(Math.min(...tilts), "the camera makes one move: never down to overhead and then back up").toBeGreaterThan(45);
   });
   test("a deliberate Settings change applies to the same active route when returning, without another history step", async ({ page }, testInfo) => {
     await open(page, "/nearby?show=pubs", { view: "auto", on: null });
@@ -1412,6 +1437,158 @@ test.describe("Raised-phone camera continuity", () => {
         const low = Math.min(points[0][1], points.at(-1)[1]), high = Math.max(points[0][1], points.at(-1)[1]);
         expect(Math.max(0, ...points.map(p => Math.max(low - p[1], p[1] - high))), name + ": no large overshoot beyond the endpoint ground").toBeLessThan(60);
       }
+    });
+  }
+});
+
+// Leaving a 3D view for a screen with the flat map: the flat map is where it is going before it shows, and the 3D camera
+// goes to the same view as it fades (spec-data-rendering.md "Into the 2D map and out of it").
+test.describe("leaving 3D", () => {
+  const routes = [
+    { to: "Nearby", from: "/places/loughton/", leave: (page) => goTo(page, "/nearby") },
+    { to: "Search", from: "/places/loughton/", leave: (page) => goTo(page, "/nearby/search") },
+    { to: "Nearby from a place looked at", from: PUB.page, leave: (page) => goTo(page, "/nearby") },
+  ];
+  for (const { to, from, leave } of routes) {
+    test(`for ${to}, the flat map stands still under the fading 3D one, which goes to meet it`, async ({ page }) => {
+      await open(page, from, { on: false });
+      await expect(stage(page)).toHaveAttribute("data-mode", from === PUB.page ? "place" : "town", { timeout: 30_000 });
+      await page.waitForFunction(() => canGuideToPlaces() && state.viewportAnimationFrame == null && placesMapCovering() && !placesMapStanding());
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.evaluate(() => {
+        window.__under = [];
+        const stage = document.getElementById("placesMapStage");
+        const was = stage.dataset.mode;
+        const sample = () => {
+          if (stage.dataset.mode !== was) window.__under.push([state.viewport.scale, state.viewport.tx, state.viewport.ty]);
+          window.__underFrame = requestAnimationFrame(sample);
+        };
+        sample();
+      });
+      await leave(page);
+      await isFlat(page);
+      await waitForUiToSettle(page);
+      await page.waitForFunction(() => state.viewportAnimationFrame == null);
+      const { under, hides, flat } = await page.evaluate(() => {
+        cancelAnimationFrame(window.__underFrame);
+        return { under: window.__under, hides: window.__fake3d.hides, flat: placesMapHandoffViewport() };
+      });
+      expect(under.length).toBeGreaterThan(0);
+      const last = under.at(-1);
+      for (const [scale, tx, ty] of under) {
+        expect(scale / last[0], "the flat map does not zoom once it can be seen").toBeCloseTo(1, 2);
+        expect(Math.hypot(tx - last[1], ty - last[2]), "or slide").toBeLessThan(3);
+      }
+      const { toFlat } = hides.at(-1);
+      expect(toFlat, "the 3D camera is sent to the view that is landed on").toBeTruthy();
+      expect(toFlat.scale / flat.scale).toBeCloseTo(1, 2);
+      expect(Math.hypot(toFlat.tx - flat.tx, toFlat.ty - flat.ty)).toBeLessThan(3);
+    });
+  }
+});
+
+// The gold town boundary of the flat map is on the 3D one too (spec-data-rendering.md "3D Places map").
+test.describe("the gold boundary on the 3D map", () => {
+  // How much of the stage is in the theme's gold, as the flat map draws its town boundary.
+  const goldPixels = async (page, [r, g, b], tolerance) => {
+    const picture = (await page.locator("#placesMapStage").screenshot()).toString("base64");
+    return page.evaluate(async ({ picture, want, tolerance }) => {
+      const image = await createImageBitmap(await (await fetch("data:image/png;base64," + picture)).blob());
+      const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      context.drawImage(image, 0, 0);
+      const { data } = context.getImageData(0, 0, image.width, image.height);
+      let found = 0;
+      for (let i = 0; i < data.length; i += 4) if (want.every((channel, k) => Math.abs(data[i + k] - channel) <= tolerance)) found += 1;
+      return found;
+    }, { picture, want: [r, g, b], tolerance });
+  };
+  for (const { theme, gold } of [{ theme: "light", gold: [134, 102, 12] }, { theme: "dark", gold: [226, 188, 84] }]) {
+    test(`a raised town is edged in the flat map's gold in the ${theme} theme`, async ({ page }) => {
+      test.setTimeout(240_000);
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      await open(page, "/places/loughton/", { engine: "real", drawn: true });
+      await page.waitForFunction(() => placesMap3d.map?.state.fade === 1 && placesMap3d.map.state.detailed && !placesMap3d.map.state.moving, null, { timeout: 120_000, polling: 200 });
+      await waitForFrames(page, 3);
+      await expect.poll(() => goldPixels(page, gold, 16), { timeout: 60_000 }).toBeGreaterThan(500);
+    });
+  }
+});
+
+test("turning 3D view off fades the 3D map away rather than cutting it off", async ({ page }) => {
+  await open(page, "/places/loughton/", { engine: "real", view: "auto" });
+  await page.waitForFunction(() => placesMap3d.map?.state.fade === 1 && !placesMap3d.map.state.moving && !placesMapStanding(), null, { timeout: 60_000, polling: 100 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const seen = await page.evaluate(() => new Promise((done) => {
+    const stage = document.getElementById("placesMapStage");
+    const canvas = stage.querySelector("canvas");
+    const opacities = [];
+    const sample = () => {
+      if (!canvas.isConnected) return done(opacities);
+      opacities.push(getComputedStyle(canvas).visibility === "hidden" ? 0 : Number(getComputedStyle(canvas).opacity));
+      requestAnimationFrame(sample);
+    };
+    sample();
+    setMap3dPreference(false);
+  }));
+  expect(seen.filter((opacity) => opacity > 0.02 && opacity < 0.98).length, "frames part of the way faded").toBeGreaterThan(1);
+  await isFlat(page);
+  await expect(stage(page).locator("canvas")).toHaveCount(0);
+});
+
+// Back into 3D from a 2D map that is turned to the compass or leans back with a raised phone: one move. The flat map does
+// not first turn or lie down by itself, and the 3D camera begins just as that map was seen.
+test.describe("back into 3D from a turned or leaning map", () => {
+  const turned = async (page) => {
+    await face(page, 90);
+    await page.evaluate(() => { window.__facing = setInterval(() => { state.compassLastEventAt = performance.now(); state.compassHeadingTarget = 90; startCompassSmoothing(); }, 250); });
+    await expect.poll(() => bearingUp(page)).toBe(90);
+  };
+  const raised = async (page) => {
+    await page.evaluate(() => {
+      const raise = () => window.dispatchEvent(Object.assign(new Event("deviceorientation"), { alpha: null, beta: 55, gamma: 0 }));
+      raise();
+      window.__facing = setInterval(raise, 250);
+    });
+    await expect.poll(() => page.evaluate(() => state.renderedTiltRotateXDeg)).toBeGreaterThan(45);
+    await page.waitForFunction(() => !tiltBetaInMotion());
+  };
+  for (const { to, path } of [{ to: "the forest", path: "/places/" }, { to: "a town", path: "/places/loughton/" }]) for (const [how, move] of [["turned", turned], ["raised", raised]]) {
+    test(`to ${to}, with the phone ${how}, the 3D map takes over the flat one as it stands`, async ({ page }) => {
+      test.setTimeout(240_000);
+      await open(page, path, { engine: "real", view: "auto" });
+      const settled = () => page.waitForFunction(() => placesMap3d.map?.state.fade === 1 && !placesMap3d.map.state.moving && !placesMapStanding(), null, { timeout: 120_000, polling: 100 });
+      await settled();
+      await goTo(page, "/nearby");
+      await isFlat(page);
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await move(page);
+      await page.waitForFunction(() => state.viewportAnimationFrame == null && state.headingUpEntryAnim == null);
+      await page.evaluate((points) => {
+        const stage = document.getElementById("placesMapStage");
+        let flat = null, first = null;
+        window.__join = null;
+        const sample = () => {
+          const s = placesMap3d, canvas = stage.querySelector("canvas");
+          const fade = canvas.style.visibility !== "hidden" && stage.dataset.mode !== "hidden" ? Number(canvas.style.opacity || "0") : 0;
+          const apart = (a, b) => Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1])));
+          if (!fade) {
+            flat = points.map(([lon, lat]) => { const p = worldToScreen(projectLonLat(lon, lat)); return [p.x / pixelRatio(), p.y / pixelRatio()]; });
+            first = first || flat;
+          } else {
+            const raised = points.map(([lon, lat]) => s.map.place(lon, lat));
+            window.__join = { join: apart(flat, raised), moved: apart(first, flat) };
+            return;
+          }
+          requestAnimationFrame(sample);
+        };
+        sample();
+      }, [[HERE.longitude, HERE.latitude], [PUB.longitude, PUB.latitude]]);
+      await goTo(page, path);
+      await page.waitForFunction(() => window.__join !== null, null, { timeout: 90_000 });
+      const { join, moved } = await page.evaluate(() => window.__join);
+      expect(moved, "the flat map does not move first").toBeLessThan(12);
+      expect(join, "pixels between the two maps' ground as one gives way to the other").toBeLessThan(12);
+      await page.evaluate(() => clearInterval(window.__facing));
     });
   }
 });

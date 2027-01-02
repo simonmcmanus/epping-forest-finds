@@ -17,8 +17,10 @@ export const CAB_ROUTE = [
 ].map(q=>xy(...q));
 const lengths=[0];
 for(let i=1;i<CAB_ROUTE.length;i++) lengths.push(lengths[i-1]+Math.hypot(...CAB_ROUTE[i].map((v,k)=>v-CAB_ROUTE[i-1][k]))/METRE);
+// Drawn larger than life, so that it and its cleaner can be made out.
+const SIZE=1.6;
 export const CAB_LENGTH=lengths.at(-1);
-const SPEED=6.1, PULL=1.2, CLEAN=5.5, PAUSE=PULL*2+CLEAN;
+const SPEED=6.1, PULL=1.2, CLEAN=12, PAUSE=PULL*2+CLEAN;
 // Mid-block stops are illustrative, never a depiction of an identified residence.
 const STOPS=[lengths[1]*.55,lerp(lengths[3],lengths[4],.45),lerp(lengths[9],lengths[10],.48)];
 export const CAB_CYCLE=CAB_LENGTH/SPEED+STOPS.length*PAUSE;
@@ -57,7 +59,7 @@ export const cabVisible=(ppu,detail,diving,inView)=>ppu>=95 && detail>.9 && !div
 
 export function makeLocalCab(){
   const group=new T.Group();
-  group.name='decorative-local-black-cab';group.scale.setScalar(METRE);group.visible=false;
+  group.name='decorative-local-black-cab';group.scale.setScalar(SIZE*METRE);group.visible=false;
   const mat={
     black:new T.MeshPhongMaterial({color:'#17191a',shininess:25,specular:0x55595b}),
     tyre:new T.MeshLambertMaterial({color:'#292929'}),
@@ -203,6 +205,11 @@ export function makeLocalCab(){
   part(arm,'skin',new T.SphereGeometry(.071,8,6),0,-.035,.30);
   box(arm,'white',.13,.11,.08,0,-.035,.35,.025); // small cloth
   part(person,'shirt',new T.CylinderGeometry(.073,.066,.46,8),-.24,1.04,.015,.1);
+  // His bucket of soapy water, on the ground beside him.
+  const bucket=new T.Group();bucket.name='bucket';bucket.position.set(.5,0,.05);person.add(bucket);
+  part(bucket,'red',new T.CylinderGeometry(.19,.14,.32,12),0,.16,0);
+  part(bucket,'white',new T.SphereGeometry(.17,10,6).scale(1,.4,1),0,.32,0); // suds
+  part(bucket,'chrome',new T.TorusGeometry(.19,.012,5,12,Math.PI),0,.32,0);
   // One draw per material rather than per door, wheel or window. The
   // cleaner and scrubbing arm stay separate for their brief motion.
   function mergeParts(parent){
@@ -225,7 +232,7 @@ export function makeLocalCab(){
       parent.add(mesh);
     }
   }
-  for(const parent of [group,person,arm])mergeParts(parent);
+  for(const parent of [group,person,arm,bucket])mergeParts(parent);
   function pose(value){
     group.position.set(value.at[0],.006,value.at[1]);group.rotation.y=value.heading;
     person.visible=value.cleaning;

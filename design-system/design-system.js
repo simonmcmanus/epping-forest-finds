@@ -222,7 +222,7 @@
   function christmasRobinDemo() {
     const figure = demo("christmas-robin", {
       title: "Perched robin (tap to hop and turn round)", html: "",
-      classes: [".christmas-robin", ".christmas-snow", "--motion-robin-flight", "--motion-robin-peck", "--motion-robin-hop", "--motion-robin-visit-peck", "--motion-robin-leave", "--motion-robin-return", "--motion-snow-fall", "--snow-flake"],
+      classes: [".christmas-robin", ".christmas-snow", ".is-tilting", ".is-skipping", ".is-side-eyeing", ".is-flicking", "--motion-robin-flight", "--motion-robin-peck", "--motion-robin-hop", "--motion-robin-visit-peck", "--motion-robin-leave", "--motion-robin-return", "--motion-snow-fall", "--snow-flake"],
       source: "js/christmas-robin.js; css/map-ui.css",
       note: "In the app it flies in once a session to the Nearby panel while snow falls for about four seconds. Every now and then it hops to the panel title, pecks it and hops back. With reduced motion it is already perched and there is no snow.",
     });
@@ -1114,7 +1114,7 @@
     banner("Nearby anchor bar", "#nearbyAnchorBar", [".nearby-anchor-bar", ".walk-chip-btn"]);
     banner("Could not refresh", "#refreshNotice", [".refresh-notice"]);
     const bannerHtml = (el) => `<div class="ds-chrome">${el.outerHTML}</div>`;
-    demo("banners", { title: "Saved for offline", html: bannerHtml(offlineSavedBannerEl()), classes: [".update-banner", ".update-banner-text", ".update-banner-close"], source: "js/ui.js uiBannerCard(), offlineSavedBannerEl()" });
+    demo("banners", { title: "Saved for offline", html: bannerHtml(offlineSavedBannerEl()), classes: [".corner-tick", ".update-banner-icon", ".sr-only"], source: "js/ui.js offlineSavedBannerEl()" });
     demo("banners", { title: "Update ready", html: bannerHtml(updateBannerEl("Update ready", "Restart to load the latest version. It only takes a moment.")), classes: [".update-banner"], source: "js/ui.js uiBannerCard(), updateBannerEl()" });
     demo("banners", { title: "Sign-in failed", html: `<div class="ds-chrome">${await game.render("signin-failed")}</div>`, classes: [".beta-notice-toast"], source: "js/beta-notices.js showSigninFailedNotice()" });
 

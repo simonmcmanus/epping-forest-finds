@@ -1260,6 +1260,54 @@ test("in the opening every town has its name up on a wide screen, and on a phone
   }
 });
 
+// On a first visit the names came up, went again and came back: they had their places for a view that the page had moved on from by the time the forest opened.
+test("on a phone each town's name that comes up in the opening stays up, though the words over the forest settle while it is on its way", async ({ browser, baseURL }, { project }) => {
+  test.skip(project.name !== "mobile", "with a mouse a town's name is only up while its town is pointed at");
+  test.setTimeout(180_000);
+  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true, reducedMotion: "no-preference" });
+  try {
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      const w = /** @type {any} */ (window);
+      w.__homeForest3dForce = true;
+      localStorage.setItem("ff-location-v1", "declined");
+      // The names that have come up, and those of them that have since gone, in any frame.
+      w.up = new Set();
+      w.gone = new Set();
+      let own;
+      Object.defineProperty(w, "HomeForest3d", { get: () => own && { ...own, create: async (host) => {
+        const api = (w.api = await own.create(host));
+        const prepare = api.prepare;
+        api.prepare = (screen) => {
+          // As a late web font can: the words end a little lower than when the forest was first told of its view, and nothing on the page has changed its size.
+          const words = /** @type {HTMLElement} */ (document.querySelector(".hero-intro"));
+          words.style.setProperty("position", "relative");
+          words.style.setProperty("top", "6px");
+          return prepare(screen);
+        };
+        (function look() {
+          const shown = new Map(api.state.names.map(({ slug, shown }) => [slug, shown]));
+          for (const [slug, share] of shown) if (share > 0.9) w.up.add(slug);
+          for (const slug of w.up) if (!(shown.get(slug) > 0.5)) w.gone.add(slug);
+          requestAnimationFrame(look);
+        })();
+        return api;
+      } }, set: (v) => { own = v; } });
+    });
+    await page.route("**/api/cows**", (route) => route.abort());
+    await page.goto("/");
+    await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
+    await expect.poll(() => page.evaluate(() => /** @type {any} */ (window).up.size), { timeout: 30_000 }).toBeGreaterThan(6);
+    // The trains go on, so the forest never comes to rest: the names are watched for long after the wave that wakes it is over.
+    await page.evaluate(() => { /** @type {any} */ (window).from = performance.now(); });
+    await page.waitForFunction(() => performance.now() - /** @type {any} */ (window).from > 8000);
+    expect(await page.evaluate(() => [.../** @type {any} */ (window).gone]), "names that came up and then went").toEqual([]);
+    expect((await state(page, "names"))[0].length).toBeGreaterThan(6);
+  } finally {
+    await context.close();
+  }
+});
+
 // The page at the walks, on a clock that stands, and unseen: from there to the names it is more than 80 frames, of at most 0.12 seconds of the forest's own time each
 async function atWalks(page, colorScheme) {
   await unseen(page);
