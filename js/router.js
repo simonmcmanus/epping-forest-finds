@@ -1055,7 +1055,7 @@ function applyRouteToScreen(raw, announceMissing) {
       const open = typeof walkScreen === "function" ? walkScreen() : null;
       // Back or Forward between the stops of the walk already open is a move inside it, not a fresh open.
       if (open && open.walkId === params.get("walk")) setWalkView(view);
-      else openWalk(params.get("walk"), view);
+      else openWalk(params.get("walk"), { ...view, source: routerBooting ? "link" : undefined });
       return true;
     }
     // A first visit does not know yet whether the beta is on: the link waits for the answer (applyFeatureGates re-applies it).

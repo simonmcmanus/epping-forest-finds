@@ -219,6 +219,112 @@ function trackWalkEvent(kind, walkId, stageIndex, stageCount) {
   });
 }
 
+// --- Search, walk opened and feature use ---
+//
+// What people look for, which walks they open and which features they use, for the admin (spec-admin.md).
+// They go through trackerSendEvent like everything else, and never carry a position.
+
+const TRACKER_QUERY_MAX = 80;
+// How long the results must stay unchanged before a search is recorded.
+const TRACKER_SEARCH_SETTLE_MS = 2000;
+
+// Lower-cased and trimmed, with anything that could say who or where taken out. Safe to run twice.
+function trackerScrubQuery(value) {
+  if (typeof value !== "string") return "";
+  return value.slice(0, 500).toLowerCase()
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(/[^\s@]*@[^\s@]+/g, " ") // email addresses
+    .replace(/-?\d+(?:[.]\d+)?\s*°[\s\d'"′″.nsew]*/g, " ") // degrees
+    .replace(/-?\d+[.]\d+/g, " ") // decimal coordinates
+    .replace(/\bt[ql]\s?\d{2,5}\s?\d{2,5}\b/g, " ") // Ordnance Survey grid references
+    .replace(/\b[a-z]{1,2}\d[a-z\d]?\s?\d[a-z]{2}\b/g, " ") // postcodes
+    .replace(/\d[\d\s-]{5,}\d/g, " ") // phone numbers and other long runs
+    .replace(/\s+/g, " ")
+    .replace(/^[\s,;]+|[\s,;]+$/g, "")
+    .slice(0, TRACKER_QUERY_MAX)
+    .trim();
+}
+
+let _trackerSearchPending = null;
+let _trackerSearchTimer = null;
+let _trackerSearchSent = "";
+
+function trackerSearchFlush() {
+  clearTimeout(_trackerSearchTimer);
+  _trackerSearchTimer = null;
+  const pending = _trackerSearchPending;
+  _trackerSearchPending = null;
+  if (!pending) return;
+  _trackerSearchSent = pending.query;
+  trackerSendEvent({ type: "search", ts: new Date().toISOString(), query: pending.query, resultCount: pending.resultCount });
+}
+
+// Called each time results are drawn for a typed query; one event goes once they stop changing.
+function trackSearchResults(query, resultCount) {
+  const text = trackerScrubQuery(query);
+  if (!text || !hasTrackingConsent()) return;
+  clearTimeout(_trackerSearchTimer);
+  _trackerSearchTimer = null;
+  _trackerSearchPending = text === _trackerSearchSent ? null : { query: text, resultCount };
+  if (_trackerSearchPending) _trackerSearchTimer = setTimeout(trackerSearchFlush, TRACKER_SEARCH_SETTLE_MS);
+}
+
+// The field was emptied: the same words typed again are a new search.
+function trackSearchCleared() {
+  _trackerSearchSent = "";
+}
+
+function trackSearchPick(query, itemType, item) {
+  const text = trackerScrubQuery(query);
+  if (!text) return;
+  trackerSearchFlush();
+  trackerSendEvent({
+    type: "search_pick",
+    ts: new Date().toISOString(),
+    query: text,
+    itemType,
+    itemId: trackerItemId(item),
+    itemName: trackerItemName(item),
+  });
+}
+
+const TRACKER_WALK_SOURCES = ["list", "search", "link"];
+
+function trackWalkOpen(walkId, source) {
+  if (typeof walkId !== "string" || !walkId) return;
+  trackerSendEvent({
+    type: "walk_open",
+    ts: new Date().toISOString(),
+    walkId,
+    ...(TRACKER_WALK_SOURCES.includes(source) ? { source } : {}),
+  });
+}
+
+// Every feature and value that may be recorded; anything else is stored as "other".
+const TRACKER_FEATURES = {
+  view: ["Map", "Nearby", "Places", "Walks", "Community"],
+  "3d": ["on", "off"],
+  "offline-save": ["start"],
+  report: ["feedback", "location-issue", "missing-from-nearby", "tree-check", "place-check"],
+  "tree-photo": ["add"],
+  "tree-alerts": ["on", "off"],
+  filter: [
+    "setup", "nature", "trees", "cows", "ponds_streams", "food", "pubs", "restaurants", "cafes", "shops", "transport", "bus",
+    "underground", "national_rail", "parking", "history", "historic", "plaques", "monuments", "ww2", "locations", "churches",
+    "education", "medicine", "campsites", "courts", "gyms", "leisure", "stories", "legends", "literature", "film_tv", "art",
+    "events", "walks",
+  ],
+};
+
+function trackerFeatureFields(feature, value) {
+  const known = Object.prototype.hasOwnProperty.call(TRACKER_FEATURES, feature);
+  return { feature: known ? feature : "other", value: known && TRACKER_FEATURES[feature].includes(value) ? value : "other" };
+}
+
+function trackFeature(feature, value) {
+  trackerSendEvent({ type: "feature", ts: new Date().toISOString(), ...trackerFeatureFields(feature, value) });
+}
+
 // --- Nav target (resolved from state.selected at event time) ---
 
 function _getNavTarget() {
@@ -572,8 +678,15 @@ function trackGaEvent(name, params) {
   }
 }
 
+// The screens counted as the app's views in the first-party usage data. A town is part of Places.
+const TRACKER_VIEWS = { Map: "Map", Nearby: "Nearby", Places: "Places", Town: "Places", Walks: "Walks", Community: "Community" };
+let _trackerView = null;
+
 function trackGaScreenView(screenName) {
   trackGaEvent("screen_view", { screen_name: screenName });
+  const view = TRACKER_VIEWS[screenName] || null;
+  if (view && view !== _trackerView) trackFeature("view", view);
+  _trackerView = view;
 }
 
 function trackGaItemSelected(itemType, item, source) {
@@ -770,5 +883,5 @@ function initTracker() {
 
 // The server shares the message scrub and the allow-lists.
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { trackerScrubMessage, TRACKER_SCREENS, TRACKER_DEVICES, TRACKER_SCRIPT_NAME };
+  module.exports = { trackerScrubMessage, trackerScrubQuery, trackerFeatureFields, TRACKER_FEATURES, TRACKER_WALK_SOURCES, TRACKER_SCREENS, TRACKER_DEVICES, TRACKER_SCRIPT_NAME };
 }

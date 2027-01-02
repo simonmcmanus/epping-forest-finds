@@ -1303,3 +1303,22 @@ test.describe("Repeated tags with no location", () => {
     await expect(rows.nth(1)).toHaveAttribute("data-search-key","r24676");
   });
 });
+
+// What was searched for and picked, for the admin (spec-admin.md "Searches").
+test("a search that finds nothing, and one where a result is picked, are recorded with no position", async ({ page }) => {
+  await page.route(/\/api\/track/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+  await page.addInitScript(() => localStorage.setItem("ff-track-v1", "1"));
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await gotoAndWaitForMap(page);
+  await page.waitForFunction(() => !treesOrPlacesLoading() && !pathsOrRoadsLoading());
+  await page.locator("#searchToggle").click();
+  const events = () => page.evaluate(() => JSON.parse(localStorage.getItem("ff-track-queue") || "[]").filter((e) => e.type.startsWith("search")));
+
+  await page.locator("#mapSearchInput").fill("zzqqxx");
+  await expect.poll(events).toMatchObject([{ type: "search", query: "zzqqxx", resultCount: 0 }]);
+  await page.locator("#mapSearchInput").fill("oak");
+  await page.locator("#mapSearchResults [data-search-type]").first().click();
+  await expect.poll(async () => (await events()).map((e) => [e.type, e.query])).toEqual([["search", "zzqqxx"], ["search", "oak"], ["search_pick", "oak"]]);
+  expect((await events()).flatMap(Object.keys).filter((key) => /lat|lng|lon/i.test(key))).toEqual([]);
+});

@@ -39,6 +39,7 @@ function loadTracker({ consent = true, respond = () => ({ ok: true, status: 200 
     window: { addEventListener: on(listeners.window) },
     crypto: globalThis.crypto,
     setTimeout: (fn) => { fn(); return 0; },
+    clearTimeout() {},
     setInterval: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
     clearInterval() {},
     fetch: async (url, options) => {
@@ -49,7 +50,7 @@ function loadTracker({ consent = true, respond = () => ({ ok: true, status: 200 
   };
   context.globalThis = context;
   vm.createContext(context);
-  vm.runInContext(`${SOURCE}\nglobalThis.api = { trackClick, trackLocation, initTracker, trackerFlushQueue, setTrackingConsent, startLocationTracking, stopLocationTracking };`, context);
+  vm.runInContext(`${SOURCE}\nglobalThis.api = { trackSearchResults, trackSearchPick, trackSearchCleared, trackWalkOpen, trackFeature, trackGaScreenView, trackClick, trackLocation, initTracker, trackerFlushQueue, setTrackingConsent, startLocationTracking, stopLocationTracking };`, context);
   const queued = () => JSON.parse(storage.get("ff-track-queue") || "[]");
   const fire = (target, type) => Promise.all((listeners[target].get(type) || []).map((fn) => fn({ type })));
   return { api: context.api, sent, queued, timers, context, fire, clock };
@@ -399,4 +400,137 @@ test("in the app, no position is sent while it is hidden or the phone is locked 
   context.document.visibilityState = "visible";
   for (const timer of timers) timer.fn();
   assert.equal(queued().filter((e) => e.type === "location").length, 1);
+});
+
+// --- Search, walk opened and feature use ---
+
+const tracking = require("../netlify/functions/lib/tracking-store.js");
+const insights = require("../js/admin-insights.js");
+
+test("without consent, searches, walk opens and feature use record nothing", async () => {
+  const { api, queued, context } = loadTracker({ consent: false });
+  api.trackSearchResults("oak", 3);
+  api.trackSearchPick("oak", "tree", { tagNumber: "12" });
+  api.trackWalkOpen("w1", "list");
+  api.trackFeature("3d", "on");
+  api.trackGaScreenView("Nearby");
+  assert.deepEqual(queued(), []);
+  assert.equal(context.localStorage.getItem("ff-uid"), null);
+});
+
+test("a search is recorded once it settles, lower-cased with emails and coordinates taken out, and with no position", () => {
+  const { api, queued } = loadTracker({ state: { userLocation: { latitude: 51.65, longitude: 0.04 } } });
+  api.trackSearchResults("  Hollow OAK bob@example.com 51.6612, 0.0456 ", 0);
+  const [event, ...rest] = queued();
+  assert.deepEqual(rest, []);
+  assert.deepEqual(Object.keys(event).sort(), ["query", "resultCount", "ts", "type", "uid"]);
+  assert.equal(event.query, "hollow oak");
+  assert.equal(event.resultCount, 0);
+});
+
+test("a search made only of things that are scrubbed records nothing", () => {
+  const { api, queued } = loadTracker();
+  api.trackSearchResults("TQ 41234 98765", 0);
+  api.trackSearchResults("IG10 4AE", 0);
+  api.trackSearchResults("a@b.co", 0);
+  assert.deepEqual(queued(), []);
+});
+
+test("redrawing the same results records one search; clearing the field makes the next one new", () => {
+  const { api, queued } = loadTracker();
+  api.trackSearchResults("oak", 30);
+  api.trackSearchResults("oak", 30);
+  api.trackSearchCleared();
+  api.trackSearchResults("oak", 30);
+  assert.equal(queued().filter((e) => e.type === "search").length, 2);
+});
+
+test("picking a result records the pending search first, then what was picked", () => {
+  const app = loadTracker();
+  app.context.setTimeout = () => 0; // the settle pause has not passed yet
+  app.context.clearTimeout = () => {};
+  app.api.trackSearchResults("oak", 3);
+  assert.equal(app.queued().length, 0);
+  app.api.trackSearchPick("Oak", "tree", { tagNumber: "1234", commonName: "English Oak" });
+  assert.deepEqual(app.queued().map((e) => [e.type, e.query, e.itemId ?? null]), [["search", "oak", null], ["search_pick", "oak", "1234"]]);
+});
+
+test("a view is recorded when it changes, with a town counted as Places", () => {
+  const { api, queued } = loadTracker();
+  for (const screen of ["Nearby", "Nearby", "Places", "Town", "Settings", "Nearby"]) api.trackGaScreenView(screen);
+  assert.deepEqual(queued().map((e) => e.value), ["Nearby", "Places", "Nearby"]);
+});
+
+const NOW_ISO = "2026-11-06T09:00:00.000Z";
+const NOW_MS = Date.parse(NOW_ISO);
+const clean = (event) => tracking.sanitizeEvent({ uid: "u1", ts: NOW_ISO, userLat: 51.6, userLng: 0.04, lat: 51.6, lng: 0.04, ...event }, { now: NOW_MS });
+
+test("the server keeps only the listed fields of the new events, never a position, and stores unknown features as other", () => {
+  assert.deepEqual(clean({ type: "search", query: "Oak me@x.org 51.6612,0.0456", resultCount: 2 }), { type: "search", uid: "u1", ts: NOW_ISO, query: "oak", resultCount: 2 });
+  assert.equal(clean({ type: "search", query: "x".repeat(200), resultCount: 0 }).query.length <= 80, true);
+  assert.equal(clean({ type: "search", query: "oak" }), null);
+  assert.equal(clean({ type: "search", query: "51.6612", resultCount: 0 }), null);
+  assert.deepEqual(Object.keys(clean({ type: "search_pick", query: "oak", itemType: "tree", itemId: "1", itemName: "Oak" })).sort(), ["itemId", "itemName", "itemType", "query", "ts", "type", "uid"]);
+  assert.deepEqual(clean({ type: "walk_open", walkId: "w1", source: "list" }), { type: "walk_open", uid: "u1", ts: NOW_ISO, walkId: "w1", source: "list" });
+  assert.equal(clean({ type: "walk_open", walkId: "w1", source: "51.6,0.04" }).source, undefined);
+  assert.deepEqual(clean({ type: "feature", feature: "3d", value: "on" }), { type: "feature", uid: "u1", ts: NOW_ISO, feature: "3d", value: "on" });
+  assert.equal(clean({ type: "feature", feature: "3d", value: "51.6,0.04" }).value, "other");
+  assert.deepEqual([clean({ type: "feature", feature: "__proto__", value: "x" }).feature, clean({ type: "feature", feature: "constructor" }).value], ["other", "other"]);
+});
+
+test("the new events survive packing, and walk rows stored before walk_open still read", () => {
+  const events = [
+    clean({ type: "search", query: "oak", resultCount: 2 }),
+    clean({ type: "search_pick", query: "oak", itemType: "tree", itemId: "1", itemName: "Oak" }),
+  ];
+  assert.deepEqual(tracking.unpackEvents(tracking.packEvents("search", events)), events.map((e) => ({ ...e, ...(e.type === "search" ? { itemType: null, itemId: null, itemName: null } : { resultCount: null }) })));
+  const features = [clean({ type: "feature", feature: "view", value: "Walks" }), clean({ type: "feature", feature: "3d", value: "off" })];
+  assert.deepEqual(tracking.unpackEvents(tracking.packEvents("feature", features)), features);
+  assert.equal(tracking.mergeEvents(features).length, 2, "two features in the same millisecond are both kept");
+  const opened = clean({ type: "walk_open", walkId: "w1", source: "search" });
+  const [back] = tracking.unpackEvents(tracking.packEvents("walk", [opened]));
+  assert.deepEqual([back.type, back.walkId, back.source], ["walk_open", "w1", "search"]);
+  const old = tracking.unpackEvents({ v: 2, type: "walk", uids: ["u1"], rows: [[0, NOW_MS, "w1", 1, 4, "stage"]] });
+  assert.deepEqual([old[0].type, old[0].stageIndex, old[0].source], ["walk_stage", 1, undefined]);
+});
+
+test("new events are stored by day and read back for the admin", async () => {
+  const data = new Map();
+  const adapter = {
+    getJSON: async (k) => data.get(k) ?? null,
+    setJSON: async (k, v) => { data.set(k, v); },
+    delete: async (k) => { data.delete(k); },
+    listKeys: async (prefix) => [...data.keys()].filter((k) => k.startsWith(prefix)),
+    firstPageKeys: async () => [],
+  };
+  await tracking.storeBatch(adapter, [
+    clean({ type: "search_pick", query: "oak", itemType: "tree" }),
+    clean({ type: "feature", feature: "report", value: "feedback" }),
+    clean({ type: "walk_open", walkId: "w1" }),
+  ], { now: NOW_MS });
+  await tracking.compact(adapter, { now: NOW_MS });
+  const read = await tracking.readWindow(adapter, { windowDays: 1, now: NOW_MS });
+  assert.deepEqual([read.searches.map((e) => e.type), read.features.map((e) => e.value), read.walks.map((e) => e.type)], [["search_pick"], ["feedback"], ["walk_open"]]);
+});
+
+test("every filter the app offers can be recorded by name", () => {
+  const context = {};
+  vm.createContext(context);
+  vm.runInContext(`${fs.readFileSync(path.join(__dirname, "..", "js", "categories.js"), "utf8")}\nglobalThis.keys = [...FILTER_SUBFILTERS_BY_KEY.keys()];`, context);
+  const known = require("../js/tracker.js").TRACKER_FEATURES.filter;
+  assert.deepEqual([...context.keys].filter((key) => !known.includes(key)), []);
+});
+
+test("search and feature summaries count picks, misses and people", () => {
+  const ev = (type, uid, extra) => ({ type, uid, ts: NOW_ISO, ...extra });
+  const rows = insights.summariseSearches([
+    ev("search", "a", { query: "oak", resultCount: 5 }), ev("search_pick", "a", { query: "oak" }), ev("search_pick", "a", { query: "oak" }),
+    ev("search", "b", { query: "oak", resultCount: 5 }), ev("search", "b", { query: "yew", resultCount: 0 }),
+    ev("search_pick", "c", { query: "ash" }),
+  ]);
+  assert.deepEqual(rows.map((r) => [r.query, r.searches, r.picked, r.noResults, r.people]), [["oak", 2, 2, 0, 2], ["yew", 1, 0, 1, 1]]);
+  const features = insights.summariseFeatures([ev("feature", "a", { feature: "3d", value: "on" }), ev("feature", "a", { feature: "3d", value: "on" }), ev("feature", "b", { feature: "report", value: "feedback" })]);
+  assert.deepEqual(features.map((r) => [r.feature, r.value, r.count, r.people]), [["3d", "on", 2, 1], ["report", "feedback", 1, 1]]);
+  const [walk] = insights.summariseWalks([ev("walk_open", "a", { walkId: "w1" }), ev("walk_open", "b", { walkId: "w1" })]);
+  assert.deepEqual([walk.opened, walk.started, walk.completed, walk.completionRate], [2, 0, 0, null]);
 });

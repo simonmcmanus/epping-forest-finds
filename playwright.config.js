@@ -144,6 +144,7 @@ const mobileTestMatch = [
   "**/71-nearby-category-strip.spec.js",
   "**/73-arrival-moment.spec.js",
   "**/71-admin-navigation-snapshots.spec.js",
+  "**/151-admin-usage-snapshots.spec.js",
   "**/72-tree-identification-guide.spec.js",
   "**/90-progressive-enhancement-handoff.spec.js",
   "**/99-loading-states.spec.js",

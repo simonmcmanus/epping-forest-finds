@@ -35,6 +35,7 @@ function map3dPreferenceAlways() { return map3dPreferenceMode() === "always"; }
 
 function setMap3dPreferenceMode(mode) {
   if (!["auto", "always", "off"].includes(mode)) return;
+  if (map3dPreferenceOn() !== (mode !== "off") && typeof trackFeature === "function") trackFeature("3d", mode !== "off" ? "on" : "off");
   _map3dPreference = mode;
   try {
     if (mode === "auto") localStorage.removeItem(MAP_3D_OFF_KEY);
